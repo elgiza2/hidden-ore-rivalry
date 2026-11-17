@@ -10,33 +10,154 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as R101RouteImport } from './routes/101'
+import { Route as GamesRouteImport } from './routes/games'
+import { Route as RewardsRouteImport } from './routes/rewards'
+import { Route as SeasonRouteImport } from './routes/season'
+import { Route as SpinRouteImport } from './routes/spin'
+import { Route as StoreRouteImport } from './routes/store'
+import { Route as WalletRouteImport } from './routes/wallet'
+import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as ApiPublicZroBotRouteImport } from './routes/api/public/zro/bot'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const R101Route = R101RouteImport.update({
+  id: '/101',
+  path: '/101',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GamesRoute = GamesRouteImport.update({
+  id: '/games',
+  path: '/games',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RewardsRoute = RewardsRouteImport.update({
+  id: '/rewards',
+  path: '/rewards',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SeasonRoute = SeasonRouteImport.update({
+  id: '/season',
+  path: '/season',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SpinRoute = SpinRouteImport.update({
+  id: '/spin',
+  path: '/spin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoreRoute = StoreRouteImport.update({
+  id: '/store',
+  path: '/store',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WalletRoute = WalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicZroBotRoute = ApiPublicZroBotRouteImport.update({
+  id: '/api/public/zro/bot',
+  path: '/api/public/zro/bot',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/101': typeof R101Route
+  '/games': typeof GamesRoute
+  '/rewards': typeof RewardsRoute
+  '/season': typeof SeasonRoute
+  '/spin': typeof SpinRoute
+  '/store': typeof StoreRoute
+  '/wallet': typeof WalletRoute
+  '/welcome': typeof WelcomeRoute
+  '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/101': typeof R101Route
+  '/games': typeof GamesRoute
+  '/rewards': typeof RewardsRoute
+  '/season': typeof SeasonRoute
+  '/spin': typeof SpinRoute
+  '/store': typeof StoreRoute
+  '/wallet': typeof WalletRoute
+  '/welcome': typeof WelcomeRoute
+  '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/101': typeof R101Route
+  '/games': typeof GamesRoute
+  '/rewards': typeof RewardsRoute
+  '/season': typeof SeasonRoute
+  '/spin': typeof SpinRoute
+  '/store': typeof StoreRoute
+  '/wallet': typeof WalletRoute
+  '/welcome': typeof WelcomeRoute
+  '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/101'
+    | '/games'
+    | '/rewards'
+    | '/season'
+    | '/spin'
+    | '/store'
+    | '/wallet'
+    | '/welcome'
+    | '/api/public/zro/bot'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/101'
+    | '/games'
+    | '/rewards'
+    | '/season'
+    | '/spin'
+    | '/store'
+    | '/wallet'
+    | '/welcome'
+    | '/api/public/zro/bot'
+  id:
+    | '__root__'
+    | '/'
+    | '/101'
+    | '/games'
+    | '/rewards'
+    | '/season'
+    | '/spin'
+    | '/store'
+    | '/wallet'
+    | '/welcome'
+    | '/api/public/zro/bot'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  R101Route: typeof R101Route
+  GamesRoute: typeof GamesRoute
+  RewardsRoute: typeof RewardsRoute
+  SeasonRoute: typeof SeasonRoute
+  SpinRoute: typeof SpinRoute
+  StoreRoute: typeof StoreRoute
+  WalletRoute: typeof WalletRoute
+  WelcomeRoute: typeof WelcomeRoute
+  ApiPublicZroBotRoute: typeof ApiPublicZroBotRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +169,83 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/101': {
+      id: '/101'
+      path: '/101'
+      fullPath: '/101'
+      preLoaderRoute: typeof R101RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/games': {
+      id: '/games'
+      path: '/games'
+      fullPath: '/games'
+      preLoaderRoute: typeof GamesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rewards': {
+      id: '/rewards'
+      path: '/rewards'
+      fullPath: '/rewards'
+      preLoaderRoute: typeof RewardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/season': {
+      id: '/season'
+      path: '/season'
+      fullPath: '/season'
+      preLoaderRoute: typeof SeasonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/spin': {
+      id: '/spin'
+      path: '/spin'
+      fullPath: '/spin'
+      preLoaderRoute: typeof SpinRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/store': {
+      id: '/store'
+      path: '/store'
+      fullPath: '/store'
+      preLoaderRoute: typeof StoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wallet': {
+      id: '/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof WalletRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/zro/bot': {
+      id: '/api/public/zro/bot'
+      path: '/api/public/zro/bot'
+      fullPath: '/api/public/zro/bot'
+      preLoaderRoute: typeof ApiPublicZroBotRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  R101Route: R101Route,
+  GamesRoute: GamesRoute,
+  RewardsRoute: RewardsRoute,
+  SeasonRoute: SeasonRoute,
+  SpinRoute: SpinRoute,
+  StoreRoute: StoreRoute,
+  WalletRoute: WalletRoute,
+  WelcomeRoute: WelcomeRoute,
+  ApiPublicZroBotRoute: ApiPublicZroBotRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
