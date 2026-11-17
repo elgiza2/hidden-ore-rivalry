@@ -74,3 +74,8 @@
 - [x] Admin panel /101 (@eigiza @torker): stats, payment notifications, tasks CRUD, task-only admins
 - [ ] 15 days of community posts (image+text), send sample to @eigiza (needs community link + @eigiza must /start bot)
 - [x] Binance ZRO link in wallet
+
+## Round 5 (Nov 18 2026)
+- [ ] Games open full screen, reward for playing time, exit only via Telegram BackButton (no X)
+- [ ] 15 days of studied channel posts, a different image each day (dark, light-streak style like the references), sent to @eigiza via the bot
+- [ ] Finish translating the whole app into ar/en/ru/fa
