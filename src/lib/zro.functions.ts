@@ -11,6 +11,8 @@ import {
 } from "./zro-rewards";
 import { PLAY_DAILY_MAX_MINUTES, paidMinutes, playReward } from "./zro-play";
 
+/** Test player used only in the browser preview (never in the published app). */
+export const PREVIEW_PLAYER_ID = 123456789;
 type TgUser = { id: number; username?: string; first_name?: string; photo_url?: string };
 type Input = { initData: string };
 const v = <T extends object>(i: unknown) => i as Input & T;
@@ -24,7 +26,7 @@ export async function verifyUser(initData: string): Promise<{ user: TgUser; ref:
   const token = process.env["ZRO_BOT_TOKEN"];
   if (!initData) {
     // Browser preview only (outside Telegram): a fixed test player. Never in the published app.
-    if (process.env["NODE_ENV"] !== "production") return { user: { id: 123456789, first_name: "Player" }, ref: null };
+    if (process.env["NODE_ENV"] !== "production") return { user: { id: PREVIEW_PLAYER_ID, first_name: "Player" }, ref: null };
     throw new Error("افتح التطبيق من تيليجرام");
   }
   if (!token) throw new Error("bot token missing");

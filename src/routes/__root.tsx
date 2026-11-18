@@ -144,8 +144,17 @@ function TelegramChrome() {
   }, []);
   useEffect(() => {
     // First visit goes through the welcome screen, which also caches every image.
-    if (pathname !== "/welcome" && !localStorage.getItem("zro_welcomed")) router.navigate({ to: "/welcome" });
+    // The admin panel (/101) skips it so owners land straight on it.
+    if (pathname !== "/welcome" && pathname !== "/101" && !localStorage.getItem("zro_welcomed")) router.navigate({ to: "/welcome" });
   }, [pathname, router]);
+  useEffect(() => {
+    // Inside Telegram there is no address bar: t.me/<bot>?startapp=101 opens the admin panel.
+    const sp = String((window as any).Telegram?.WebApp?.initDataUnsafe?.start_param ?? "");
+    if ((sp === "101" || sp === "admin") && !sessionStorage.getItem("zro_admin_opened")) {
+      sessionStorage.setItem("zro_admin_opened", "1");
+      router.navigate({ to: "/101" });
+    }
+  }, [router]);
   useEffect(() => {
     const bb = (window as any).Telegram?.WebApp?.BackButton;
     if (!bb) return;

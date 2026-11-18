@@ -1,7 +1,7 @@
 // Admin panel (/101). Owners (by verified Telegram username) see everything;
 // task admins (zro_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
-import { OWNER_USERNAMES, db, verifyUser } from "./zro.functions";
+import { OWNER_USERNAMES, PREVIEW_PLAYER_ID, db, verifyUser } from "./zro.functions";
 
 type Input = { initData: string };
 type Role = "owner" | "tasks" | null;
@@ -9,6 +9,8 @@ type Role = "owner" | "tasks" | null;
 async function whoAmI(initData: string): Promise<{ role: Role; tg: number }> {
   const { user } = await verifyUser(initData);
   if (user.username && OWNER_USERNAMES.includes(user.username.toLowerCase())) return { role: "owner", tg: user.id };
+  // Browser preview only: the test player sees the full panel so it can be checked outside Telegram.
+  if (!initData && user.id === PREVIEW_PLAYER_ID && process.env["NODE_ENV"] !== "production") return { role: "owner", tg: user.id };
   const sb = await db();
   const { data } = await sb.from("zro_admins").select("role").eq("tg_id", user.id).maybeSingle();
   return { role: data ? "tasks" : null, tg: user.id };
