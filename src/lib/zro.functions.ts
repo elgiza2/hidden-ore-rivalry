@@ -9,6 +9,7 @@ import {
   AD_GAP_SECONDS, BUNDLES, DRAW_ENTRY_GRAM, SEASON_TIER_COUNT, WHEEL_PRIZES, XP_PER_TIER,
   bundleReward, pickPrize, prizeReward, tierReward, tierToReward,
 } from "./zro-rewards";
+import { PLAY_DAILY_MAX_MINUTES, paidMinutes, playReward } from "./zro-play";
 
 type TgUser = { id: number; username?: string; first_name?: string; photo_url?: string };
 type Input = { initData: string };
@@ -124,6 +125,32 @@ export const zroSpin = createServerFn({ method: "POST" }).inputValidator((i: Inp
     const idx = pickPrize();
     const next = addReward({ ...s, spins: s.spins - 1 }, prizeReward(WHEEL_PRIZES[idx]!));
     return { me: dto(await save(sb, row, fromState(next))), index: idx };
+  });
+
+/** Marks when a game started; the reward is computed from server time when it ends. */
+export const zroGameStart = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ game: string }>(i))
+  .handler(async ({ data }) => {
+    const game = String(data.game ?? "").slice(0, 60);
+    if (!/^[a-z0-9-]+$/.test(game)) throw new Error("لعبة غير معروفة");
+    const { sb, row } = await loadUser(data.initData);
+    await save(sb, row, { game_started_at: new Date().toISOString(), game_id: game });
+    return { ok: true };
+  });
+
+/** Ends the running game and pays for the full minutes played (capped per session and per day). */
+export const zroGameEnd = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb, row } = await loadUser(data.initData);
+    if (!row.game_started_at) return { me: dto(row), minutes: 0, zro: 0, xp: 0, capped: false };
+    const today = new Date().toISOString().slice(0, 10);
+    const usedToday = row.game_day === today ? (row.game_minutes_today as number) : 0;
+    const minutes = paidMinutes(Date.now() - new Date(row.game_started_at).getTime(), usedToday);
+    const r = playReward(minutes);
+    const s = addReward(toState(row), r);
+    const saved = await save(sb, row, {
+      ...fromState(s), game_started_at: null, game_id: null, game_day: today, game_minutes_today: usedToday + minutes,
+    });
+    return { me: dto(saved), minutes, zro: r.zro, xp: r.xp, capped: minutes === 0 && usedToday >= PLAY_DAILY_MAX_MINUTES };
   });
 
 /** Called after a Monetag rewarded ad finished. `purpose` decides the reward. */

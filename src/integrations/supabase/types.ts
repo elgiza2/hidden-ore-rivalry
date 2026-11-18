@@ -5312,6 +5312,10 @@ export type Database = {
           created_at: string
           energy: number
           first_name: string | null
+          game_day: string | null
+          game_id: string | null
+          game_minutes_today: number
+          game_started_at: string | null
           gram: number
           last_ad_at: string | null
           last_daily: string | null
@@ -5335,6 +5339,10 @@ export type Database = {
           created_at?: string
           energy?: number
           first_name?: string | null
+          game_day?: string | null
+          game_id?: string | null
+          game_minutes_today?: number
+          game_started_at?: string | null
           gram?: number
           last_ad_at?: string | null
           last_daily?: string | null
@@ -5358,6 +5366,10 @@ export type Database = {
           created_at?: string
           energy?: number
           first_name?: string | null
+          game_day?: string | null
+          game_id?: string | null
+          game_minutes_today?: number
+          game_started_at?: string | null
           gram?: number
           last_ad_at?: string | null
           last_daily?: string | null

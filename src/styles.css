@@ -280,3 +280,8 @@
 
 /* TON Connect wallet picker must sit above the bottom tab bar. */
 #tc-widget-root, #tc-widget-root > * { position: relative; z-index: 2147483000 !important; }
+
+/* Full-screen game: only leave room for Telegram's own top controls. */
+@utility pt-tg-game {
+  padding-top: max(calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)), env(safe-area-inset-top, 0px));
+}

@@ -1,8 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Search, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, Search, X } from "lucide-react";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
-import { showAd } from "@/hooks/use-zro";
+import { act, initData, showAd, useZro } from "@/hooks/use-zro";
+import { zroGameEnd, zroGameStart } from "@/lib/zro.functions";
+import { PLAY_DAILY_MAX_MINUTES, PLAY_REWARD_PER_MINUTE, PLAY_SESSION_MAX_MINUTES } from "@/lib/zro-play";
+import { hasTgBack, setBackOverride } from "@/lib/tg-back";
 import { useT } from "@/lib/i18n";
 import { GAMES, GAME_CATS, gameThumb, gameUrl, type Game, type GameCat } from "@/lib/zro-games";
 
@@ -39,13 +42,42 @@ function GamesPage() {
   const groups = GAME_CATS.filter((c) => c.key && (!cat || c.key === cat));
   const featured = GAMES.slice(0, 6);
 
+  const { set } = useZro();
+  const [earned, setEarned] = useState<{ minutes: number; zro: number; xp: number; capped: boolean } | null>(null);
+  const [inTg, setInTg] = useState(true);
+  useEffect(() => setInTg(hasTgBack()), []);
+  const ending = useRef(false);
+
+  // Leaving the game pays for the full minutes played (the server measures the time).
+  const close = useCallback(async () => {
+    if (ending.current) return;
+    ending.current = true;
+    setBackOverride(null);
+    setPlaying(null);
+    const r = await act(() => zroGameEnd({ data: { initData: initData() } }));
+    ending.current = false;
+    if (r) { set(r.me); setEarned({ minutes: r.minutes, zro: r.zro, xp: r.xp, capped: r.capped }); }
+  }, [set]);
+
+  // While a game runs, Telegram's Back button closes it instead of leaving the page.
+  useEffect(() => {
+    if (!playing) return;
+    setBackOverride(() => { void close(); });
+    const onPop = () => { void close(); };
+    window.addEventListener("popstate", onPop);
+    return () => { window.removeEventListener("popstate", onPop); setBackOverride(null); };
+  }, [playing, close]);
+
   // Every game opens after an ad; if the ad network isn't available the game still opens.
   const play = async (g: Game) => {
     if (loading) return;
     setLoading(g.id);
     const hasAd = typeof (window as any).show_12288175 === "function";
     if (hasAd) await showAd();
+    const ok = await act(() => zroGameStart({ data: { initData: initData(), game: g.id } }));
     setLoading(null);
+    if (!ok) return;
+    setEarned(null);
     setPlaying(g);
   };
   const PlayBtn = ({ g }: { g: Game }) => (
@@ -67,6 +99,20 @@ function GamesPage() {
             {t(c.label)}
           </button>
         ))}
+      </div>
+
+      <div className="surface flex flex-col gap-1 rounded-[22px] p-4">
+        <p className="font-display text-sm font-bold">{t("العب واكسب")}</p>
+        <p className="text-xs text-muted-foreground">
+          {t("كل دقيقة لعب")} = {PLAY_REWARD_PER_MINUTE.zro} ZRO + {PLAY_REWARD_PER_MINUTE.xp} XP · {t("لحد")} {PLAY_SESSION_MAX_MINUTES} {t("دقايق في اللعبة")} · {PLAY_DAILY_MAX_MINUTES} {t("دقيقة في اليوم")}
+        </p>
+        {earned && (
+          <p className="font-display text-sm font-bold text-primary">
+            {earned.minutes > 0
+              ? <>{t("كسبت")} +{earned.zro} ZRO · +{earned.xp} XP ({earned.minutes} {t("دقيقة")})</>
+              : earned.capped ? t("خلصت دقايق اللعب المدفوعة النهارده") : t("العب دقيقة كاملة على الأقل علشان تكسب")}
+          </p>
+        )}
       </div>
 
       {!term && !cat && (
@@ -93,12 +139,13 @@ function GamesPage() {
       <p className="text-center text-[11px] text-muted-foreground">Games by <a href="https://mentogames.com" target="_blank" rel="noreferrer" className="underline">Mentogames</a></p>
 
       {playing && (
-        <div className="fixed inset-0 z-[600000] flex flex-col bg-background">
-          <div className="pt-tg-safe flex items-center justify-between px-4 py-2">
-            <p dir="ltr" className="truncate font-display font-bold">{playing.title}</p>
-            <button type="button" aria-label={t("قفل")} onClick={() => setPlaying(null)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
-          </div>
-          <iframe title={playing.title} src={gameUrl(playing)} className="w-full flex-1 border-0" allow="autoplay; fullscreen; gamepad; pointer-lock" allowFullScreen />
+        <div className="fixed inset-0 z-[600000] bg-background">
+          <iframe title={playing.title} src={gameUrl(playing)} className="pt-tg-game h-full w-full border-0" allow="autoplay; fullscreen; gamepad; pointer-lock" allowFullScreen />
+          {!inTg && (
+            <button type="button" aria-label={t("رجوع")} onClick={() => void close()} className="surface pressable absolute start-3 top-3 grid h-9 w-9 place-items-center rounded-full">
+              <ArrowRight className="h-5 w-5 rtl:rotate-0 ltr:rotate-180" />
+            </button>
+          )}
         </div>
       )}
     </ZroPage>

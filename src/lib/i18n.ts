@@ -28,8 +28,15 @@ export function t(s: string): string {
   // Messages with a number inside, e.g. "محتاج 3 إعلان كمان": translate the pieces around numbers.
   const parts = key.split(/(\s*[\d.,+]+\s*)/);
   if (parts.length > 1) {
-    const out = parts.map((p) => (AR.test(p) ? dict[p.trim()]?.[lang as "en"] ?? p : p));
-    if (!out.some((p) => AR.test(p))) return s.replace(key, out.join(""));
+    // Persian output is also Arabic script, so track misses instead of re-testing the script.
+    let missed = false;
+    const out = parts.map((p) => {
+      if (!AR.test(p)) return p;
+      const hit = dict[p.trim()]?.[lang as "en"];
+      if (!hit) missed = true;
+      return hit ? p.replace(p.trim(), hit) : p;
+    });
+    if (!missed) return s.replace(key, out.join(""));
   }
   return s;
 }
@@ -64,6 +71,16 @@ export function startI18n() {
   root.dir = lang === "ar" || lang === "fa" ? "rtl" : "ltr";
   if (lang === "ar") return;
   translateNode(document.body);
+  // Page titles ("المحفظة — ZRO") live in <head>, outside the body observer.
+  const fixTitle = () => {
+    const v = document.title;
+    if (!AR.test(v)) return;
+    const whole = t(v);
+    const next = whole !== v ? whole : v.split(" — ").map((p) => t(p)).join(" — ");
+    if (next !== v) document.title = next;
+  };
+  fixTitle();
+  new MutationObserver(fixTitle).observe(document.head, { subtree: true, childList: true, characterData: true });
   new MutationObserver((ms) => {
     for (const m of ms) {
       if (m.type === "characterData") translateNode(m.target);

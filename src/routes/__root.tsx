@@ -16,6 +16,7 @@ import { InlineNotices } from "@/lib/notify";
 import { startI18n } from "@/lib/i18n";
 import BottomNav from "@/components/zro/BottomNav";
 
+import { runBackOverride } from "@/lib/tg-back";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -148,7 +149,7 @@ function TelegramChrome() {
   useEffect(() => {
     const bb = (window as any).Telegram?.WebApp?.BackButton;
     if (!bb) return;
-    const back = () => (window.history.length > 1 ? router.history.back() : router.navigate({ to: "/" }));
+    const back = () => { if (runBackOverride()) return; if (window.history.length > 1) router.history.back(); else router.navigate({ to: "/" }); };
     if (pathname === "/" || pathname === "/welcome") bb.hide(); else bb.show();
     bb.onClick(back);
     return () => bb.offClick(back);

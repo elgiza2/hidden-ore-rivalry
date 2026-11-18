@@ -34,3 +34,6 @@ use the editor.
 - Board tiles are CSS-transformed squares (rotateX/rotateZ) drawn by the `tile*` utilities in styles.css; z-order is by tile index so nearer tiles overlap farther ones.
 - TON wallet connect is loaded lazily via src/hooks/use-ton-wallet.ts (browser-only lib); games come from the public GameMonetize feed fetched client-side.
 - Browser and server Supabase clients both use the project-linked backend from env; the linked Supabase project already holds the zro_* tables shared with other apps, so never drop or rename non-zro tables.
+- Game play-time rewards live only in src/lib/zro-play.ts (pure, tested); the server measures play time from zro_users.game_started_at so clients can't fake minutes.
+- Full-screen views take over Telegram's Back button through src/lib/tg-back.ts (setBackOverride); the root back handler checks it before navigating.
+- Arabic is the i18n key language; Persian output shares the Arabic script, so never detect "untranslated" by script alone — track dictionary misses.
