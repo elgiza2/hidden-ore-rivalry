@@ -77,7 +77,7 @@ async function loadUser(initData: string) {
   if (user.first_name && row.first_name !== user.first_name) profile.first_name = user.first_name;
   if (user.photo_url && row.photo_url !== user.photo_url) profile.photo_url = user.photo_url;
   if (Object.keys(profile).length) {
-    await sb.from("hor_users").update(profile).eq("tg_id", user.id);
+    await sb.from("hor_users").update(profile as any).eq("tg_id", user.id);
     Object.assign(row, profile);
   }
   return { sb, row: row as Row, tg: user.id };

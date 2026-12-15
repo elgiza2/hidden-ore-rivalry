@@ -99,8 +99,8 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
   });
   // Snapshot event ids BEFORE broadcast so resolution only matches the
   // new transaction (same amount/recipient repeats are common).
-  const seen = new Set<string>();
-  try { for (const e of await chainEvents(from, 10)) seen.add(e.event_id); } catch { /* best effort */ }
+  const seenEvents = new Set<string>();
+  try { for (const e of await chainEvents(from, 10)) seenEvents.add(e.event_id); } catch { /* best effort */ }
   await chainSendBoc(bocBase64);
   const destRaw = Address.parse(address).toRawString();
   const destFriendly = Address.parse(address).toString();
@@ -112,7 +112,7 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
     await sleep(1200);
     try { if ((await chainSeqno(from)) > seqno) break; } catch { /* keep waiting */ }
   }
-  const tx = await chainResolvePayoutTx(from, destRaw, destFriendly, nano, seen);
+  const tx = await chainResolvePayoutTx(from, destRaw, destFriendly, nano, seenEvents);
   if (tx) return tx;
   // Broadcast accepted but indexing lagged past the poll window. Still
   // mark paid (a retry would double-pay) with an empty hash: history
