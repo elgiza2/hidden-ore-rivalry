@@ -54,8 +54,8 @@ describe("contests", () => {
 describe("mining servers", () => {
   it("accrues per hour and caps at storage", () => {
     const s0 = serverTier("s0");
-    expect(minedGram(s0, 0, 10 * 3_600_000)).toBeCloseTo(0.002, 6);
-    expect(minedGram(s0, 0, 1000 * 3_600_000)).toBeCloseTo(0.0048, 6);
+    expect(minedGram(s0, 0, 10 * 3_600_000)).toBeCloseTo(0.001, 6);
+    expect(minedGram(s0, 0, 1000 * 3_600_000)).toBeCloseTo(0.0024, 6);
     expect(serverTier("nope").id).toBe("s0");
   });
   it("has 10 tiers with rising price, rate and power tied to the rate", () => {
@@ -64,7 +64,7 @@ describe("mining servers", () => {
       expect(SERVERS[i]!.priceGram).toBeGreaterThan(SERVERS[i - 1]!.priceGram);
       expect(SERVERS[i]!.ratePerHour).toBeGreaterThan(SERVERS[i - 1]!.ratePerHour);
     }
-    expect(serverPowerGh(serverTier("s0"))).toBe(1);
+    expect(serverPowerGh(serverTier("s0"))).toBe(0.5);
     expect(formatPower(serverTier("s4"))).toBe("750 GH/s");
     expect(formatPower(serverTier("s9"))).toBe("125 TH/s");
     expect(serverDailyGram(serverTier("s9"))).toBe(133.44);
