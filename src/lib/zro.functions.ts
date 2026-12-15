@@ -4,7 +4,7 @@
 // initData, checked with the bot token. (File/function names keep the legacy
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
-import { maskedUser, withdrawalProofText } from "./withdrawal-proof";
+import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
@@ -408,13 +408,15 @@ async function attemptAutoPayoutInner(sb: Sb, id: string, address: string, amoun
     row's payout_error (admin-visible) — never silent, never fails payout. */
 export async function postWithdrawalProof(sb: Sb, id: string, tg: number | null, amount: number, txHash: string) {
   try {
+    let username: string | null = null;
     let firstName: string | null = null;
     if (tg) {
-      const { data: u } = await sb.from("hor_users").select("first_name").eq("tg_id", tg).maybeSingle();
+      const { data: u } = await sb.from("hor_users").select("username,first_name").eq("tg_id", tg).maybeSingle();
+      username = u?.username ?? null;
       firstName = u?.first_name ?? null;
     }
     const { postToWithdrawalsChannel } = await import("./withdrawal-channel.server");
-    const r = await postToWithdrawalsChannel(withdrawalProofText(amount, maskedUser(firstName, tg), txHash));
+    const r = await postToWithdrawalsChannel(withdrawalProofText(amount, proofUser(username, firstName), txHash));
     if (!r.ok) {
       console.error("withdrawal proof post failed", r.error);
       await sb.from("hor_withdrawals")

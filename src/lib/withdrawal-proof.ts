@@ -1,16 +1,18 @@
 // Fixed withdrawal-proof post for the proof channel. One consistent clean
-// template: bold headline, amount, masked user, date/time UTC, transaction
+// template: bold headline, amount, real username, date/time UTC, transaction
 // link, green #g button opening the app via startapp. No emoji, no bot
 // username in the visible text, no internal pool data.
 import { tgButton } from "./tg-buttons";
 
 const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
-/** "Hamza", 6657246146 -> "H••• (…146)". Never a username. */
-export function maskedUser(firstName: string | null | undefined, tgId: number | null | undefined): string {
+/** Real user (Hamza 2026-12-15: «حط يوزر المستخدمين الحقيقين»):
+    "@username" when set, else first name, else "User". */
+export function proofUser(username: string | null | undefined, firstName: string | null | undefined): string {
+  const u = String(username ?? "").trim().replace(/^@/, "");
+  if (u) return `@${u}`;
   const name = String(firstName ?? "").trim();
-  const head = name ? `${[...name][0]}•••` : "User";
-  return tgId ? `${head} (…${String(tgId).slice(-3)})` : head;
+  return name || "User";
 }
 
 /** 2026-12-15 11:14 UTC */
@@ -39,7 +41,7 @@ export function withdrawalProofTestText(when = new Date()): string {
     "Every paid withdrawal is posted here in this format:",
     "",
     "Amount: <b>0.000000 GRAM</b>",
-    "User: U••• (…000)",
+    "User: @username",
     `Date: ${utcStamp(when)}`,
     "Proof: transaction link",
   ].join("\n");

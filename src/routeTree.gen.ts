@@ -20,6 +20,7 @@ import { Route as SpinRouteImport } from './routes/spin'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as ApiPublicCommunityFirstRouteImport } from './routes/api/public/community/first'
 import { Route as ApiPublicContestsTickRouteImport } from './routes/api/public/contests/tick'
 import { Route as ApiPublicPayoutRetryRouteImport } from './routes/api/public/payout/retry'
 import { Route as ApiPublicZroBotRouteImport } from './routes/api/public/zro/bot'
@@ -79,6 +80,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicCommunityFirstRoute = ApiPublicCommunityFirstRouteImport.update({
+  id: '/api/public/community/first',
+  path: '/api/public/community/first',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicContestsTickRoute = ApiPublicContestsTickRouteImport.update({
   id: '/api/public/contests/tick',
   path: '/api/public/contests/tick',
@@ -107,6 +113,7 @@ export interface FileRoutesByFullPath {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
@@ -123,6 +130,7 @@ export interface FileRoutesByTo {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
@@ -140,6 +148,7 @@ export interface FileRoutesById {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
@@ -158,6 +167,7 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/payout/retry'
     | '/api/public/zro/bot'
@@ -174,6 +184,7 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/payout/retry'
     | '/api/public/zro/bot'
@@ -190,6 +201,7 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/payout/retry'
     | '/api/public/zro/bot'
@@ -207,6 +219,7 @@ export interface RootRouteChildren {
   StoreRoute: typeof StoreRoute
   WalletRoute: typeof WalletRoute
   WelcomeRoute: typeof WelcomeRoute
+  ApiPublicCommunityFirstRoute: typeof ApiPublicCommunityFirstRoute
   ApiPublicContestsTickRoute: typeof ApiPublicContestsTickRoute
   ApiPublicPayoutRetryRoute: typeof ApiPublicPayoutRetryRoute
   ApiPublicZroBotRoute: typeof ApiPublicZroBotRoute
@@ -291,6 +304,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/community/first': {
+      id: '/api/public/community/first'
+      path: '/api/public/community/first'
+      fullPath: '/api/public/community/first'
+      preLoaderRoute: typeof ApiPublicCommunityFirstRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/contests/tick': {
       id: '/api/public/contests/tick'
       path: '/api/public/contests/tick'
@@ -327,6 +347,7 @@ const rootRouteChildren: RootRouteChildren = {
   StoreRoute: StoreRoute,
   WalletRoute: WalletRoute,
   WelcomeRoute: WelcomeRoute,
+  ApiPublicCommunityFirstRoute: ApiPublicCommunityFirstRoute,
   ApiPublicContestsTickRoute: ApiPublicContestsTickRoute,
   ApiPublicPayoutRetryRoute: ApiPublicPayoutRetryRoute,
   ApiPublicZroBotRoute: ApiPublicZroBotRoute,
