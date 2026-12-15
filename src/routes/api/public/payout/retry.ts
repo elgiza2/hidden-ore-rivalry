@@ -3,6 +3,7 @@
 // result, so we can trigger + verify a real payout ourselves after publish
 // (Hamza 2026-12-15: «جرب تسحب الاول واتأكد بنفسك»).
 //   POST /api/public/payout/retry   header: x-retry-key: sha256("hor-payout-retry:" + ZRO_BOT_TOKEN)
+//   …or x-retry-key equal to the PAYOUT_RETRY_KEY secret, when that is set.
 import { createFileRoute } from "@tanstack/react-router";
 
 async function retryKey(token: string) {
@@ -15,8 +16,13 @@ export const Route = createFileRoute("/api/public/payout/retry")({
     handlers: {
       POST: async ({ request }) => {
         const token = process.env["ZRO_BOT_TOKEN"];
-        if (!token) return new Response("not configured", { status: 500 });
-        if (request.headers.get("x-retry-key") !== (await retryKey(token))) {
+        const envKey = process.env["PAYOUT_RETRY_KEY"];
+        if (!token && !envKey) return new Response("not configured", { status: 500 });
+        const given = request.headers.get("x-retry-key") ?? "";
+        const ok =
+          (!!envKey && given.length === envKey.length && given === envKey) ||
+          (!!token && given === (await retryKey(token)));
+        if (!ok) {
           return new Response("Unauthorized", { status: 401 });
         }
         const { db, recoverStuckPayout, tryAutoPayout } = await import("@/lib/zro.functions");
