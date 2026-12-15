@@ -971,6 +971,6 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "فعّل حسابك الأول": {"en": "Activate your account first", "ru": "Сначала активируй аккаунт", "fa": "اول حسابت را فعال کن"},
  "لسه مفيش تعدين يتجمع": {"en": "No mined GRAM to claim yet", "ru": "Пока нечего забирать", "fa": "هنوز GRAM استخراج‌شده‌ای برای جمع کردن نیست"},
  "السحوبات بتتنفذ على دفعات، جرب كمان شوية": {"en": "Withdrawals are paid in batches, try again later", "ru": "Выплаты идут партиями, попробуй позже", "fa": "برداشت‌ها دسته‌ای پرداخت می‌شوند، بعداً دوباره تلاش کن"},
- "أقل سحب 2 GRAM": {"en": "Minimum withdrawal 2 GRAM", "ru": "Минимальный вывод 2 GRAM", "fa": "حداقل برداشت ۲ GRAM"}
+ "السحب بلا حد أدنى، وبيتبعت تلقائيًا على محفظتك المربوطة.": {"en": "No minimum withdrawal — sent automatically to your connected wallet.", "ru": "Без минимальной суммы — отправляется автоматически на ваш кошелёк.", "fa": "بدون حداقل برداشت — به‌صورت خودکار به کیف پول شما ارسال می‌شود."}
 };
 export default DICT;

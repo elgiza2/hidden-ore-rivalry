@@ -67,10 +67,9 @@ function FriendsPage() {
         </span>
       </Link>
 
-      <SponsoredTask />
-
       <Section title="المهام">
         <div className="surface flex flex-col divide-y divide-border rounded-[24px] px-3">
+          <SponsoredTask />
           {todo.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">خلصت كل المهام</p>}
           {todo.map((t) => (
             <div key={t.id} className="flex items-center gap-3 py-3">

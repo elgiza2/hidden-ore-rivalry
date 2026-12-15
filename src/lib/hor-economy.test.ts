@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, CHEST_ADS, CONTEST_SPLIT, chestProgress, milestoneProgress, contestPrize, contestShare, minedGram, poolState, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, CHEST_ADS, CONTEST_SPLIT, SERVERS, chestProgress, milestoneProgress, contestPrize, contestShare, formatPower, minedGram, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -30,6 +30,17 @@ describe("mining servers", () => {
     expect(minedGram(s0, 0, 10 * 3_600_000)).toBeCloseTo(0.002, 6);
     expect(minedGram(s0, 0, 1000 * 3_600_000)).toBeCloseTo(0.0048, 6);
     expect(serverTier("nope").id).toBe("s0");
+  });
+  it("has 10 tiers with rising price, rate and power tied to the rate", () => {
+    expect(SERVERS).toHaveLength(10);
+    for (let i = 1; i < SERVERS.length; i++) {
+      expect(SERVERS[i]!.priceGram).toBeGreaterThan(SERVERS[i - 1]!.priceGram);
+      expect(SERVERS[i]!.ratePerHour).toBeGreaterThan(SERVERS[i - 1]!.ratePerHour);
+    }
+    expect(serverPowerGh(serverTier("s0"))).toBe(1);
+    expect(formatPower(serverTier("s4"))).toBe("750 GH/s");
+    expect(formatPower(serverTier("s9"))).toBe("125 TH/s");
+    expect(serverDailyGram(serverTier("s9"))).toBe(600);
   });
 });
 

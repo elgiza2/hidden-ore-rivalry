@@ -7,8 +7,7 @@ export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** One-time GRAM activation fee; mining/earning starts after it is paid. */
 export const VERIFY_FEE_GRAM = 0.08;
-/** Smallest GRAM amount a player can withdraw. */
-export const MIN_WITHDRAW = 2;
+/** Withdrawals have no minimum: any positive amount up to the balance. */
 /** Ad watching is unlimited: no daily cap and no gap between rewarded ads. */
 /** Flat GRAM reward for completing one task (hor_tasks.reward_energy is legacy, unused). */
 export const TASK_REWARD_GRAM = 0.005;
@@ -46,7 +45,20 @@ export const SERVERS: ServerTier[] = [
   { id: "s2", name: "سيرفر نوفا", priceGram: 2, ratePerHour: 0.006, storageHours: 36 },
   { id: "s3", name: "سيرفر كوانتم", priceGram: 8, ratePerHour: 0.03, storageHours: 48 },
   { id: "s4", name: "سيرفر أوميجا", priceGram: 30, ratePerHour: 0.15, storageHours: 72 },
+  { id: "s5", name: "سيرفر فورتكس", priceGram: 75, ratePerHour: 0.45, storageHours: 72 },
+  { id: "s6", name: "سيرفر تيتان", priceGram: 180, ratePerHour: 1.2, storageHours: 96 },
+  { id: "s7", name: "سيرفر إكليبس", priceGram: 450, ratePerHour: 3.4, storageHours: 120 },
+  { id: "s8", name: "سيرفر إنفينيتي", priceGram: 1100, ratePerHour: 9, storageHours: 144 },
+  { id: "s9", name: "سيرفر جينيسيس", priceGram: 2800, ratePerHour: 25, storageHours: 168 },
 ];
+/** Real power spec, tied to the mining rate: 0.0002 GRAM/h = 1 GH/s. */
+export const serverPowerGh = (t: ServerTier): number => t.ratePerHour * 5000;
+export function formatPower(t: ServerTier): string {
+  const gh = serverPowerGh(t);
+  return gh >= 1000 ? `${round(gh / 1000)} TH/s` : `${round(gh)} GH/s`;
+}
+/** GRAM mined in a full day at this tier's rate (storage is >= 24h). */
+export const serverDailyGram = (t: ServerTier): number => round(t.ratePerHour * 24);
 export const serverTier = (id: string | null | undefined): ServerTier =>
   SERVERS.find((s) => s.id === id) ?? SERVERS[0]!;
 

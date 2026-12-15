@@ -63,6 +63,10 @@ create table if not exists public.hor_withdrawals (
   amount numeric not null,
   address text not null,
   status text not null default 'pending',
+  tx_hash text,
+  risk_score int,
+  risk_reasons text,
+  review_verdict text,
   created_at timestamptz not null default now()
 );
 

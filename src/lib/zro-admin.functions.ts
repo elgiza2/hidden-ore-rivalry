@@ -100,7 +100,7 @@ export const adminPool = createServerFn({ method: "POST" }).inputValidator((i: I
     const sb = await db();
     const [pool, { data: pending }] = await Promise.all([
       loadPool(sb),
-      sb.from("hor_withdrawals").select("id,tg_id,coin,amount,address,created_at").eq("status", "pending").order("created_at"),
+      (sb.from("hor_withdrawals") as any).select("id,tg_id,coin,amount,address,created_at,risk_score,risk_reasons,review_verdict").eq("status", "pending").order("created_at"),
     ]);
     return { pool, pending: pending ?? [] };
   });

@@ -5,7 +5,7 @@
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
 import {
-  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CHEST_ADS, CHEST_GRAM, CONTEST_DAYS, chestProgress, milestoneProgress, MIN_WITHDRAW, SERVERS,
+  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CHEST_ADS, CHEST_GRAM, CONTEST_DAYS, chestProgress, milestoneProgress, SERVERS,
   TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   minedGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
@@ -119,7 +119,7 @@ export async function loadPool(sb: Sb): Promise<PoolState> {
   const total = (profit ?? []).reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
   const sum = (st: string) => (outs ?? []).filter((w: Row) => w.status === st && w.coin === "gram")
     .reduce((a: number, w: Row) => a + Number(w.amount), 0);
-  return poolState(total, sum("paid"), sum("pending"));
+  return poolState(total, sum("paid"), sum("pending") + sum("processing"));
 }
 
 export type ContestKind = "invites" | "ads";
@@ -233,22 +233,82 @@ export const zroSetWallet = createServerFn({ method: "POST" }).inputValidator((i
     return dto(await save(sb, row, { wallet_address: data.wallet }));
   });
 
-/** GRAM withdrawals only, paid out in batches from the internal pool. */
+
+/** Gather fraud-review facts and run rules (+ optional AI) for a withdrawal. */
+async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
+  const { scoreReview, aiReview } = await import("./fraud-review.server");
+  const now = Date.now();
+  const since = (ms: number) => new Date(now - ms).toISOString();
+  const count = async (q: any) => (await q).count ?? 0;
+  const [adsHour, adsDay, sameWallet, invitees, verifiedInvitees, taskClaims, winners, outs, referrer] = await Promise.all([
+    count(tbl(sb, "hor_ad_views").select("id", { count: "exact", head: true }).eq("tg_id", row.tg_id).eq("clicked", true).gte("created_at", since(3_600_000))),
+    count(tbl(sb, "hor_ad_views").select("id", { count: "exact", head: true }).eq("tg_id", row.tg_id).eq("clicked", true).gte("created_at", since(86_400_000))),
+    count(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("wallet_address", row.wallet_address)),
+    count(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("ref_by", row.tg_id)),
+    count(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("ref_by", row.tg_id).eq("verified", true)),
+    count(sb.from("hor_task_claims").select("task_id", { count: "exact", head: true }).eq("tg_id", row.tg_id)),
+    tbl(sb, "hor_contest_winners").select("amount_gram").eq("tg_id", row.tg_id),
+    sb.from("hor_withdrawals").select("amount,status,created_at").eq("tg_id", row.tg_id),
+    row.ref_by ? sb.from("hor_users").select("ref_by").eq("tg_id", row.ref_by).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  const facts = {
+    amount,
+    accountAgeHours: Math.max(0, (now - new Date(row.created_at).getTime()) / 3_600_000),
+    adsLastHour: adsHour, adsLastDay: adsDay, adsWatchedTotal: Number(row.ads_watched ?? 0),
+    sameWalletAccounts: sameWallet,
+    referralLoop: Number((referrer as any).data?.ref_by ?? 0) === Number(row.tg_id),
+    invitees, verifiedInvitees, taskClaims,
+    contestPrizes: ((winners as any).data ?? []).reduce((a: number, r: Row) => a + Number(r.amount_gram), 0),
+    paidWithdrawalsTotal: (outs.data ?? []).filter((o: Row) => o.status === "paid").reduce((a: number, o: Row) => a + Number(o.amount), 0),
+    withdrawalsLastDay: (outs.data ?? []).filter((o: Row) => new Date(o.created_at).getTime() > now - 86_400_000).length,
+    miningServer: row.mining_server ?? null, balanceBefore: Number(row.gram),
+  };
+  return aiReview(facts, scoreReview(facts));
+}
+
+/** GRAM withdrawals, no minimum. Auto-paid on-chain when the internal pool
+    covers the amount; otherwise (or on send failure) it stays pending for
+    the admin queue. Pool numbers never leak to the UI. */
 export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
     needVerified(row);
     if (!row.wallet_address) throw new Error("اربط محفظتك الأول");
-    const amount = Number(data.amount);
-    if (!Number.isFinite(amount) || amount < MIN_WITHDRAW) throw new Error(`أقل سحب ${MIN_WITHDRAW} GRAM`);
+    const amount = round(Number(data.amount));
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("اكتب مبلغ صحيح");
     if (Number(row.gram) < amount) throw new Error("رصيدك مش كفاية");
-    // Real GRAM payouts come only from the internal pool; no numbers leak to the UI.
     const pool = await loadPool(sb);
-    if (amount > pool.available) throw new Error("السحوبات بتتنفذ على دفعات، جرب كمان شوية");
     const saved = await save(sb, row, { gram: round(Number(row.gram) - amount) });
-    const w = await sb.from("hor_withdrawals").insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending" });
+    const w = await sb.from("hor_withdrawals")
+      .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending" })
+      .select("id").single();
     if (w.error) throw new Error(w.error.message);
-    return dto(saved);
+    // Anti-scam review before any auto-send; high risk holds for /101.
+    const review = await reviewWithdrawal(sb, row, amount);
+    await sb.from("hor_withdrawals").update({
+      risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null, review_verdict: review.verdict,
+    } as any).eq("id", w.data.id);
+    let paid = false;
+    if (review.verdict === "approve" && amount <= pool.available) {
+      // Claim pending -> processing so parallel requests can't double-send.
+      const claim = await sb.from("hor_withdrawals").update({ status: "processing" })
+        .eq("id", w.data.id).eq("status", "pending").select("id");
+      if (claim.data?.length) {
+        try {
+          const { sendGramPayout } = await import("./payout.server");
+          const txHash = await sendGramPayout(row.wallet_address, amount);
+          const done = await sb.from("hor_withdrawals")
+            .update({ status: "paid", tx_hash: txHash } as any).eq("id", w.data.id).eq("status", "processing");
+          // tx_hash column may not exist until auto-payout.sql runs; retry without it.
+          if (done.error) await sb.from("hor_withdrawals").update({ status: "paid" }).eq("id", w.data.id).eq("status", "processing");
+          paid = true;
+        } catch (e) {
+          console.error("auto payout failed, back to pending", e);
+          await sb.from("hor_withdrawals").update({ status: "pending" }).eq("id", w.data.id).eq("status", "processing");
+        }
+      }
+    }
+    return { ...dto(saved), withdrawPaid: paid };
   });
 
 export const zroTasks = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)

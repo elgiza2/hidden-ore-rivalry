@@ -8,7 +8,7 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { usePay } from "@/hooks/use-pay";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON, SERVER_IMAGES } from "@/lib/zro-assets";
-import { SERVERS, serverTier } from "@/lib/hor-economy";
+import { SERVERS, formatPower, serverDailyGram, serverTier } from "@/lib/hor-economy";
 import { zroMiningClaim } from "@/lib/zro.functions";
 
 export const Route = createFileRoute("/servers")({
@@ -53,7 +53,9 @@ function ServersPage() {
             <p className="text-xs text-muted-foreground">سيرفرك الحالي</p>
             <p className="font-display text-lg font-extrabold">{tier.name}</p>
             <p className="text-xs text-muted-foreground">
-              بيعدّن <span dir="ltr">{tier.ratePerHour}</span> GRAM في الساعة · تخزين {tier.storageHours} ساعة
+              قوة <span dir="ltr" className="font-bold text-foreground">{formatPower(tier)}</span> ·{" "}
+              <span dir="ltr">{tier.ratePerHour}</span> GRAM/ساعة ·{" "}
+              <span dir="ltr">{serverDailyGram(tier)}</span> GRAM/يوم · تخزين {tier.storageHours} ساعة
             </p>
           </div>
           <div className="text-left">
@@ -76,9 +78,17 @@ function ServersPage() {
                 <div className="flex min-w-0 flex-1 flex-col py-1">
                   <p className="font-display text-lg font-extrabold">{sv.name}</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    <span dir="ltr" className="font-bold text-foreground">{sv.ratePerHour}</span> GRAM في الساعة
+                    قوة <span dir="ltr" className="font-bold text-foreground">{formatPower(sv)}</span>
                   </p>
-                  <p className="text-xs text-muted-foreground">تخزين {sv.storageHours} ساعة</p>
+                  <p className="text-xs text-muted-foreground">
+                    <span dir="ltr">{sv.ratePerHour}</span> GRAM/ساعة · <span dir="ltr">{serverDailyGram(sv)}</span> GRAM/يوم
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    تخزين {sv.storageHours} ساعة
+                    {sv.ratePerHour > tier.ratePerHour && (
+                      <> · الترقية تزودك <span dir="ltr" className="font-bold text-accent">+{Math.round((sv.ratePerHour - tier.ratePerHour) * 24 * 1e6) / 1e6}</span> GRAM/يوم</>
+                    )}
+                  </p>
                   <div className="mt-auto pt-3">
                     {current ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-4 py-2 font-display text-sm font-bold text-accent">

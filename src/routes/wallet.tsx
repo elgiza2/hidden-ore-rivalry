@@ -7,7 +7,7 @@ import ActivationCard from "@/components/zro/ActivationCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { CHEST_ADS, CHEST_GRAM, MIN_WITHDRAW } from "@/lib/hor-economy";
+import { CHEST_ADS, CHEST_GRAM } from "@/lib/hor-economy";
 import { zroSetWallet, zroWithdraw } from "@/lib/zro.functions";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
@@ -42,7 +42,7 @@ function WalletPage() {
   const withdraw = async () => {
     setBusy(true);
     const m = await act(() => zroWithdraw({ data: { initData: initData(), amount: Number(amount) } }));
-    if (m) { set(m); setSheet(false); setAmount(""); toast("طلب السحب اتسجل"); }
+    if (m) { set(m); setSheet(false); setAmount(""); toast(m.withdrawPaid ? "السحب اتبعت على محفظتك" : "طلب السحب اتسجل وهيتنفذ تلقائيًا"); }
     setBusy(false);
   };
 
@@ -106,8 +106,8 @@ function WalletPage() {
               <p className="font-display text-xl font-extrabold">سحب GRAM</p>
               <button type="button" aria-label="إغلاق" onClick={() => setSheet(false)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
             </div>
-            <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${MIN_WITHDRAW}`} className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
-            <p className="text-xs text-muted-foreground">أقل سحب <b dir="ltr">{MIN_WITHDRAW}</b> GRAM. بيوصل على المحفظة المربوطة، والسحوبات بتتنفذ على دفعات.</p>
+            <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
+            <p className="text-xs text-muted-foreground">السحب بلا حد أدنى، وبيتبعت تلقائيًا على محفظتك المربوطة.</p>
             <button type="button" disabled={busy} onClick={withdraw} className="btn-glossy btn-accent pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>
           </div>
         </div>

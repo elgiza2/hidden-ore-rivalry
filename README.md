@@ -69,7 +69,14 @@ second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
 1. Run `hor-schema.sql` once in the shared Supabase project (Apps 1).
 2. Lovable secrets: `HOR_SUPABASE_URL`, `HOR_SUPABASE_PUBLISHABLE_KEY`,
    `HOR_SUPABASE_SERVICE_ROLE_KEY` (fallback: existing `SUPABASE_*`),
-   `ZRO_BOT_TOKEN` (bot token, legacy env name).
+   `ZRO_BOT_TOKEN` (bot token, legacy env name), and
+   `PAYOUT_WALLET_MNEMONIC` (24-word mnemonic of the funded payout wallet —
+   enables automatic on-chain withdrawals; without it withdrawals stay
+   pending for the admin queue in /101). Run `auto-payout.sql` once so
+   paid withdrawals can store their tx hash and anti-scam review log.
+   Optional `AI_REVIEW_API_KEY` (+ `AI_REVIEW_URL`/`AI_REVIEW_MODEL`,
+   OpenAI-compatible) adds an AI second opinion before auto-payout;
+   without it the deterministic fraud rules decide.
 3. Replace AdsGram placeholder block ids in `src/lib/ads.ts`; set the bot
    webhook to `/api/public/zro/bot` with secret sha256(`zro-webhook:` + token).
 4. Schedule the contests tick hourly (pg_cron → tick endpoint).

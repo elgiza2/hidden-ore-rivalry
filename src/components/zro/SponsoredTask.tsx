@@ -59,53 +59,43 @@ export default function SponsoredTask() {
   }, [unavailable]);
 
   const progress = me?.adsToday ?? 0;
+  // Same row as a normal task: icon, title, reward pill, start/claim button.
   return (
-    <div className="surface flex flex-col gap-3 rounded-[24px] p-4">
-      <div className="flex items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-foreground/5">
-          <MousePointerClick className="h-5 w-5 text-accent" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-sm font-extrabold">مهمة إعلانية</p>
-          <p className="text-xs text-muted-foreground">كمّل مهمة الراعي واضغط عليها، وتتحسب إعلان مضغوط</p>
-        </div>
-        <span className="surface-strong flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-display text-xs font-bold">
-          {progress}/{CHEST_ADS}
-          <img src={GRAM_ICON} alt="GRAM" className="h-4 w-4 rounded-full" />
-        </span>
-      </div>
-
-      <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
-        <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(progress / CHEST_ADS) * 100}%` }} />
-      </div>
-      <p className="-mt-1 text-xs text-muted-foreground">
-        كل {CHEST_ADS} إعلانات مضغوطة تفتح الصندوق وتاخد <b dir="ltr" className="text-foreground">{CHEST_GRAM}</b> GRAM — بلا حدود، كرر على طول
-      </p>
-
+    <div className="flex items-center gap-3 py-3">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-foreground/5">
+        <MousePointerClick className="h-5 w-5 text-accent" />
+      </span>
       {unavailable ? (
-        <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-xs text-muted-foreground">مفيش مهمة إعلانية دلوقتي، جرب بعد شوية</p>
-          <button type="button" onClick={refresh} className="btn-glossy btn-invite pressable flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 font-display text-sm font-bold">
-            <RefreshCw className="h-4 w-4" /> تحديث
+        <>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-sm font-bold">مهمة إعلانية</p>
+            <p className="truncate text-xs text-muted-foreground">مفيش مهمة دلوقتي، جرب بعد شوية</p>
+          </div>
+          <button type="button" onClick={refresh} className="btn-glossy btn-invite pressable flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 font-display text-sm font-bold">
+            <RefreshCw className="h-3.5 w-3.5" /> تحديث
           </button>
-        </div>
+        </>
       ) : (
-        <div className="flex items-center gap-2">
+        <>
           <div className="min-w-0 flex-1">
             {createElement("adsgram-task", {
               key: cycle, ref: hostRef, "data-block-id": ADSGRAM_BLOCKS.task, "data-debug": "false",
-              className: "block text-sm font-extrabold",
+              className: "block truncate font-display text-sm font-bold",
               style: { "--adsgram-task-font-size": "14px", "--adsgram-task-icon-size": "22px" },
             },
-              createElement("span", { slot: "button", className: "btn-glossy btn-invite flex h-11 items-center justify-center rounded-full px-4" }, "ابدأ المهمة"),
-              createElement("span", { slot: "claim", className: "btn-glossy btn-success flex h-11 items-center justify-center rounded-full px-4" }, "استلم المكافأة"),
-              createElement("span", { slot: "done", className: "surface flex h-11 items-center justify-center rounded-full px-4" }, "خلصت ✓"),
+              createElement("span", { slot: "button", className: "btn-glossy btn-invite flex items-center justify-center rounded-full px-3 py-1.5" }, "ابدأ"),
+              createElement("span", { slot: "claim", className: "btn-glossy btn-success flex items-center justify-center rounded-full px-3 py-1.5" }, "استلم"),
+              createElement("span", { slot: "done", className: "surface flex items-center justify-center rounded-full px-3 py-1.5" }, "خلصت ✓"),
             )}
           </div>
-          <button type="button" onClick={refresh} aria-label="مهمة تانية" title="مهمة تانية" className="surface pressable grid h-11 w-11 shrink-0 place-items-center rounded-full">
-            <RefreshCw className="h-4 w-4" />
+          <span className="surface-strong flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-display text-sm font-bold" title={`كل ${CHEST_ADS} إعلانات مضغوطة تفتح الصندوق وتاخد ${CHEST_GRAM} GRAM`}>
+            <span dir="ltr">{progress}/{CHEST_ADS}</span>
+            <img src={GRAM_ICON} alt="GRAM" className="h-5 w-5 rounded-full" />
+          </span>
+          <button type="button" onClick={refresh} aria-label="مهمة تانية" title="مهمة تانية" className="surface pressable grid h-8 w-8 shrink-0 place-items-center rounded-full">
+            <RefreshCw className="h-3.5 w-3.5" />
           </button>
-        </div>
+        </>
       )}
     </div>
   );
