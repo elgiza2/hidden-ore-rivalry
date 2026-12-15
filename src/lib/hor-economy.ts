@@ -9,8 +9,7 @@ export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 export const VERIFY_FEE_GRAM = 0.08;
 /** Smallest GRAM amount a player can withdraw. */
 export const MIN_WITHDRAW = 2;
-/** Seconds a player must wait between two rewarded ads. */
-export const AD_GAP_SECONDS = 15;
+/** Ad watching is unlimited: no daily cap and no gap between rewarded ads. */
 /** Flat GRAM reward for completing one task (hor_tasks.reward_energy is legacy, unused). */
 export const TASK_REWARD_GRAM = 0.005;
 /** Flat GRAM reward paid to the inviter for each invited friend. */
@@ -26,9 +25,18 @@ export const CONTEST_PRIZE_CAP_GRAM = 10_000;
 export const CONTEST_DAYS = 14;
 /** Top-10 split of a contest prize pool (percent, sums to 100). */
 export const CONTEST_SPLIT = [40, 25, 15, 10, 5, 2, 1, 1, 0.5, 0.5] as const;
-/** Click-verified ads per day that open the daily chest, and its GRAM reward. */
-export const DAILY_CHEST_ADS = 10;
-export const DAILY_CHEST_GRAM = 0.01;
+/** Click-verified ads that open one chest, and its GRAM reward. The chest
+ *  repeats forever: every CHEST_ADS clicked ads pay again, no daily limit. */
+export const CHEST_ADS = 10;
+export const CHEST_GRAM = 0.01;
+/** Progress (0..CHEST_ADS-1) inside the current chest cycle. */
+export const chestProgress = (clickedAds: number): number =>
+  ((Math.trunc(clickedAds) % CHEST_ADS) + CHEST_ADS) % CHEST_ADS;
+/** Ad milestone task: every 1000 click-verified ads pay 0.3 GRAM, repeatable. */
+export const AD_MILESTONE_ADS = 1000;
+export const AD_MILESTONE_GRAM = 0.3;
+export const milestoneProgress = (clickedAds: number): number =>
+  ((Math.trunc(clickedAds) % AD_MILESTONE_ADS) + AD_MILESTONE_ADS) % AD_MILESTONE_ADS;
 
 export type ServerTier = { id: string; name: string; priceGram: number; ratePerHour: number; storageHours: number };
 /** Mining servers. Tier 0 is free once the 0.08 GRAM activation is paid. */

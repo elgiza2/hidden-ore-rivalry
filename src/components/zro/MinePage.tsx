@@ -8,7 +8,7 @@ import { act, initData, showAd, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { DAILY_CHEST_ADS, DAILY_CHEST_GRAM, serverTier } from "@/lib/hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CHEST_ADS, CHEST_GRAM, serverTier } from "@/lib/hor-economy";
 import { zroAd, zroMiningClaim } from "@/lib/zro.functions";
 
 /** Home: the mining screen. Balance, server, live pending mined, claim, ads, chest. */
@@ -29,7 +29,7 @@ export default function MinePage() {
     const ad = await showAd();
     if (ad) {
       const m = await act(() => zroAd({ data: { initData: initData(), purpose: "credit", clicked: ad.clicked } }));
-      if (m) { set(m); toast(m.chest ? `فتحت صندوق اليوم وخدت ${DAILY_CHEST_GRAM} GRAM` : "اتحسب الإعلان"); }
+      if (m) { set(m); toast(m.milestone ? `كملت ${AD_MILESTONE_ADS} إعلان وخدت ${AD_MILESTONE_GRAM} GRAM` : m.chest ? `فتحت الصندوق وخدت ${CHEST_GRAM} GRAM` : "اتحسب الإعلان"); }
     }
     setBusy(false);
   };
@@ -84,17 +84,28 @@ export default function MinePage() {
         <div className="flex-1 text-start">
           <p className="font-display text-sm font-bold">شاهد إعلان واضغط عليه</p>
           <p className="text-xs text-muted-foreground">
-            صندوق اليوم: <b className="text-foreground">{me?.adsToday ?? 0}/{DAILY_CHEST_ADS}</b>
-            {me?.chestClaimed ? " · خدت مكافأة النهارده" : <> · كمّلهم وخد <b dir="ltr" className="text-foreground">{DAILY_CHEST_GRAM}</b> GRAM</>}
+            الصندوق: <b className="text-foreground">{me?.adsToday ?? 0}/{CHEST_ADS}</b>
+            {" · كل "}{CHEST_ADS}{" إعلانات مضغوطة خد "}<b dir="ltr" className="text-foreground">{CHEST_GRAM}</b> GRAM، بلا حدود
           </p>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-foreground/10">
             <div
               className="h-full rounded-full bg-accent transition-all"
-              style={{ width: `${Math.min(100, ((me?.adsToday ?? 0) / DAILY_CHEST_ADS) * 100)}%` }}
+              style={{ width: `${Math.min(100, ((me?.adsToday ?? 0) / CHEST_ADS) * 100)}%` }}
             />
           </div>
         </div>
       </button>
+
+      <div className="surface flex flex-col gap-2 rounded-[24px] p-4">
+        <div className="flex items-center gap-3">
+          <p className="min-w-0 flex-1 font-display text-sm font-extrabold">شاهد {AD_MILESTONE_ADS} إعلان وخد {AD_MILESTONE_GRAM} GRAM</p>
+          <span dir="ltr" className="surface-strong shrink-0 rounded-full px-2.5 py-1 font-display text-xs font-bold">{me?.adMilestone ?? 0}/{AD_MILESTONE_ADS}</span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
+          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${((me?.adMilestone ?? 0) / AD_MILESTONE_ADS) * 100}%` }} />
+        </div>
+        <p className="text-xs text-muted-foreground">إعلانات مضغوطة بس، وتتكرر بلا حدود</p>
+      </div>
 
       <Link to="/contests" className="bg-hero pressable flex items-center gap-3 rounded-[24px] p-4">
         <Trophy className="h-9 w-9 shrink-0" />

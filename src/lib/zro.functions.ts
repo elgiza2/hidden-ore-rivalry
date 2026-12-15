@@ -5,7 +5,7 @@
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
 import {
-  AD_GAP_SECONDS, CONTEST_DAYS, DAILY_CHEST_ADS, DAILY_CHEST_GRAM, MIN_WITHDRAW, SERVERS,
+  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CHEST_ADS, CHEST_GRAM, CONTEST_DAYS, chestProgress, milestoneProgress, MIN_WITHDRAW, SERVERS,
   TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   minedGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
@@ -81,7 +81,6 @@ async function save(sb: Awaited<ReturnType<typeof db>>, r: Row, patch: Row) {
 /** What the client sees: GRAM only — no legacy coin/energy/xp/spins/premium. */
 function dto(r: Row) {
   const tier = serverTier(r.mining_server as string | null);
-  const today = new Date().toISOString().slice(0, 10);
   return {
     gram: Number(r.gram),
     verified: r.verified as boolean,
@@ -90,8 +89,9 @@ function dto(r: Row) {
     tgId: Number(r.tg_id),
     server: tier.id,
     mined: r.verified && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now()) : 0,
-    adsToday: r.ads_day === today ? (r.ads_today as number) : 0,
-    chestClaimed: r.chest_day === today,
+    // ads_today now stores progress inside the repeating chest cycle.
+    adsToday: chestProgress(Number(r.ads_today ?? 0)),
+    adMilestone: milestoneProgress(Number(r.ads_watched ?? 0)),
   };
 }
 export type ZroMe = ReturnType<typeof dto>;
@@ -198,7 +198,8 @@ export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator(
   });
 
 /** Called after a rewarded ad finished. `purpose` is credit (watch button) or
- *  task (sponsored task); both count toward the daily chest and ad contest. */
+ *  task (sponsored task); both count toward the repeating chest and ad contest.
+ *  Unlimited: no daily cap, no gap between ads. */
 export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ purpose: "credit" | "task"; clicked?: boolean }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
@@ -206,20 +207,23 @@ export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unkno
     if (data.purpose !== "credit" && data.purpose !== "task") throw new Error("إعلان غير معروف");
     // Click condition: no tap on the ad itself, no reward (client detects the tap).
     if (!data.clicked) throw new Error("اضغط على الإعلان نفسه عشان تاخد المكافأة");
-    const last = row.last_ad_at ? new Date(row.last_ad_at).getTime() : 0;
-    if (Date.now() - last < AD_GAP_SECONDS * 1000) throw new Error("استنى شوية قبل الإعلان الجاي");
-    const today = new Date().toISOString().slice(0, 10);
-    const adsToday = (row.ads_day === today ? row.ads_today : 0) + 1;
-    // Daily chest: 10 click-verified ads in a day pay 0.01 GRAM once.
-    const chest = adsToday >= DAILY_CHEST_ADS && row.chest_day !== today;
+    // Repeating chest: every CHEST_ADS click-verified ads pay CHEST_GRAM,
+    // then the cycle restarts — watching is never blocked.
+    const progress = chestProgress(Number(row.ads_today ?? 0)) + 1;
+    const chest = progress >= CHEST_ADS;
+    // Milestone: ads_watched is the lifetime click-verified counter (both
+    // purposes); every AD_MILESTONE_ADS-th ad pays once, cycle repeats.
+    const totalClicked = Number(row.ads_watched ?? 0) + 1;
+    const milestone = totalClicked % AD_MILESTONE_ADS === 0;
+    const reward = (chest ? CHEST_GRAM : 0) + (milestone ? AD_MILESTONE_GRAM : 0);
     const saved = await save(sb, row, {
-      gram: chest ? round(Number(row.gram) + DAILY_CHEST_GRAM) : Number(row.gram),
+      gram: reward ? round(Number(row.gram) + reward) : Number(row.gram),
       last_ad_at: new Date().toISOString(),
-      ads_watched: row.ads_watched + (data.purpose === "credit" ? 1 : 0),
-      ads_day: today, ads_today: adsToday, ...(chest ? { chest_day: today } : {}),
+      ads_watched: totalClicked,
+      ads_today: chest ? 0 : progress,
     } as Row);
     await tbl(sb, "hor_ad_views").insert({ tg_id: row.tg_id, purpose: data.purpose, clicked: true });
-    return { ...dto(saved), chest };
+    return { ...dto(saved), chest, milestone };
   });
 
 export const zroSetWallet = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ wallet: string | null }>(i))

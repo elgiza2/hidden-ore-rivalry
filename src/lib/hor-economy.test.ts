@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONTEST_SPLIT, contestPrize, contestShare, minedGram, poolState, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, CHEST_ADS, CONTEST_SPLIT, chestProgress, milestoneProgress, contestPrize, contestShare, minedGram, poolState, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -30,5 +30,23 @@ describe("mining servers", () => {
     expect(minedGram(s0, 0, 10 * 3_600_000)).toBeCloseTo(0.002, 6);
     expect(minedGram(s0, 0, 1000 * 3_600_000)).toBeCloseTo(0.0048, 6);
     expect(serverTier("nope").id).toBe("s0");
+  });
+});
+
+describe("unlimited ads chest", () => {
+  it("cycles every CHEST_ADS clicked ads with no daily cap", () => {
+    expect(chestProgress(0)).toBe(0);
+    expect(chestProgress(CHEST_ADS - 1)).toBe(CHEST_ADS - 1);
+    expect(chestProgress(CHEST_ADS)).toBe(0);
+    expect(chestProgress(CHEST_ADS * 7 + 3)).toBe(3);
+  });
+});
+
+describe("ad milestone", () => {
+  it("1000 clicked ads cycle repeats", () => {
+    expect(AD_MILESTONE_ADS).toBe(1000);
+    expect(milestoneProgress(999)).toBe(999);
+    expect(milestoneProgress(1000)).toBe(0);
+    expect(milestoneProgress(2500)).toBe(500);
   });
 });

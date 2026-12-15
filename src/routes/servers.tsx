@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Check, Server } from "lucide-react";
+import { Check } from "lucide-react";
 import { toast } from "@/lib/notify";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
 import ActivationCard from "@/components/zro/ActivationCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { usePay } from "@/hooks/use-pay";
 import { usePendingMined } from "@/hooks/use-pending-mined";
-import { GRAM_ICON } from "@/lib/zro-assets";
+import { GRAM_ICON, SERVER_IMAGES } from "@/lib/zro-assets";
 import { SERVERS, serverTier } from "@/lib/hor-economy";
 import { zroMiningClaim } from "@/lib/zro.functions";
 
@@ -48,9 +48,7 @@ function ServersPage() {
 
       <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
         <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-foreground/5">
-            <Server className="h-5 w-5 text-accent" />
-          </span>
+          <img src={SERVER_IMAGES[tier.id]} alt={tier.name} className="h-16 w-12 shrink-0 rounded-2xl object-cover" />
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted-foreground">سيرفرك الحالي</p>
             <p className="font-display text-lg font-extrabold">{tier.name}</p>
@@ -73,33 +71,34 @@ function ServersPage() {
           {SERVERS.map((sv) => {
             const current = me?.server === sv.id;
             return (
-              <div key={sv.id} className="surface flex items-center gap-3 rounded-[24px] p-4">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-foreground/5">
-                  <Server className="h-5 w-5 text-accent" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-display text-base font-extrabold">{sv.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    <span dir="ltr">{sv.ratePerHour}</span> GRAM في الساعة · تخزين {sv.storageHours} ساعة
+              <div key={sv.id} className={`surface flex items-stretch gap-4 overflow-hidden rounded-[26px] p-3 ${current ? "ring-2 ring-accent/70" : ""}`}>
+                <img src={SERVER_IMAGES[sv.id]} alt={sv.name} className="h-32 w-24 shrink-0 rounded-[20px] object-cover" />
+                <div className="flex min-w-0 flex-1 flex-col py-1">
+                  <p className="font-display text-lg font-extrabold">{sv.name}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    <span dir="ltr" className="font-bold text-foreground">{sv.ratePerHour}</span> GRAM في الساعة
                   </p>
+                  <p className="text-xs text-muted-foreground">تخزين {sv.storageHours} ساعة</p>
+                  <div className="mt-auto pt-3">
+                    {current ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-accent/15 px-4 py-2 font-display text-sm font-bold text-accent">
+                        <Check className="h-4 w-4" /> شغال دلوقتي
+                      </span>
+                    ) : sv.priceGram > 0 ? (
+                      <button
+                        type="button"
+                        disabled={busy || payer.busy}
+                        onClick={() => buyServer(sv.id, sv.priceGram)}
+                        className="btn-glossy btn-accent pressable inline-flex items-center gap-1.5 rounded-full px-5 py-2 font-display text-sm font-extrabold disabled:opacity-60"
+                      >
+                        اشتري بـ <span dir="ltr">{sv.priceGram}</span>
+                        <img src={GRAM_ICON} alt="GRAM" className="h-4 w-4 rounded-full" />
+                      </button>
+                    ) : (
+                      <span className="inline-block rounded-full border border-border px-4 py-2 font-display text-sm font-bold text-muted-foreground">مجاني مع التفعيل</span>
+                    )}
+                  </div>
                 </div>
-                {current ? (
-                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-3 py-1.5 font-display text-sm font-bold text-accent">
-                    <Check className="h-4 w-4" /> شغال
-                  </span>
-                ) : sv.priceGram > 0 ? (
-                  <button
-                    type="button"
-                    disabled={busy || payer.busy}
-                    onClick={() => buyServer(sv.id, sv.priceGram)}
-                    className="btn-glossy btn-accent pressable flex shrink-0 items-center gap-1 rounded-full px-4 py-2 font-display text-sm font-extrabold disabled:opacity-60"
-                  >
-                    <span dir="ltr">{sv.priceGram}</span>
-                    <img src={GRAM_ICON} alt="GRAM" className="h-4 w-4 rounded-full" />
-                  </button>
-                ) : (
-                  <span className="shrink-0 rounded-full border border-border px-3 py-1.5 font-display text-sm font-bold text-muted-foreground">مجاني</span>
-                )}
               </div>
             );
           })}

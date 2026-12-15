@@ -7,7 +7,7 @@ import ActivationCard from "@/components/zro/ActivationCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { DAILY_CHEST_ADS, DAILY_CHEST_GRAM, MIN_WITHDRAW } from "@/lib/hor-economy";
+import { CHEST_ADS, CHEST_GRAM, MIN_WITHDRAW } from "@/lib/hor-economy";
 import { zroSetWallet, zroWithdraw } from "@/lib/zro.functions";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
@@ -84,16 +84,16 @@ function WalletPage() {
         </button>
       </div>
 
-      <Section title="صندوق اليوم">
+      <Section title="صندوق الإعلانات">
         <div className="surface flex flex-col gap-2 rounded-[24px] p-4">
           <p className="text-xs text-muted-foreground">
-            شاهدت <b className="text-foreground">{me?.adsToday ?? 0}/{DAILY_CHEST_ADS}</b> إعلان مضغوط
-            {me?.chestClaimed ? " · خدت مكافأة النهارده" : <> · كمّلهم وخد <b dir="ltr" className="text-foreground">{DAILY_CHEST_GRAM}</b> GRAM</>}
+            تقدم الصندوق: <b className="text-foreground">{me?.adsToday ?? 0}/{CHEST_ADS}</b> إعلان مضغوط
+            {" · كل "}{CHEST_ADS}{" إعلانات خد "}<b dir="ltr" className="text-foreground">{CHEST_GRAM}</b> GRAM، ويتكرر بلا حدود
           </p>
           <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
             <div
               className="h-full rounded-full bg-accent transition-all"
-              style={{ width: `${Math.min(100, ((me?.adsToday ?? 0) / DAILY_CHEST_ADS) * 100)}%` }}
+              style={{ width: `${Math.min(100, ((me?.adsToday ?? 0) / CHEST_ADS) * 100)}%` }}
             />
           </div>
         </div>
