@@ -465,7 +465,9 @@ export const zroAddTask = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** Telegram usernames of the app owners (full admin panel + payment alerts). */
+/** App owners (full admin panel + payment alerts). Bound by tg_id first so a
+    username change never locks the owner out; usernames kept as a fallback. */
+export const OWNER_TG_IDS = [6657246146];
 export const OWNER_USERNAMES = ["eigiza", "torker", "torekr"];
 
 async function notifyOwners(html: string) {
@@ -473,7 +475,8 @@ async function notifyOwners(html: string) {
     const token = process.env["ZRO_BOT_TOKEN"];
     const sb = await db();
     const { data } = await sb.from("hor_users").select("tg_id,username").not("username", "is", null);
-    const ids = (data ?? []).filter((u) => OWNER_USERNAMES.includes(String(u.username).toLowerCase())).map((u) => u.tg_id);
+    const ids = [...new Set([...OWNER_TG_IDS,
+      ...(data ?? []).filter((u) => OWNER_USERNAMES.includes(String(u.username).toLowerCase())).map((u) => u.tg_id)])];
     await Promise.all(ids.map((id) => fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: id, text: html, parse_mode: "HTML" }),

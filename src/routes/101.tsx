@@ -18,9 +18,17 @@ const EMPTY: Task = { title: "", url: "", chat_id: "", active: true };
 function AdminPage() {
   const me = useQuery({ queryKey: ["zro-admin-me"], queryFn: () => adminMe({ data: { initData: initData() } }) });
   if (me.isLoading) return <ZroPage><p className="text-center text-sm text-muted-foreground">…</p></ZroPage>;
-  if (!me.data?.role) return <ZroPage><p className="text-center text-sm text-muted-foreground">الصفحة دي مش موجودة.</p></ZroPage>;
+  if (!me.data?.role) return (
+    <ZroPage>
+      <div className="surface flex flex-col items-center gap-3 rounded-[20px] p-5 text-center">
+        <p className="text-sm text-muted-foreground">لوحة الأدمن بتفتح من تيليجرام بس علشان نتأكد إنك المالك.</p>
+        <a href="https://t.me/Ceyominibot?startapp=101" className="btn-glossy btn-invite pressable rounded-full px-5 py-2.5 font-display text-sm font-bold">افتح لوحة الأدمن من تيليجرام</a>
+      </div>
+    </ZroPage>
+  );
   return (
     <ZroPage>
+      <p dir="ltr" className="pb-1 text-center text-[11px] text-muted-foreground">GRAM Miner admin · {me.data.version}</p>
       {me.data.role === "owner" && <><Stats /><Pool /></>}
       <Tasks />
     </ZroPage>

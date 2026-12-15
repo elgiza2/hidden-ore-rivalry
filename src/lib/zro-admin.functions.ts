@@ -1,7 +1,8 @@
 // Admin panel (/101). Owners (by verified Telegram username) see everything;
 // task admins (hor_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
-import { OWNER_USERNAMES, PREVIEW_PLAYER_ID, attemptAutoPayout, db, loadPool, recordProfit, verifyUser } from "./zro.functions";
+import { OWNER_TG_IDS, OWNER_USERNAMES, PREVIEW_PLAYER_ID, attemptAutoPayout, db, loadPool, recordProfit, verifyUser } from "./zro.functions";
+import { APP_VERSION } from "./zro-brand";
 import { PAYOUT_FEE_GRAM, liabilitiesState, round } from "./hor-economy";
 
 type Input = { initData: string };
@@ -9,6 +10,7 @@ type Role = "owner" | "tasks" | null;
 
 async function whoAmI(initData: string): Promise<{ role: Role; tg: number }> {
   const { user } = await verifyUser(initData);
+  if (OWNER_TG_IDS.includes(user.id)) return { role: "owner", tg: user.id };
   if (user.username && OWNER_USERNAMES.includes(user.username.toLowerCase())) return { role: "owner", tg: user.id };
   // Browser preview only: the test player sees the full panel so it can be checked outside Telegram.
   if (!initData && user.id === PREVIEW_PLAYER_ID && process.env["NODE_ENV"] !== "production") return { role: "owner", tg: user.id };
@@ -23,7 +25,7 @@ async function need(initData: string, min: "owner" | "tasks") {
 }
 
 export const adminMe = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
-  .handler(async ({ data }) => ({ role: (await whoAmI(data.initData)).role }));
+  .handler(async ({ data }) => ({ role: (await whoAmI(data.initData)).role, version: APP_VERSION }));
 
 export const adminStats = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {

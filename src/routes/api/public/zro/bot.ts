@@ -1,5 +1,8 @@
 // Telegram webhook for @Ceyominibot: answers /start with the GRAM Miner welcome and records invites.
-import { APP_NAME } from "@/lib/zro-brand";
+import { APP_NAME, APP_VERSION } from "@/lib/zro-brand";
+
+/** Owner tg_ids get an extra admin button in /start (mirrors OWNER_TG_IDS). */
+const OWNER_TG_IDS = [6657246146];
 import { createFileRoute } from "@tanstack/react-router";
 
 const SITE = "https://hidden-ore-rivalry.lovable.app";
@@ -29,14 +32,15 @@ function welcome(name: string, fancy: boolean, lang: Lang, tg: number) {
     `<b>${c.l1}</b> ${e("rocket", "🚀")}\n\n` +
     `${e("star", "⭐️")} <b>${c.l2}</b>\n` +
     `${e("wallet", "👛")} <b>${c.l3}</b>`;
-  const btn = (b: Record<string, unknown>, icon: string) => (fancy ? { ...b, icon_custom_emoji_id: icon } : b);
+  const btn = (b: Record<string, unknown>, icon: string) =>
+    fancy ? { ...b, icon_custom_emoji_id: icon } : { text: b.text, ...(b.web_app ? { web_app: b.web_app } : { url: b.url }) };
   const share = `https://t.me/share/url?url=${encodeURIComponent(`https://t.me/Ceyominibot?startapp=ref_${tg}`)}`;
-  const reply_markup = {
-    inline_keyboard: [
-      [btn({ text: c.play, web_app: { url: APP_URL }, style: "success" }, E.rocket)],
-      [btn({ text: c.invite, url: share, style: "primary" }, E.gem)],
-    ],
-  };
+  const rows: unknown[][] = [
+    [btn({ text: c.play, web_app: { url: APP_URL }, style: "success" }, E.rocket)],
+    [btn({ text: c.invite, url: share, style: "primary" }, E.gem)],
+  ];
+  if (OWNER_TG_IDS.includes(tg)) rows.push([{ text: "لوحة الأدمن", url: "https://t.me/Ceyominibot?startapp=101" }]);
+  const reply_markup = { inline_keyboard: rows };
   return { text, reply_markup };
 }
 
@@ -45,6 +49,11 @@ const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;
 export const Route = createFileRoute("/api/public/zro/bot")({
   server: {
     handlers: {
+      // Deploy health check: confirms the live build + that secrets exist (never values).
+      GET: async () => Response.json({
+        ok: true, app: APP_NAME, version: APP_VERSION,
+        botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
+      }),
       POST: async ({ request }) => {
         const token = process.env["ZRO_BOT_TOKEN"];
         if (!token) return new Response("not configured", { status: 500 });
