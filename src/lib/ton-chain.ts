@@ -197,3 +197,40 @@ export async function chainPaidWithMemo(address: string, memo: string, minNano: 
     return (txs ?? []).some((t: any) => t.in_msg?.message?.trim() === memo && Number(t.in_msg?.value ?? 0) >= minNano);
   }
 }
+
+/** Pure matcher: newest event NOT in `seen` carrying a TonTransfer of
+    exactly `nano` to `destRaw` with our payout comment. Exported for tests. */
+export function matchPayoutEvent(events: ChainEvent[], seen: Set<string>, destRaw: string, nano: number): string | null {
+  const hit = events.find((e) => !seen.has(e.event_id) && (e.actions ?? []).some((a) =>
+    a.type === "TonTransfer" && a.TonTransfer?.recipient?.address === destRaw &&
+    Number(a.TonTransfer?.amount ?? 0) === nano && a.TonTransfer?.comment?.trim() === "Bo payout"));
+  return hit?.event_id ?? null;
+}
+
+/** toncenter transaction_id.hash is base64; explorers want hex. */
+export const b64HashToHex = (b64: string) => Buffer.from(b64, "base64").toString("hex");
+
+/** Resolve the REAL transaction hash for a payout just broadcast.
+    The signed transfer-cell hash is NOT a tx/message hash — tonviewer
+    404s it (verified live 2026-12-15). Poll tonapi events (excluding ids
+    seen before broadcast) and toncenter transactions until indexed. */
+export async function chainResolvePayoutTx(from: string, destRaw: string, destFriendly: string, nano: number, seen: Set<string>): Promise<string | null> {
+  for (let i = 0; i < 16; i++) {
+    await sleep(1500);
+    try {
+      const hit = matchPayoutEvent(await chainEvents(from, 10), seen, destRaw, nano);
+      if (hit) return hit;
+    } catch { /* try toncenter below */ }
+    try {
+      const txs = await toncenter(`getTransactions?address=${encodeURIComponent(from)}&limit=10&archival=true`);
+      const hit = (txs ?? []).find((t: any) => (t.out_msgs ?? []).some((m: any) =>
+        Number(m.value ?? 0) === nano && m.message?.trim() === "Bo payout" &&
+        (m.destination === destFriendly || m.destination === destRaw)));
+      // Only accept txs newer than the snapshot window: caller passes seen
+      // event ids; toncenter has no ids, so require utime within 3 min.
+      if (hit?.transaction_id?.hash && Date.now() / 1000 - Number(hit.utime ?? 0) < 180)
+        return b64HashToHex(hit.transaction_id.hash);
+    } catch { /* keep polling */ }
+  }
+  return null;
+}

@@ -23,7 +23,7 @@ export function withdrawalProofText(amountGram: number, who: string, txHash: str
     `Amount: <b>${amountGram} GRAM</b>`,
     `User: ${esc(who)}`,
     `Date: ${utcStamp(when)}`,
-    `Proof: <a href="https://tonviewer.com/transaction/${txHash}">View transaction</a>`,
+    txHash ? `Proof: <a href="https://tonviewer.com/transaction/${txHash}">View transaction</a>` : "Proof: transaction link",
   ].join("\n");
 }
 

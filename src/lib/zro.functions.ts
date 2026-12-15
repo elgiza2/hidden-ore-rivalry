@@ -4,7 +4,7 @@
 // initData, checked with the bot token. (File/function names keep the legacy
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
-import { maskedUser, withdrawalProofMarkup, withdrawalProofText } from "./withdrawal-proof";
+import { maskedUser, withdrawalProofText } from "./withdrawal-proof";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
@@ -391,7 +391,7 @@ async function attemptAutoPayoutInner(sb: Sb, id: string, address: string, amoun
       source: PAYOUT_FEE_SOURCE, amount_gram: PAYOUT_FEE_GRAM, tg_id: tg ?? null, memo: `payout-fee:${id}`,
     });
     if (fee.error && !/duplicate|unique/i.test(fee.error.message)) console.error("payout fee ledger", fee.error.message);
-    await postWithdrawalProof(sb, tg ?? null, amount, txHash);
+    await postWithdrawalProof(sb, id, tg ?? null, amount, txHash);
     return true;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -404,28 +404,22 @@ async function attemptAutoPayoutInner(sb: Sb, id: string, address: string, amoun
 }
 
 /** Post a public proof of a paid withdrawal to the withdrawals channel
-    (WITHDRAWALS_CHANNEL_ID secret: @channel or -100… id; bot must be a
-    channel admin). Skips silently when unset; never fails the payout and
-    never includes internal pool data. */
-export async function postWithdrawalProof(sb: Sb, tg: number | null, amount: number, txHash: string) {
-  const channel = process.env["WITHDRAWALS_CHANNEL_ID"] || "@bogramio";
-  const token = process.env["ZRO_BOT_TOKEN"];
-  if (!channel || !token) return;
+    (@bogramio; bot must be channel admin). Failure is written to the
+    row's payout_error (admin-visible) — never silent, never fails payout. */
+export async function postWithdrawalProof(sb: Sb, id: string, tg: number | null, amount: number, txHash: string) {
   try {
     let firstName: string | null = null;
     if (tg) {
       const { data: u } = await sb.from("hor_users").select("first_name").eq("tg_id", tg).maybeSingle();
       firstName = u?.first_name ?? null;
     }
-    const text = withdrawalProofText(amount, maskedUser(firstName, tg), txHash);
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        chat_id: channel, parse_mode: "HTML", text, disable_web_page_preview: true,
-        reply_markup: withdrawalProofMarkup(),
-      }),
-    });
-    if (!r.ok) console.error("withdrawal proof post failed", r.status, await r.text());
+    const { postToWithdrawalsChannel } = await import("./withdrawal-channel.server");
+    const r = await postToWithdrawalsChannel(withdrawalProofText(amount, maskedUser(firstName, tg), txHash));
+    if (!r.ok) {
+      console.error("withdrawal proof post failed", r.error);
+      await sb.from("hor_withdrawals")
+        .update({ payout_error: `proof post failed: ${r.error}`.slice(0, 500) } as any).eq("id", id);
+    }
   } catch (e) {
     console.error("withdrawal proof post failed", e instanceof Error ? e.message : e);
   }

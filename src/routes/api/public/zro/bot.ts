@@ -55,10 +55,15 @@ export const Route = createFileRoute("/api/public/zro/bot")({
             payout = { error: e instanceof Error ? e.message : String(e) };
           }
         }
+        let channel: unknown = null;
+        try {
+          const { withdrawalsChannelHealth } = await import("@/lib/withdrawal-channel.server");
+          channel = await withdrawalsChannelHealth();
+        } catch (e) { channel = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          payout,
+          payout, channel,
         });
       },
       POST: async ({ request }) => {

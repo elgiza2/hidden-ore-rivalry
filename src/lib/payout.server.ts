@@ -9,7 +9,7 @@
 import { Address, SendMode, WalletContractV4, WalletContractV5R1, beginCell, external, internal, storeMessage, toNano } from "@ton/ton";
 import { derivePayoutKey } from "./payout-key";
 import { PAYOUT_FEE_GRAM } from "./hor-economy";
-import { chainBalance, chainEvents, chainSendBoc, chainSeqno, chainWalletState, sleep } from "./ton-chain";
+import { chainBalance, chainEvents, chainResolvePayoutTx, chainSendBoc, chainSeqno, chainWalletState, sleep } from "./ton-chain";
 
 export type PayoutVersion = "v4" | "v5";
 type Version = PayoutVersion;
@@ -93,31 +93,30 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
   // Real deployed state + seqno (never a guessed 0): StateInit goes on
   // only when undeployed, seqno must match the contract exactly.
   const { deployed, seqno } = await chainWalletState(from);
-  const { transfer, bocBase64 } = buildPayoutExternal({
+  const { bocBase64 } = buildPayoutExternal({
     version: chosen.version, publicKey: key.publicKey, secretKey: key.secretKey,
     seqno, deployed, address, amountGram,
   });
+  // Snapshot event ids BEFORE broadcast so resolution only matches the
+  // new transaction (same amount/recipient repeats are common).
+  const seen = new Set<string>();
+  try { for (const e of await chainEvents(from, 10)) seen.add(e.event_id); } catch { /* best effort */ }
   await chainSendBoc(bocBase64);
-  // Wait until seqno moves so we only mark paid on a real send, then find
-  // the transaction hash explorers link to (event_id from tonapi).
   const destRaw = Address.parse(address).toRawString();
+  const destFriendly = Address.parse(address).toString();
   const nano = Number(toNano(amountGram.toFixed(9)));
-  for (let i = 0; i < 8; i++) {
+  // Wait for seqno to move (real send), then resolve the REAL tx hash.
+  // transfer.hash() is the signed body cell hash — tonviewer 404s it and
+  // wallet-history links broke (2026-12-15); never store it as tx_hash.
+  for (let i = 0; i < 10; i++) {
     await sleep(1200);
-    try {
-      if ((await chainSeqno(from)) <= seqno) continue;
-    } catch { continue; }
-    try {
-      const events = await chainEvents(from, 5);
-      const hit = events.find((e) => (e.actions ?? []).some((a) =>
-        a.type === "TonTransfer" && a.TonTransfer?.recipient?.address === destRaw &&
-        Number(a.TonTransfer?.amount ?? 0) === nano));
-      if (hit) return hit.event_id;
-    } catch { /* fall through to message hash */ }
-    return transfer.hash().toString("hex");
+    try { if ((await chainSeqno(from)) > seqno) break; } catch { /* keep waiting */ }
   }
-  // Broadcast was ACCEPTED by a provider but seqno hasn't moved in ~10s.
-  // Mark paid with the message hash rather than throwing back to pending:
-  // a retry would build a second transfer and double-pay.
-  return transfer.hash().toString("hex");
+  const tx = await chainResolvePayoutTx(from, destRaw, destFriendly, nano, seen);
+  if (tx) return tx;
+  // Broadcast accepted but indexing lagged past the poll window. Still
+  // mark paid (a retry would double-pay) with an empty hash: history
+  // shows no link rather than a broken one, admin can backfill.
+  console.error("payout tx hash unresolved after broadcast", { from, address, amountGram });
+  return "";
 }

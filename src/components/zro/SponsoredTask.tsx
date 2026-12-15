@@ -96,46 +96,36 @@ function SponsoredTaskRow({ mountDelay, onDone }: { mountDelay: number; onDone: 
     return () => window.clearTimeout(t);
   }, [unavailable]);
 
-  // Forward our Start/Verify tap to the AdsGram slot that owns the action.
-  const tapSlot = (name: string) => {
-    const host = hostRef.current;
-    const slotEl = host?.querySelector<HTMLElement>(`[slot="${name}"]`);
-    if (slotEl) slotEl.click();
-    else host?.click();
-  };
-  const start = () => { tapSlot("button"); setOpened(true); };
-  const verify = () => tapSlot("claim");
 
-  // EXACTLY a normal task row (rewards.tsx): title flex-1 truncated,
-  // +0.001 pill with coin, blue Start / green Verify button, same
-  // height and padding. The AdsGram component itself is mounted clipped
-  // and invisible behind the row — its own internal layout (icon + long
-  // sponsor title + slot) overflowed the row and pushed the pill and
-  // Start button off-screen, so it never renders visibly; our buttons
-  // forward the tap to its button/claim slots.
+  // EXACTLY a normal task row (rewards.tsx) rendered underneath, with the
+  // <adsgram-task> component itself as the real clickable layer on top
+  // (absolute inset-0, opacity 0.01, slots fill the row). Synthetic
+  // slot.click() forwarding did NOT open tasks (2026-12-15) — AdsGram
+  // needs the user's real tap on its own button/claim slot (docs:
+  // button = start, claim = shown after completion, done = after reward).
+  const slotFill = { display: "block", width: "100%", height: "100%" } as const;
   return (
     <div className="relative flex items-center gap-3 overflow-hidden py-3">
-      {mounted && !unavailable && (
-        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden opacity-0">
-          {createElement("adsgram-task", {
-            key: cycle, ref: hostRef, "data-block-id": ADSGRAM_BLOCKS.task, "data-debug": "false",
-            className: "block h-full w-full",
-          },
-            createElement("span", { slot: "button" }, "ابدأ"),
-            createElement("span", { slot: "claim" }, "تحقق"),
-            createElement("span", { slot: "done" }, "خلصت ✓"),
-          )}
-        </div>
-      )}
-      <p className="min-w-0 flex-1 truncate font-display text-sm font-bold">{adTitle || "مهمة إعلانية"}</p>
-      <span className="surface-strong flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-display text-sm font-bold">
+      <p className="pointer-events-none min-w-0 flex-1 truncate font-display text-sm font-bold">{adTitle || "مهمة إعلانية"}</p>
+      <span className="surface-strong pointer-events-none flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-display text-sm font-bold">
         <span dir="ltr">+{TASK_REWARD_GRAM}</span>
         <img src={GRAM_ICON} alt="GRAM" className="h-5 w-5 rounded-full" />
       </span>
-      {opened ? (
-        <button type="button" onClick={verify} className="btn-glossy btn-success pressable shrink-0 rounded-full px-3 py-1.5 font-display text-sm font-bold">تحقق</button>
-      ) : (
-        <button type="button" disabled={!mounted || unavailable} onClick={start} className={`btn-glossy btn-invite pressable shrink-0 rounded-full px-3 py-1.5 font-display text-sm font-bold ${!mounted || unavailable ? "opacity-50" : ""}`}>ابدأ</button>
+      <span className={`btn-glossy pressable pointer-events-none shrink-0 rounded-full px-3 py-1.5 font-display text-sm font-bold ${opened ? "btn-success" : "btn-invite"} ${!mounted || unavailable ? "opacity-50" : ""}`}>
+        {opened ? "تحقق" : "ابدأ"}
+      </span>
+      {mounted && !unavailable && (
+        <div className="absolute inset-0 z-10 opacity-[0.01]" onClick={() => setOpened(true)}>
+          {createElement("adsgram-task", {
+            key: cycle, ref: hostRef, "data-block-id": ADSGRAM_BLOCKS.task, "data-debug": "false",
+            className: "block h-full w-full", style: slotFill,
+          },
+            createElement("span", { slot: "reward", style: slotFill }),
+            createElement("span", { slot: "button", style: slotFill }, "ابدأ"),
+            createElement("span", { slot: "claim", style: slotFill }, "تحقق"),
+            createElement("span", { slot: "done", style: slotFill }, "خلصت ✓"),
+          )}
+        </div>
       )}
     </div>
   );
