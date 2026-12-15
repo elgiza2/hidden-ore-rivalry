@@ -67,7 +67,7 @@ describe("mining servers", () => {
     expect(serverPowerGh(serverTier("s0"))).toBe(1);
     expect(formatPower(serverTier("s4"))).toBe("750 GH/s");
     expect(formatPower(serverTier("s9"))).toBe("125 TH/s");
-    expect(serverDailyGram(serverTier("s9"))).toBe(600);
+    expect(serverDailyGram(serverTier("s9"))).toBe(133.44);
   });
 });
 

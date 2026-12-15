@@ -33,20 +33,24 @@ export const milestoneProgress = (clickedAds: number): number =>
   ((Math.trunc(clickedAds) % AD_MILESTONE_ADS) + AD_MILESTONE_ADS) % AD_MILESTONE_ADS;
 
 export type ServerTier = { id: string; name: string; priceGram: number; ratePerHour: number; storageHours: number };
-/** Mining servers. Tier 0 is free once the 0.08 GRAM activation is paid. */
+/** Mining servers. Tier 0 is free once the 0.08 GRAM activation is paid.
+ *  Rates rebalanced 2026-12-15 (economics recalculation): every paid tier
+ *  pays back in ~21 days of mining (was 4.7-17 days — the big tiers mined
+ *  600 GRAM/day against a 10%-of-profit payout pool, pure loss). Actual
+ *  payouts remain hard-capped by the pool gate regardless of balances. */
 export const SERVERS: ServerTier[] = [
-  { id: "s0", name: "سيرفر البداية", priceGram: 0, ratePerHour: 0.0002, storageHours: 24 },
-  { id: "s1", name: "سيرفر سبارك", priceGram: 0.5, ratePerHour: 0.0012, storageHours: 24 },
-  { id: "s2", name: "سيرفر نوفا", priceGram: 2, ratePerHour: 0.006, storageHours: 36 },
-  { id: "s3", name: "سيرفر كوانتم", priceGram: 8, ratePerHour: 0.03, storageHours: 48 },
-  { id: "s4", name: "سيرفر أوميجا", priceGram: 30, ratePerHour: 0.15, storageHours: 72 },
-  { id: "s5", name: "سيرفر فورتكس", priceGram: 75, ratePerHour: 0.45, storageHours: 72 },
-  { id: "s6", name: "سيرفر تيتان", priceGram: 180, ratePerHour: 1.2, storageHours: 96 },
-  { id: "s7", name: "سيرفر إكليبس", priceGram: 450, ratePerHour: 3.4, storageHours: 120 },
-  { id: "s8", name: "سيرفر إنفينيتي", priceGram: 1100, ratePerHour: 9, storageHours: 144 },
-  { id: "s9", name: "سيرفر جينيسيس", priceGram: 2800, ratePerHour: 25, storageHours: 168 },
+  { id: "s0", name: "سيرفر البداية", priceGram: 0, ratePerHour: 0.0001, storageHours: 24 },
+  { id: "s1", name: "سيرفر سبارك", priceGram: 0.5, ratePerHour: 0.001, storageHours: 24 },
+  { id: "s2", name: "سيرفر نوفا", priceGram: 2, ratePerHour: 0.004, storageHours: 36 },
+  { id: "s3", name: "سيرفر كوانتم", priceGram: 8, ratePerHour: 0.016, storageHours: 48 },
+  { id: "s4", name: "سيرفر أوميجا", priceGram: 30, ratePerHour: 0.06, storageHours: 72 },
+  { id: "s5", name: "سيرفر فورتكس", priceGram: 75, ratePerHour: 0.15, storageHours: 72 },
+  { id: "s6", name: "سيرفر تيتان", priceGram: 180, ratePerHour: 0.36, storageHours: 96 },
+  { id: "s7", name: "سيرفر إكليبس", priceGram: 450, ratePerHour: 0.89, storageHours: 120 },
+  { id: "s8", name: "سيرفر إنفينيتي", priceGram: 1100, ratePerHour: 2.18, storageHours: 144 },
+  { id: "s9", name: "سيرفر جينيسيس", priceGram: 2800, ratePerHour: 5.56, storageHours: 168 },
 ];
-/** Real power spec, tied to the mining rate: 0.0002 GRAM/h = 1 GH/s. */
+/** Real power spec, tied to the mining rate: 0.0001 GRAM/h = 0.5 GH/s. */
 export const serverPowerGh = (t: ServerTier): number => t.ratePerHour * 5000;
 export function formatPower(t: ServerTier): string {
   const gh = serverPowerGh(t);

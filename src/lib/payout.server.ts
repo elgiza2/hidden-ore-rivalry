@@ -6,7 +6,7 @@
 // rate-limited every payout. The funded wallet version (V4/V5) is detected
 // once and cached (module cache + optional PAYOUT_WALLET_VERSION secret),
 // so a normal payout is: 1 balance call + 1 seqno call + 1 broadcast.
-import { Address, SendMode, WalletContractV4, WalletContractV5R1, internal, toNano } from "@ton/ton";
+import { Address, SendMode, WalletContractV4, WalletContractV5R1, beginCell, external, internal, storeMessage, toNano } from "@ton/ton";
 import { derivePayoutKey } from "./payout-key";
 import { PAYOUT_FEE_GRAM } from "./hor-economy";
 import { chainBalance, chainEvents, chainSendBoc, chainSeqno, sleep } from "./ton-chain";
@@ -51,7 +51,17 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
   const transfer = chosen.version === "v5"
     ? (chosen.wallet as WalletContractV5R1).createTransfer({ seqno, secretKey: key.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY, messages: [message] })
     : (chosen.wallet as WalletContractV4).createTransfer({ seqno, secretKey: key.secretKey, messages: [message] });
-  await chainSendBoc(transfer.toBoc().toString("base64"));
+  // GRAM is the native coin (TON rebrand) — plain native transfer, no
+  // jetton. An undeployed wallet (seqno 0) needs StateInit attached or
+  // the external message is rejected.
+  const externalCell = beginCell()
+    .store(storeMessage(external({
+      to: chosen.wallet.address,
+      init: seqno === 0 ? chosen.wallet.init : undefined,
+      body: transfer,
+    })))
+    .endCell();
+  await chainSendBoc(externalCell.toBoc().toString("base64"));
   // Wait until seqno moves so we only mark paid on a real send, then find
   // the transaction hash explorers link to (event_id from tonapi).
   const destRaw = Address.parse(address).toRawString();

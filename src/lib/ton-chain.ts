@@ -16,7 +16,7 @@ export function backoffMs(attempt: number, retryAfterSec?: number | null, rand =
 type FetchFn = typeof fetch;
 
 /** fetch with retry on 429/5xx/network errors. Returns the first non-retryable response. */
-export async function fetchRetry(url: string, init: RequestInit = {}, tries = 4, fetchFn: FetchFn = fetch): Promise<Response> {
+export async function fetchRetry(url: string, init: RequestInit = {}, tries = 6, fetchFn: FetchFn = fetch): Promise<Response> {
   let lastErr: unknown;
   for (let i = 0; i < tries; i++) {
     try {
@@ -67,10 +67,15 @@ export async function chainSeqno(address: string): Promise<number> {
   try {
     const j = await tonapi(`/v2/wallet/${encodeURIComponent(address)}/seqno`);
     return Number(j.seqno ?? 0);
-  } catch {
-    const j = await toncenter(`runGetMethod?address=${encodeURIComponent(address)}&method=seqno&stack=%5B%5D`);
-    const v = j?.stack?.[0]?.[1];
-    return v ? parseInt(String(v), 16) : 0;
+  } catch (e) {
+    // 404 = wallet contract never deployed: seqno is 0 and the first
+    // external message must carry StateInit (handled in payout.server).
+    if (String(e).includes("-> 404")) return 0;
+    try {
+      const j = await toncenter(`runGetMethod?address=${encodeURIComponent(address)}&method=seqno&stack=%5B%5D`);
+      const v = j?.stack?.[0]?.[1];
+      return v ? parseInt(String(v), 16) : 0;
+    } catch { return 0; } // undeployed wallet: get-method has no seqno to run
   }
 }
 
