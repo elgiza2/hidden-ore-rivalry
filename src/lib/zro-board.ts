@@ -7,7 +7,7 @@ export const REGEN_MS = 10 * 60 * 1000;
 /** Bonus energy from tiles can go above the max, but never beyond this. */
 export const ENERGY_HARD_CAP = 999;
 /** One-time GRAM payment that verifies a wallet; players can't roll before it. */
-export const VERIFY_FEE_GRAM = 0.05;
+export const VERIFY_FEE_GRAM = 0.08;
 /** Price of the premium season pass, in GRAM. */
 export const SEASON_PASS_GRAM = 5;
 /** Ads a player can watch instead of paying 1 GRAM for a store item. */

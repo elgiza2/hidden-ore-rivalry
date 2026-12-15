@@ -14,8 +14,8 @@ async function webhookSecret(token: string) {
 type Lang = "ar" | "en" | "ru" | "fa";
 const pickLang = (code?: string): Lang => { const c = (code ?? "").slice(0, 2).toLowerCase(); return c === "ar" || c === "ru" || c === "fa" ? c : "en"; };
 const COPY: Record<Lang, { hi: string; you: string; l1: string; l2: string; l3: string; play: string; invite: string }> = {
-  ar: { hi: "أهلاً", you: "بيك", l1: "ارمي النرد، حرّك قطعتك، واجمع ZRO", l2: "مكافآت كل يوم", l3: "اسحب على محفظتك", play: "العب الآن", invite: "ادعُ صحابك" },
-  en: { hi: "Welcome", you: "friend", l1: "Roll the dice, move your piece and collect ZRO", l2: "Rewards every day", l3: "Withdraw to your wallet", play: "Play now", invite: "Invite friends" },
+  ar: { hi: "أهلاً", you: "بيك", l1: "عدّن بسيرفرات، ارمي النرد، واجمع GRAM حقيقي", l2: "مسابقتين كل أسبوعين لحد 10,000 GRAM", l3: "اسحب من صندوق الدفع على محفظتك", play: "العب الآن", invite: "ادعُ صحابك" },
+  en: { hi: "Welcome", you: "friend", l1: "Mine with servers, roll the dice and earn real GRAM", l2: "Two contests every two weeks, up to 10,000 GRAM", l3: "Withdraw from the payout pool to your wallet", play: "Play now", invite: "Invite friends" },
   ru: { hi: "Привет", you: "друг", l1: "Бросай кубик, двигай фишку и собирай ZRO", l2: "Награды каждый день", l3: "Вывод на твой кошелёк", play: "Играть", invite: "Пригласить друзей" },
   fa: { hi: "خوش آمدی", you: "دوست", l1: "تاس بنداز، مهره‌ات را حرکت بده و ZRO جمع کن", l2: "جایزه هر روز", l3: "برداشت به کیف پولت", play: "همین حالا بازی کن", invite: "دعوت از دوستان" },
 };
@@ -59,21 +59,21 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         const ref = /^ref_?\d+$/.test(arg) ? Number(arg.replace(/\D/g, "")) : null;
 
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data: exists } = await supabaseAdmin.from("zro_users").select("tg_id").eq("tg_id", from.id).maybeSingle();
+        const { data: exists } = await supabaseAdmin.from("hor_users").select("tg_id").eq("tg_id", from.id).maybeSingle();
         if (!exists) {
           const refBy = ref && ref !== from.id ? ref : null;
-          const ins = await supabaseAdmin.from("zro_users").insert({
+          const ins = await supabaseAdmin.from("hor_users").insert({
             tg_id: from.id, username: from.username ?? null, first_name: from.first_name ?? null, ref_by: refBy,
           });
           // Each invited friend pays the inviter 0.005 ZRO (atomic, in the database).
-          if (!ins.error && refBy) await supabaseAdmin.rpc("zro_invite_reward", { _tg: refBy, _amount: 0.005 });
+          if (!ins.error && refBy) await supabaseAdmin.rpc("hor_invite_reward", { _tg: refBy, _amount: 0.005 });
         }
 
         const send = (fancy: boolean) => {
           const w = welcome(esc(from.first_name ?? ""), fancy, pickLang(from.language_code), from.id);
           return fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: msg.chat.id, parse_mode: "HTML", photo: `${SITE}/zro-start.jpg`, caption: w.text, reply_markup: w.reply_markup }),
+            body: JSON.stringify({ chat_id: msg.chat.id, parse_mode: "HTML", photo: `${SITE}/hor-start.jpg`, caption: w.text, reply_markup: w.reply_markup }),
           });
         };
         const r = await send(true);

@@ -5125,7 +5125,7 @@ export type Database = {
           },
         ]
       }
-      zro_admins: {
+      hor_admins: {
         Row: {
           created_at: string
           role: string
@@ -5146,7 +5146,7 @@ export type Database = {
         }
         Relationships: []
       }
-      zro_draw_entries: {
+      hor_draw_entries: {
         Row: {
           created_at: string
           draw_day: string
@@ -5170,12 +5170,12 @@ export type Database = {
             foreignKeyName: "zro_draw_entries_tg_id_fkey"
             columns: ["tg_id"]
             isOneToOne: false
-            referencedRelation: "zro_users"
+            referencedRelation: "hor_users"
             referencedColumns: ["tg_id"]
           },
         ]
       }
-      zro_payments: {
+      hor_payments: {
         Row: {
           amount: number
           created_at: string
@@ -5202,7 +5202,7 @@ export type Database = {
         }
         Relationships: []
       }
-      zro_season_claims: {
+      hor_season_claims: {
         Row: {
           created_at: string
           tg_id: number
@@ -5226,12 +5226,12 @@ export type Database = {
             foreignKeyName: "zro_season_claims_tg_id_fkey"
             columns: ["tg_id"]
             isOneToOne: false
-            referencedRelation: "zro_users"
+            referencedRelation: "hor_users"
             referencedColumns: ["tg_id"]
           },
         ]
       }
-      zro_task_claims: {
+      hor_task_claims: {
         Row: {
           created_at: string
           task_id: string
@@ -5252,19 +5252,19 @@ export type Database = {
             foreignKeyName: "zro_task_claims_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
-            referencedRelation: "zro_tasks"
+            referencedRelation: "hor_tasks"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "zro_task_claims_tg_id_fkey"
             columns: ["tg_id"]
             isOneToOne: false
-            referencedRelation: "zro_users"
+            referencedRelation: "hor_users"
             referencedColumns: ["tg_id"]
           },
         ]
       }
-      zro_tasks: {
+      hor_tasks: {
         Row: {
           active: boolean
           chat_id: string | null
@@ -5306,7 +5306,7 @@ export type Database = {
         }
         Relationships: []
       }
-      zro_users: {
+      hor_users: {
         Row: {
           ads_watched: number
           created_at: string
@@ -5390,7 +5390,7 @@ export type Database = {
         }
         Relationships: []
       }
-      zro_withdrawals: {
+      hor_withdrawals: {
         Row: {
           address: string
           amount: number
@@ -5423,7 +5423,7 @@ export type Database = {
             foreignKeyName: "zro_withdrawals_tg_id_fkey"
             columns: ["tg_id"]
             isOneToOne: false
-            referencedRelation: "zro_users"
+            referencedRelation: "hor_users"
             referencedColumns: ["tg_id"]
           },
         ]
@@ -5889,7 +5889,7 @@ export type Database = {
         }
         Returns: undefined
       }
-      zro_invite_reward: {
+      hor_invite_reward: {
         Args: { _amount: number; _tg: number }
         Returns: number
       }

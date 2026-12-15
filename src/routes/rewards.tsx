@@ -10,6 +10,9 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { DRAW_BG, ENERGY_ICON, GRAM_ICON } from "@/lib/zro-assets";
 import { DRAW_ENTRY_GRAM, dailyDrawPrize } from "@/lib/zro-rewards";
 import { zroAddTask, zroClaimTask, zroDraw, zroInvites, zroTasks } from "@/lib/zro.functions";
+import SponsoredTask from "@/components/zro/SponsoredTask";
+import { Link } from "@tanstack/react-router";
+import { Trophy } from "lucide-react";
 
 export const Route = createFileRoute("/rewards")({
   component: RewardsPage,
@@ -111,6 +114,16 @@ function RewardsPage() {
     <ZroPage>
 
       <Section title="سحب الحظ"><LuckyDraw /></Section>
+
+      <Link to="/contests" className="bg-premium pressable flex items-center gap-3 rounded-[24px] p-4">
+        <Trophy className="h-9 w-9 shrink-0" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-display text-base font-extrabold">مسابقتين كل أسبوعين</span>
+          <span className="block text-xs">جوائز لحد 10,000 GRAM لأفضل الداعين وأكتر مشاهدين إعلانات</span>
+        </span>
+      </Link>
+
+      <SponsoredTask />
 
       <InviteCard link={`https://t.me/zroeobot?startapp=ref_${inv.data?.tg ?? (typeof window !== "undefined" ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "" : "")}`} count={inv.data?.count ?? 0} />
 

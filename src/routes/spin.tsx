@@ -40,8 +40,9 @@ function SpinPage() {
     if (busy) return;
     setBusy(true);
     if (spins <= 0) {
-      if (await showAd()) {
-        const m = await act(() => zroAd({ data: { initData: initData(), purpose: "spin" } }));
+      const ad = await showAd();
+      if (ad) {
+        const m = await act(() => zroAd({ data: { initData: initData(), purpose: "spin", clicked: ad.clicked } }));
         if (m) set(m);
       }
       setBusy(false);

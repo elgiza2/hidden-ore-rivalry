@@ -5,7 +5,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
 import { act, initData } from "@/hooks/use-zro";
 import { toast } from "@/lib/notify";
-import { adminDeleteTask, adminMe, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks } from "@/lib/zro-admin.functions";
+import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks } from "@/lib/zro-admin.functions";
 
 export const Route = createFileRoute("/101")({
   component: AdminPage,
@@ -21,7 +21,7 @@ function AdminPage() {
   if (!me.data?.role) return <ZroPage><p className="text-center text-sm text-muted-foreground">الصفحة دي مش موجودة.</p></ZroPage>;
   return (
     <ZroPage>
-      {me.data.role === "owner" && <Stats />}
+      {me.data.role === "owner" && <><Stats /><Pool /></>}
       <Tasks />
     </ZroPage>
   );
@@ -125,5 +125,54 @@ function Tasks() {
         ))}
       </div>
     </Section>
+  );
+}
+
+/** Payout pool, ad-revenue profit entry, and the pending payout queue. */
+function Pool() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["hor-admin-pool"], queryFn: () => adminPool({ data: { initData: initData() } }), refetchInterval: 30_000 });
+  const [amount, setAmount] = useState("");
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["hor-admin-pool"] }); qc.invalidateQueries({ queryKey: ["hor-pool"] }); };
+  const addProfit = async () => {
+    const r = await act(() => adminAddProfit({ data: { initData: initData(), amount: Number(amount), source: "ads" } }));
+    if (r) { setAmount(""); refresh(); toast.success("اتسجل الربح"); }
+  };
+  const decide = async (id: string, paid: boolean) => {
+    const r = await act(() => adminPayoutDecision({ data: { initData: initData(), id, paid } }));
+    if (r) { refresh(); toast.success(paid ? "اتعلم مدفوع" : "اترفض ورجع الرصيد"); }
+  };
+  const pool = q.data?.pool;
+  const box = (label: string, value: number) => (
+    <div className="surface rounded-[20px] p-3"><p className="text-xs text-muted-foreground">{label}</p><p dir="ltr" className="text-start font-display text-xl font-extrabold">{value}</p></div>
+  );
+  return (
+    <>
+      <Section title="صندوق الدفع (10% من الأرباح)">
+        <div className="grid grid-cols-2 gap-3">
+          {box("إجمالي الأرباح GRAM", pool?.totalProfit ?? 0)}{box("الصندوق GRAM", pool?.poolTotal ?? 0)}
+          {box("اتدفع GRAM", pool?.paidOut ?? 0)}{box("متاح GRAM", pool?.available ?? 0)}
+        </div>
+        <div className="surface mt-3 flex gap-2 rounded-[20px] p-3">
+          <input value={amount} onChange={(e) => setAmount(e.target.value)} dir="ltr" inputMode="decimal" placeholder="أرباح إعلانات GRAM" className="min-w-0 flex-1 rounded-2xl bg-muted px-3 py-2 text-sm outline-none" />
+          <button type="button" onClick={addProfit} className="btn-glossy btn-invite pressable rounded-full px-4 font-display text-sm font-bold">سجّل ربح</button>
+        </div>
+      </Section>
+      <Section title="طلبات سحب مستنية">
+        <div className="surface flex flex-col divide-y divide-border rounded-[20px] px-3">
+          {(q.data?.pending ?? []).map((w: any) => (
+            <div key={w.id} className="flex items-center gap-2 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p dir="ltr" className="text-start font-display text-sm font-extrabold">{Number(w.amount)} {String(w.coin).toUpperCase()}</p>
+                <p dir="ltr" className="truncate text-start text-[11px] text-muted-foreground">{w.tg_id} · {w.address}</p>
+              </div>
+              <button type="button" onClick={() => decide(w.id, true)} className="btn-glossy btn-success pressable rounded-full px-3 py-1.5 font-display text-xs font-bold">اتدفع</button>
+              <button type="button" onClick={() => decide(w.id, false)} className="surface pressable rounded-full px-3 py-1.5 font-display text-xs font-bold text-destructive">رفض</button>
+            </div>
+          ))}
+          {q.data && q.data.pending.length === 0 && <p className="py-3 text-center text-xs text-muted-foreground">مفيش طلبات مستنية</p>}
+        </div>
+      </Section>
+    </>
   );
 }

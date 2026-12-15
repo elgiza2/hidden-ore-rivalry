@@ -72,8 +72,7 @@ function GamesPage() {
   const play = async (g: Game) => {
     if (loading) return;
     setLoading(g.id);
-    const hasAd = typeof (window as any).show_12288175 === "function";
-    if (hasAd) await showAd();
+    await showAd().catch(() => null);
     const ok = await act(() => zroGameStart({ data: { initData: initData(), game: g.id } }));
     setLoading(null);
     if (!ok) return;

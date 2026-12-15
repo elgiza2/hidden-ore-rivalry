@@ -71,9 +71,9 @@ describe("ZRO board rules", () => {
 });
 
 describe("fees", () => {
-  it("wallet verification costs 0.05 GRAM and the season pass 5 GRAM", async () => {
+  it("wallet verification costs 0.08 GRAM and the season pass 5 GRAM", async () => {
     const m = await import("./zro-board");
-    expect(m.VERIFY_FEE_GRAM).toBe(0.05);
+    expect(m.VERIFY_FEE_GRAM).toBe(0.08);
     expect(m.SEASON_PASS_GRAM).toBe(5);
   });
   it("withdrawals need at least 2 coins", async () => {

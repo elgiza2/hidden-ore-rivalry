@@ -9,7 +9,8 @@ import { usePay } from "@/hooks/use-pay";
 import { ENERGY_BOX, ENERGY_ICON, GRAM_ICON, PREMIUM_PASS, SPIN_ICON, ZRO_ICON } from "@/lib/zro-assets";
 import { adsForPrice } from "@/lib/zro-board";
 import { BUNDLES } from "@/lib/zro-rewards";
-import { zroAd, zroBuy } from "@/lib/zro.functions";
+import { zroAd, zroBuy, zroMiningClaim } from "@/lib/zro.functions";
+import { SERVERS, serverTier } from "@/lib/hor-economy";
 
 export const Route = createFileRoute("/store")({
   component: StorePage,
@@ -51,13 +52,24 @@ function StorePage() {
   };
   const watch = async () => {
     setBusy(true);
-    if (await showAd()) {
-      const m = await act(() => zroAd({ data: { initData: initData(), purpose: "credit" } }));
+    const ad = await showAd();
+    if (ad) {
+      const m = await act(() => zroAd({ data: { initData: initData(), purpose: "credit", clicked: ad.clicked } }));
       if (m) set(m);
     }
     setBusy(false);
   };
   const ads = me?.ads ?? 0;
+  const tier = serverTier(me?.server);
+  const claim = async () => {
+    setBusy(true);
+    const r = await act(() => zroMiningClaim({ data: { initData: initData() } }));
+    if (r) { set(r.me); toast(`جمعت ${r.mined} GRAM من التعدين`); }
+    setBusy(false);
+  };
+  const buyServer = async (id: string, price: number) => {
+    if (await payer.pay("S", price, id)) toast("السيرفر الجديد اشتغل");
+  };
   return (
     <ZroPage>
       <div className="bg-premium relative overflow-hidden rounded-[26px] p-4">
@@ -76,6 +88,40 @@ function StorePage() {
           <p className="text-xs text-muted-foreground">رصيدك: <b>{ads}</b> إعلان</p>
         </div>
       </button>
+
+      <Section title="سيرفرات التعدين">
+        <div className="surface flex flex-col gap-3 rounded-[24px] p-4">
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-base font-extrabold">{tier.name}</p>
+              <p className="text-xs text-muted-foreground">
+                بيعدّن <span dir="ltr">{tier.ratePerHour}</span> GRAM في الساعة · تخزين {tier.storageHours} ساعة
+              </p>
+            </div>
+            <div className="text-left">
+              <p dir="ltr" className="font-display text-lg font-extrabold tabular-nums">{me?.mined ?? 0}</p>
+              <p className="text-[11px] text-muted-foreground">GRAM جاهز للجمع</p>
+            </div>
+          </div>
+          <button type="button" disabled={busy || !me?.verified} onClick={claim} className="btn-glossy btn-success pressable flex h-11 items-center justify-center rounded-full font-display text-base font-extrabold disabled:opacity-60">
+            {me?.verified ? "اجمع التعدين" : "فعّل حسابك الأول عشان تعدّن"}
+          </button>
+          <div className="grid grid-cols-2 gap-2">
+            {SERVERS.filter((sv) => sv.priceGram > 0).map((sv) => (
+              <button key={sv.id} type="button" disabled={busy || payer.busy || me?.server === sv.id}
+                onClick={() => buyServer(sv.id, sv.priceGram)}
+                className="surface pressable flex flex-col items-center gap-0.5 rounded-2xl p-3 disabled:opacity-60">
+                <span className="font-display text-sm font-extrabold">{sv.name}</span>
+                <span dir="ltr" className="text-[11px] text-muted-foreground">{sv.ratePerHour} GRAM/h</span>
+                <span className="flex items-center gap-1 font-display text-sm font-bold">
+                  <span dir="ltr">{me?.server === sv.id ? "شغال" : sv.priceGram}</span>
+                  {me?.server !== sv.id && <img src={GRAM_ICON} alt="GRAM" className="h-4 w-4 rounded-full" />}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Section>
 
       <Section title="الباقات">
         <div className="grid grid-cols-2 gap-3">

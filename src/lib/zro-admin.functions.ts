@@ -1,7 +1,8 @@
 // Admin panel (/101). Owners (by verified Telegram username) see everything;
-// task admins (zro_admins rows) can only list, add, edit and delete tasks.
+// task admins (hor_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
-import { OWNER_USERNAMES, PREVIEW_PLAYER_ID, db, verifyUser } from "./zro.functions";
+import { OWNER_USERNAMES, PREVIEW_PLAYER_ID, db, loadPool, recordProfit, verifyUser } from "./zro.functions";
+import { round } from "./zro-board";
 
 type Input = { initData: string };
 type Role = "owner" | "tasks" | null;
@@ -12,7 +13,7 @@ async function whoAmI(initData: string): Promise<{ role: Role; tg: number }> {
   // Browser preview only: the test player sees the full panel so it can be checked outside Telegram.
   if (!initData && user.id === PREVIEW_PLAYER_ID && process.env["NODE_ENV"] !== "production") return { role: "owner", tg: user.id };
   const sb = await db();
-  const { data } = await sb.from("zro_admins").select("role").eq("tg_id", user.id).maybeSingle();
+  const { data } = await sb.from("hor_admins").select("role").eq("tg_id", user.id).maybeSingle();
   return { role: data ? "tasks" : null, tg: user.id };
 }
 async function need(initData: string, min: "owner" | "tasks") {
@@ -31,17 +32,17 @@ export const adminStats = createServerFn({ method: "POST" }).inputValidator((i: 
     const day = new Date(Date.now() - 86_400_000).toISOString();
     const c = (q: any) => q.then((r: any) => r.count ?? 0);
     const [users, users24, verified, premium, withdrawals, pays] = await Promise.all([
-      c(sb.from("zro_users").select("tg_id", { count: "exact", head: true })),
-      c(sb.from("zro_users").select("tg_id", { count: "exact", head: true }).gte("created_at", day)),
-      c(sb.from("zro_users").select("tg_id", { count: "exact", head: true }).eq("verified", true)),
-      c(sb.from("zro_users").select("tg_id", { count: "exact", head: true }).eq("premium", true)),
-      c(sb.from("zro_withdrawals").select("id", { count: "exact", head: true })),
-      sb.from("zro_payments").select("memo,tg_id,kind,ref,amount,created_at").order("created_at", { ascending: false }).limit(1000),
+      c(sb.from("hor_users").select("tg_id", { count: "exact", head: true })),
+      c(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).gte("created_at", day)),
+      c(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("verified", true)),
+      c(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("premium", true)),
+      c(sb.from("hor_withdrawals").select("id", { count: "exact", head: true })),
+      sb.from("hor_payments").select("memo,tg_id,kind,ref,amount,created_at").order("created_at", { ascending: false }).limit(1000),
     ]);
     const list = pays.data ?? [];
     const gram = list.reduce((a: number, p: any) => a + Number(p.amount), 0);
     const gram24 = list.filter((p: any) => p.created_at >= day).reduce((a: number, p: any) => a + Number(p.amount), 0);
-    const { data: admins } = await sb.from("zro_admins").select("tg_id,username");
+    const { data: admins } = await sb.from("hor_admins").select("tg_id,username");
     return { users, users24, verified, premium, withdrawals, payments: list.length, gram, gram24, recent: list.slice(0, 20), admins: admins ?? [] };
   });
 
@@ -49,7 +50,7 @@ export const adminTasks = createServerFn({ method: "POST" }).inputValidator((i: 
   .handler(async ({ data }) => {
     await need(data.initData, "tasks");
     const sb = await db();
-    const { data: rows } = await sb.from("zro_tasks").select("id,title,url,chat_id,reward_energy,active,expires_at").order("sort");
+    const { data: rows } = await sb.from("hor_tasks").select("id,title,url,chat_id,reward_energy,active,expires_at").order("sort");
     return rows ?? [];
   });
 
@@ -64,7 +65,7 @@ export const adminSaveTask = createServerFn({ method: "POST" }).inputValidator((
     if (title.length < 2 || !/^https:\/\/\S+$/.test(url)) throw new Error("اكتب اسم ورابط صح");
     const row = { title, url, chat_id: t.chat_id?.trim() || null, reward_energy: energy, active: !!t.active };
     const sb = await db();
-    const r = t.id ? await sb.from("zro_tasks").update(row).eq("id", t.id) : await sb.from("zro_tasks").insert({ ...row, sort: 50 });
+    const r = t.id ? await sb.from("hor_tasks").update(row).eq("id", t.id) : await sb.from("hor_tasks").insert({ ...row, sort: 50 });
     if (r.error) throw new Error(r.error.message);
     return { ok: true };
   });
@@ -73,8 +74,8 @@ export const adminDeleteTask = createServerFn({ method: "POST" }).inputValidator
   .handler(async ({ data }) => {
     await need(data.initData, "tasks");
     const sb = await db();
-    await sb.from("zro_task_claims").delete().eq("task_id", data.id);
-    const r = await sb.from("zro_tasks").delete().eq("id", data.id);
+    await sb.from("hor_task_claims").delete().eq("task_id", data.id);
+    const r = await sb.from("hor_tasks").delete().eq("id", data.id);
     if (r.error) throw new Error(r.error.message);
     return { ok: true };
   });
@@ -85,10 +86,50 @@ export const adminSetTaskAdmin = createServerFn({ method: "POST" }).inputValidat
     await need(data.initData, "owner");
     const name = String(data.username ?? "").replace(/^@/, "").trim();
     const sb = await db();
-    const { data: u } = await sb.from("zro_users").select("tg_id,username").ilike("username", name).maybeSingle();
+    const { data: u } = await sb.from("hor_users").select("tg_id,username").ilike("username", name).maybeSingle();
     if (!u) throw new Error("المستخدم ده لازم يفتح التطبيق الأول");
-    const r = data.remove ? await sb.from("zro_admins").delete().eq("tg_id", u.tg_id)
-      : await sb.from("zro_admins").upsert({ tg_id: u.tg_id, username: u.username, role: "tasks" });
+    const r = data.remove ? await sb.from("hor_admins").delete().eq("tg_id", u.tg_id)
+      : await sb.from("hor_admins").upsert({ tg_id: u.tg_id, username: u.username, role: "tasks" });
     if (r.error) throw new Error(r.error.message);
+    return { ok: true };
+  });
+
+/** Payout pool + pending withdrawal queue (owners approve/reject real payouts). */
+export const adminPool = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    await need(data.initData, "owner");
+    const sb = await db();
+    const [pool, { data: pending }] = await Promise.all([
+      loadPool(sb),
+      sb.from("hor_withdrawals").select("id,tg_id,coin,amount,address,created_at").eq("status", "pending").order("created_at"),
+    ]);
+    return { pool, pending: pending ?? [] };
+  });
+
+/** Owners log ad-network revenue (or any off-chain profit) into the ledger. */
+export const adminAddProfit = createServerFn({ method: "POST" }).inputValidator((i: Input & { amount: number; source?: string }) => i)
+  .handler(async ({ data }) => {
+    await need(data.initData, "owner");
+    const amount = Number(data.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new Error("مبلغ غير صالح");
+    const sb = await db();
+    await recordProfit(sb, (data.source ?? "ads").slice(0, 40) || "ads", amount, null);
+    return { ok: true, pool: await loadPool(sb) };
+  });
+
+/** Approve (paid) or reject (refunds the balance) a pending payout. */
+export const adminPayoutDecision = createServerFn({ method: "POST" }).inputValidator((i: Input & { id: string; paid: boolean }) => i)
+  .handler(async ({ data }) => {
+    await need(data.initData, "owner");
+    const sb = await db();
+    const { data: w } = await sb.from("hor_withdrawals").select("*").eq("id", data.id).eq("status", "pending").maybeSingle();
+    if (!w) throw new Error("الطلب ده اتعالج قبل كده");
+    const { data: claimed } = await sb.from("hor_withdrawals")
+      .update({ status: data.paid ? "paid" : "rejected" }).eq("id", data.id).eq("status", "pending").select("id");
+    if (!claimed?.length) throw new Error("الطلب ده اتعالج قبل كده");
+    if (!data.paid) {
+      const { data: u } = await sb.from("hor_users").select(w.coin).eq("tg_id", w.tg_id).maybeSingle();
+      if (u) await sb.from("hor_users").update({ [w.coin]: round(Number((u as any)[w.coin]) + Number(w.amount)) } as any).eq("tg_id", w.tg_id);
+    }
     return { ok: true };
   });

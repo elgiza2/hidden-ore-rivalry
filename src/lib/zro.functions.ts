@@ -10,6 +10,10 @@ import {
   bundleReward, pickPrize, prizeReward, tierReward, tierToReward,
 } from "./zro-rewards";
 import { PLAY_DAILY_MAX_MINUTES, paidMinutes, playReward } from "./zro-play";
+import {
+  CONTEST_DAYS, DAILY_CHEST_ADS, DAILY_CHEST_GRAM, SERVERS, contestPrize, contestShare,
+  minedGram, poolState, serverTier, type PoolState,
+} from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
 export const PREVIEW_PLAYER_ID = 123456789;
@@ -55,9 +59,9 @@ type Row = Record<string, any>;
 async function loadUser(initData: string) {
   const { user, ref } = await verifyUser(initData);
   const sb = await db();
-  let { data: row } = await sb.from("zro_users").select("*").eq("tg_id", user.id).maybeSingle();
+  let { data: row } = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
   if (!row) {
-    const ins = await sb.from("zro_users").insert({
+    const ins = await sb.from("hor_users").insert({
       tg_id: user.id, username: user.username ?? null, first_name: user.first_name ?? null,
       photo_url: user.photo_url ?? null, ref_by: ref,
     }).select("*").single();
@@ -65,7 +69,7 @@ async function loadUser(initData: string) {
     row = ins.data;
   }
   if (user.username && row.username !== user.username) {
-    await sb.from("zro_users").update({ username: user.username }).eq("tg_id", user.id);
+    await sb.from("hor_users").update({ username: user.username }).eq("tg_id", user.id);
     row.username = user.username;
   }
   return { sb, row: row as Row, tg: user.id };
@@ -83,7 +87,7 @@ const fromState = (s: BoardState) => ({
 
 /** Writes only if nobody changed the row since we read it (stops double-spend from parallel taps). */
 async function save(sb: Awaited<ReturnType<typeof db>>, r: Row, patch: Row) {
-  const { data, error } = await sb.from("zro_users").update(patch as any).eq("tg_id", r.tg_id).eq("updated_at", r.updated_at).select("*");
+  const { data, error } = await sb.from("hor_users").update(patch as any).eq("tg_id", r.tg_id).eq("updated_at", r.updated_at).select("*");
   if (error) throw new Error(error.message);
   if (!data?.length) throw new Error("حاول تاني");
   return data[0] as Row;
@@ -91,9 +95,15 @@ async function save(sb: Awaited<ReturnType<typeof db>>, r: Row, patch: Row) {
 
 function dto(r: Row) {
   const s = toState(r);
+  const tier = serverTier(r.mining_server as string | null);
+  const today = new Date().toISOString().slice(0, 10);
   return {
     ...s, verified: r.verified as boolean, premium: r.premium as boolean, ads: r.ads_watched as number,
     wallet: (r.wallet_address as string | null) ?? null, tgId: Number(r.tg_id),
+    server: tier.id,
+    mined: r.verified && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now()) : 0,
+    adsToday: r.ads_day === today ? (r.ads_today as number) : 0,
+    chestClaimed: r.chest_day === today,
   };
 }
 export type ZroMe = ReturnType<typeof dto>;
@@ -103,6 +113,90 @@ const spendGram = (s: BoardState, amount: number) => {
   if (s.gram < amount) throw new Error("رصيد GRAM مش كفاية");
   return { ...s, gram: round(s.gram - amount) };
 };
+
+// --- Real-payout layer: profit ledger, 10% pool, biweekly contests (hor_*) ---
+type Sb = Awaited<ReturnType<typeof db>>;
+/** New hor_* tables are not in the generated Database type yet. */
+const tbl = (sb: Sb, name: string) => (sb as any).from(name);
+
+/** Every real GRAM the app earns is profit; 10% of it funds payouts. */
+export async function recordProfit(sb: Sb, source: string, amount: number, tg: number | null, memo?: string) {
+  if (!(amount > 0)) return;
+  const { error } = await tbl(sb, "hor_profit_ledger").insert({ source, amount_gram: amount, tg_id: tg, memo: memo ?? null });
+  if (error && !/duplicate|unique/i.test(error.message)) console.error("profit ledger", error.message);
+}
+
+export async function loadPool(sb: Sb): Promise<PoolState> {
+  const [{ data: profit }, { data: outs }] = await Promise.all([
+    tbl(sb, "hor_profit_ledger").select("amount_gram"),
+    sb.from("hor_withdrawals").select("amount,status,coin"),
+  ]);
+  const total = (profit ?? []).reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
+  const sum = (st: string) => (outs ?? []).filter((w: Row) => w.status === st && w.coin === "gram")
+    .reduce((a: number, w: Row) => a + Number(w.amount), 0);
+  return poolState(total, sum("paid"), sum("pending"));
+}
+
+export type ContestKind = "invites" | "ads";
+/** Scores in a window: invites = invitees who PAID activation; ads = click-verified views. */
+async function contestScores(sb: Sb, kind: ContestKind, starts: string, ends: string) {
+  const rows = kind === "invites"
+    ? (await sb.from("hor_users").select("ref_by").not("ref_by", "is", null).gte("verified_at" as any, starts).lt("verified_at" as any, ends)).data
+    : (await tbl(sb, "hor_ad_views").select("tg_id").eq("clicked", true).gte("created_at", starts).lt("created_at", ends)).data;
+  const score = new Map<number, number>();
+  for (const r of rows ?? []) {
+    const id = Number(kind === "invites" ? r.ref_by : r.tg_id);
+    if (id) score.set(id, (score.get(id) ?? 0) + 1);
+  }
+  return [...score.entries()].map(([tg, n]) => ({ tg, score: n })).sort((a, b) => b.score - a.score);
+}
+
+async function periodProfit(sb: Sb, starts: string, ends: string) {
+  const { data } = await tbl(sb, "hor_profit_ledger").select("amount_gram").gte("created_at", starts).lt("created_at", ends);
+  return (data ?? []).reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
+}
+
+/**
+ * Idempotent contest cycle: closes ended contests (prize = min(10,000, 10% of
+ * period profit), top-10 split credited to GRAM balance) and opens the next
+ * 14-day pair. Safe to call from the tick endpoint and lazily on page loads.
+ */
+export async function contestsTick(sb: Sb) {
+  const now = new Date();
+  const { data: open } = await tbl(sb, "hor_contests").select("*").eq("status", "open");
+  const kinds: ContestKind[] = ["invites", "ads"];
+  for (const kind of kinds) {
+    let cur = (open ?? []).find((c: Row) => c.kind === kind);
+    if (cur && new Date(cur.ends_at) <= now) {
+      // Claim the close first so parallel ticks can't pay twice.
+      const { data: claimed } = await tbl(sb, "hor_contests")
+        .update({ status: "closed" }).eq("id", cur.id).eq("status", "open").select("id");
+      if (claimed?.length) {
+        const prize = contestPrize(await periodProfit(sb, cur.starts_at, cur.ends_at));
+        const board = (await contestScores(sb, kind, cur.starts_at, cur.ends_at)).slice(0, 10);
+        for (const [i, w] of board.entries()) {
+          const amount = contestShare(prize, i + 1);
+          if (!(amount > 0)) continue;
+          await tbl(sb, "hor_contest_winners").insert({ contest_id: cur.id, tg_id: w.tg, rank: i + 1, score: w.score, amount_gram: amount });
+          const { data: u } = await sb.from("hor_users").select("gram").eq("tg_id", w.tg).maybeSingle();
+          if (u) await sb.from("hor_users").update({ gram: round(Number(u.gram) + amount) }).eq("tg_id", w.tg);
+        }
+        await tbl(sb, "hor_contests").update({ prize_pool_gram: prize }).eq("id", cur.id);
+      }
+      const starts = new Date(cur.ends_at);
+      const ends = new Date(starts.getTime() + CONTEST_DAYS * 86_400_000);
+      await tbl(sb, "hor_contests").insert({ kind, starts_at: starts.toISOString(), ends_at: ends.toISOString(), status: "open" });
+      cur = null;
+    }
+    if (!cur) {
+      const { data: again } = await tbl(sb, "hor_contests").select("id").eq("kind", kind).eq("status", "open").maybeSingle();
+      if (!again) {
+        const ends = new Date(now.getTime() + CONTEST_DAYS * 86_400_000);
+        await tbl(sb, "hor_contests").insert({ kind, starts_at: now.toISOString(), ends_at: ends.toISOString(), status: "open" });
+      }
+    }
+  }
+}
 
 export const zroMe = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => dto((await loadUser(data.initData)).row));
@@ -122,6 +216,7 @@ export const zroRoll = createServerFn({ method: "POST" }).inputValidator((i: Inp
 export const zroSpin = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
     const s = toState(row);
     if (s.spins <= 0) throw new Error("مفيش لفات");
     const idx = pickPrize();
@@ -143,6 +238,7 @@ export const zroGameStart = createServerFn({ method: "POST" }).inputValidator((i
 export const zroGameEnd = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
     if (!row.game_started_at) return { me: dto(row), minutes: 0, zro: 0, xp: 0, capped: false };
     const today = new Date().toISOString().slice(0, 10);
     const usedToday = row.game_day === today ? (row.game_minutes_today as number) : 0;
@@ -156,16 +252,29 @@ export const zroGameEnd = createServerFn({ method: "POST" }).inputValidator((i: 
   });
 
 /** Called after a Monetag rewarded ad finished. `purpose` decides the reward. */
-export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ purpose: "spin" | "credit" | "energy" }>(i))
+export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ purpose: "spin" | "credit" | "energy" | "task"; clicked?: boolean }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
+    // Click condition: no tap on the ad itself, no reward (client detects the tap).
+    if (!data.clicked) throw new Error("اضغط على الإعلان نفسه عشان تاخد المكافأة");
     const last = row.last_ad_at ? new Date(row.last_ad_at).getTime() : 0;
     if (Date.now() - last < AD_GAP_SECONDS * 1000) throw new Error("استنى شوية قبل الإعلان الجاي");
     let s = toState(row);
     if (data.purpose === "spin") s = { ...s, spins: s.spins + 1 };
     if (data.purpose === "energy") s = { ...s, energy: s.energy + 5 };
-    const saved = await save(sb, row, { ...fromState(s), last_ad_at: new Date().toISOString(), ads_watched: row.ads_watched + (data.purpose === "credit" ? 1 : 0) });
-    return dto(saved);
+    const today = new Date().toISOString().slice(0, 10);
+    const adsToday = (row.ads_day === today ? row.ads_today : 0) + 1;
+    // Daily chest: 10 click-verified ads in a day pay 0.01 GRAM once.
+    const chest = adsToday >= DAILY_CHEST_ADS && row.chest_day !== today;
+    if (chest) s = { ...s, gram: round(s.gram + DAILY_CHEST_GRAM) };
+    const saved = await save(sb, row, {
+      ...fromState(s), last_ad_at: new Date().toISOString(),
+      ads_watched: row.ads_watched + (data.purpose === "credit" ? 1 : 0),
+      ads_day: today, ads_today: adsToday, ...(chest ? { chest_day: today } : {}),
+    } as Row);
+    await tbl(sb, "hor_ad_views").insert({ tg_id: row.tg_id, purpose: data.purpose, clicked: true });
+    return { ...dto(saved), chest };
   });
 
 export const zroBuy = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ bundle: string; withAds: boolean }>(i))
@@ -200,6 +309,7 @@ export const zroBuyPass = createServerFn({ method: "POST" }).inputValidator((i: 
     const { sb, row } = await loadUser(data.initData);
     if (row.premium) return dto(row);
     if (!(await paidOnChain(`ZRO-P-${row.tg_id}`, SEASON_PASS_GRAM))) throw new Error("لسه الدفع موصلش، استنى دقيقة وجرب تاني");
+    await recordProfit(sb, "pass", SEASON_PASS_GRAM, Number(row.tg_id), `legacy-pass-${row.tg_id}`);
     return dto(await save(sb, row, { premium: true }));
   });
 
@@ -209,7 +319,8 @@ export const zroVerify = createServerFn({ method: "POST" }).inputValidator((i: u
     const { sb, row } = await loadUser(data.initData);
     if (row.verified) return dto(row);
     if (!(await paidOnChain(`ZRO-V-${row.tg_id}`, VERIFY_FEE_GRAM))) throw new Error("لسه الدفع موصلش، استنى دقيقة وجرب تاني");
-    return dto(await save(sb, row, { verified: true, wallet_address: data.wallet ?? row.wallet_address }));
+    await recordProfit(sb, "activation", VERIFY_FEE_GRAM, Number(row.tg_id), `legacy-verify-${row.tg_id}`);
+    return dto(await save(sb, row, { verified: true, verified_at: new Date().toISOString(), mining_from: new Date().toISOString(), wallet_address: data.wallet ?? row.wallet_address } as Row));
   });
 
 export const zroSetWallet = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ wallet: string | null }>(i))
@@ -229,8 +340,13 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     if (data.coin !== "zro" && data.coin !== "gram") throw new Error("عملة غير معروفة");
     const s = toState(row);
     if (s[data.coin] < amount) throw new Error("رصيدك مش كفاية");
+    // Real GRAM payouts come only from the 10%-of-profit pool.
+    if (data.coin === "gram") {
+      const pool = await loadPool(sb);
+      if (amount > pool.available) throw new Error(`صندوق الدفع المتاح دلوقتي ${pool.available} GRAM بس، جرب مبلغ أصغر أو استنى أرباح جديدة`);
+    }
     const saved = await save(sb, row, { [data.coin]: round(s[data.coin] - amount) });
-    const w = await sb.from("zro_withdrawals").insert({ tg_id: row.tg_id, coin: data.coin, amount, address: row.wallet_address });
+    const w = await sb.from("hor_withdrawals").insert({ tg_id: row.tg_id, coin: data.coin, amount, address: row.wallet_address, status: "pending" });
     if (w.error) throw new Error(w.error.message);
     return dto(saved);
   });
@@ -240,10 +356,10 @@ export const zroDraw = createServerFn({ method: "POST" }).inputValidator((i: unk
     const { sb, row } = await loadUser(data.initData);
     const today = new Date().toISOString().slice(0, 10);
     let me = dto(row);
-    const mine = await sb.from("zro_draw_entries").select("id").eq("tg_id", row.tg_id).eq("draw_day", today).maybeSingle();
+    const mine = await sb.from("hor_draw_entries").select("id").eq("tg_id", row.tg_id).eq("draw_day", today).maybeSingle();
     let joined = !!mine.data;
     if (data.join && !joined) throw new Error("الدخول بيتم بالدفع من محفظتك");
-    const { count } = await sb.from("zro_draw_entries").select("id", { count: "exact", head: true }).eq("draw_day", today);
+    const { count } = await sb.from("hor_draw_entries").select("id", { count: "exact", head: true }).eq("draw_day", today);
     return { me, joined, entrants: count ?? 0, pot: round((count ?? 0) * DRAW_ENTRY_GRAM * 0.9) };
   });
 
@@ -251,9 +367,9 @@ export const zroTasks = createServerFn({ method: "POST" }).inputValidator((i: In
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
     const [{ data: tasks }, { data: done }] = await Promise.all([
-      sb.from("zro_tasks").select("id,title,url,reward_energy").eq("active", true)
+      sb.from("hor_tasks").select("id,title,url,reward_energy").eq("active", true)
         .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).order("sort"),
-      sb.from("zro_task_claims").select("task_id").eq("tg_id", tg),
+      sb.from("hor_task_claims").select("task_id").eq("tg_id", tg),
     ]);
     const set = new Set((done ?? []).map((d) => d.task_id));
     return (tasks ?? []).map((t) => ({ ...t, done: set.has(t.id) }));
@@ -262,7 +378,8 @@ export const zroTasks = createServerFn({ method: "POST" }).inputValidator((i: In
 export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ taskId: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    const { data: t } = await sb.from("zro_tasks").select("*").eq("id", data.taskId).eq("active", true).maybeSingle();
+    needVerified(row);
+    const { data: t } = await sb.from("hor_tasks").select("*").eq("id", data.taskId).eq("active", true).maybeSingle();
     if (!t) throw new Error("المهمة مش موجودة");
     if (t.chat_id) {
       const token = process.env["ZRO_BOT_TOKEN"];
@@ -271,7 +388,7 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
       // If the bot isn't admin there Telegram refuses; then we can't check and we trust the tap.
       if (j.ok && ["left", "kicked"].includes(j.result?.status ?? "")) throw new Error("انضم الأول وبعدين اضغط تحقق");
     }
-    const c = await sb.from("zro_task_claims").insert({ tg_id: row.tg_id, task_id: t.id });
+    const c = await sb.from("hor_task_claims").insert({ tg_id: row.tg_id, task_id: t.id });
     if (c.error) throw new Error("خدت المكافأة قبل كده");
     const s = toState(row);
     return dto(await save(sb, row, fromState({ ...s, energy: s.energy + t.reward_energy })));
@@ -282,22 +399,23 @@ export const zroSeason = createServerFn({ method: "POST" }).inputValidator((i: u
     const { sb, row } = await loadUser(data.initData);
     let me = dto(row);
     if (data.claim) {
+      needVerified(row);
       const { tier, track } = data.claim;
       if (!Number.isInteger(tier) || tier < 1 || tier > SEASON_TIER_COUNT) throw new Error("مستوى غلط");
       if (track === "premium" && !row.premium) throw new Error("محتاج البريميوم");
       if (row.xp < tier * XP_PER_TIER) throw new Error("لسه موصلتش للمستوى ده");
-      const c = await sb.from("zro_season_claims").insert({ tg_id: row.tg_id, tier, track });
+      const c = await sb.from("hor_season_claims").insert({ tg_id: row.tg_id, tier, track });
       if (c.error) throw new Error("خدتها قبل كده");
       me = dto(await save(sb, row, fromState(addReward(toState(row), tierToReward(tierReward(tier, track))))));
     }
-    const { data: claims } = await sb.from("zro_season_claims").select("tier,track").eq("tg_id", row.tg_id);
+    const { data: claims } = await sb.from("hor_season_claims").select("tier,track").eq("tg_id", row.tg_id);
     return { me, claims: (claims ?? []).map((c) => `${c.track}:${c.tier}`) };
   });
 
 export const zroInvites = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
-    const { count } = await sb.from("zro_users").select("tg_id", { count: "exact", head: true }).eq("ref_by", tg);
+    const { count } = await sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("ref_by", tg);
     return { count: count ?? 0, tg };
   });
 
@@ -308,6 +426,7 @@ function payPrice(kind: string, ref: string): number {
   if (kind === "D") return DRAW_ENTRY_GRAM;
   if (kind === "T") return TASK_LISTING_GRAM;
   if (kind === "B") { const b = BUNDLES.find((x) => x.id === ref); if (b) return b.gram; }
+  if (kind === "S") { const t = SERVERS.find((x) => x.id === ref); if (t && t.priceGram > 0) return t.priceGram; }
   throw new Error("دفع غير معروف");
 }
 
@@ -327,10 +446,10 @@ export const zroAddTask = createServerFn({ method: "POST" })
     const url = String(data.url ?? "").trim();
     if (title.length < 2) throw new Error("اكتب اسم المهمة");
     if (!/^https:\/\/\S+$/.test(url) || url.length > 300) throw new Error("الرابط لازم يبدأ بـ https://");
-    const { data: p } = await sb.from("zro_payments").select("tg_id,kind").eq("memo", data.memo).maybeSingle();
+    const { data: p } = await sb.from("hor_payments").select("tg_id,kind").eq("memo", data.memo).maybeSingle();
     if (!p || p.kind !== "T" || Number(p.tg_id) !== Number(row.tg_id)) throw new Error("ادفع الأول");
     const m = /^https:\/\/t\.me\/([A-Za-z0-9_]{4,})\/?$/.exec(url);
-    const ins = await sb.from("zro_tasks").insert({
+    const ins = await sb.from("hor_tasks").insert({
       title, url, reward_energy: 5, sort: 100, active: true, chat_id: m ? `@${m[1]}` : null,
       owner_tg: row.tg_id, pay_memo: data.memo, expires_at: new Date(Date.now() + 86_400_000).toISOString(),
     });
@@ -345,7 +464,7 @@ async function notifyOwners(html: string) {
   try {
     const token = process.env["ZRO_BOT_TOKEN"];
     const sb = await db();
-    const { data } = await sb.from("zro_users").select("tg_id,username").not("username", "is", null);
+    const { data } = await sb.from("hor_users").select("tg_id,username").not("username", "is", null);
     const ids = (data ?? []).filter((u) => OWNER_USERNAMES.includes(String(u.username).toLowerCase())).map((u) => u.tg_id);
     await Promise.all(ids.map((id) => fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -357,24 +476,75 @@ async function notifyOwners(html: string) {
 export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ memo: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    const m = /^ZRO-([VPDBT])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
+    const m = /^ZRO-([VPDBTS])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
     if (!m || Number(m[3]) !== Number(row.tg_id)) throw new Error("دفع غير صالح");
     const [, kind, ref] = m as unknown as [string, string, string];
     const amount = payPrice(kind, ref);
-    const seen = await sb.from("zro_payments").select("memo").eq("memo", data.memo).maybeSingle();
+    const seen = await sb.from("hor_payments").select("memo").eq("memo", data.memo).maybeSingle();
     if (seen.data) return { paid: true, me: dto(row) };
     if (!(await paidOnChain(data.memo, amount))) return { paid: false, me: dto(row) };
     // The memo is the primary key, so one transfer can only ever count once.
-    const ins = await sb.from("zro_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
+    const ins = await sb.from("hor_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
     if (ins.error) return { paid: true, me: dto(row) };
+    await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "P" ? "pass" : "store", amount, Number(row.tg_id), data.memo);
     await notifyOwners(`💎 <b>دفع جديد</b>\n${kind} ${ref} · <b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
     let patch: Record<string, unknown> = {};
-    if (kind === "V") patch = { verified: true };
+    if (kind === "V") patch = { verified: true, verified_at: new Date().toISOString(), mining_from: row.mining_from ?? new Date().toISOString() };
+    if (kind === "S") {
+      // Buying a server first claims whatever the old one mined.
+      const mined = row.verified && row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now()) : 0;
+      patch = { mining_server: ref, mining_from: new Date().toISOString(), gram: round(toState(row).gram + mined) };
+    }
     if (kind === "P") patch = { premium: true };
     if (kind === "B") patch = fromState(addReward(toState(row), bundleReward(BUNDLES.find((x) => x.id === ref)!)));
     if (kind === "D") {
-      await sb.from("zro_draw_entries").insert({ tg_id: row.tg_id, draw_day: new Date().toISOString().slice(0, 10) });
+      await sb.from("hor_draw_entries").insert({ tg_id: row.tg_id, draw_day: new Date().toISOString().slice(0, 10) });
     }
-    const saved = Object.keys(patch).length ? await save(sb, row, patch) : row;
+    const saved = Object.keys(patch).length ? await save(sb, row, patch as Row) : row;
     return { paid: true, me: dto(saved) };
+  });
+
+/** Claims mined GRAM from the player's server into their balance. */
+export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
+    const mined = row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now()) : 0;
+    if (!(mined > 0)) throw new Error("لسه مفيش تعدين يتجمع");
+    const saved = await save(sb, row, { gram: round(toState(row).gram + mined), mining_from: new Date().toISOString() } as Row);
+    return { me: dto(saved), mined };
+  });
+
+/** Payout pool transparency for the wallet page. */
+export const zroPool = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb } = await loadUser(data.initData);
+    return loadPool(sb);
+  });
+
+/** Both open contests with leaderboards, prize estimate and my score/rank. */
+export const zroContests = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb, tg } = await loadUser(data.initData);
+    await contestsTick(sb).catch((e) => console.error("contests tick", e));
+    const { data: open } = await tbl(sb, "hor_contests").select("*").eq("status", "open").order("kind");
+    const out = [];
+    for (const c of open ?? []) {
+      const [board, profit] = await Promise.all([
+        contestScores(sb, c.kind as ContestKind, c.starts_at, c.ends_at),
+        periodProfit(sb, c.starts_at, c.ends_at),
+      ]);
+      const ids = board.slice(0, 10).map((b) => b.tg);
+      const { data: users } = ids.length
+        ? await sb.from("hor_users").select("tg_id,username,first_name").in("tg_id", ids) : { data: [] };
+      const name = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), u.username ? `@${u.username}` : (u.first_name ?? "لاعب")]));
+      const myIdx = board.findIndex((b) => b.tg === tg);
+      out.push({
+        kind: c.kind as ContestKind, startsAt: c.starts_at as string, endsAt: c.ends_at as string,
+        prizeEstimate: contestPrize(profit),
+        board: board.slice(0, 10).map((b, i) => ({ rank: i + 1, name: name.get(b.tg) ?? "لاعب", score: b.score, me: b.tg === tg })),
+        myScore: myIdx >= 0 ? board[myIdx]!.score : 0, myRank: myIdx >= 0 ? myIdx + 1 : null,
+      });
+    }
+    return out;
   });

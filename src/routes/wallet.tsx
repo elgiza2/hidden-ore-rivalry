@@ -9,7 +9,9 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON, ZRO_ICON } from "@/lib/zro-assets";
 import { MIN_WITHDRAW, VERIFY_FEE_GRAM } from "@/lib/zro-board";
 import { formatZro } from "@/lib/zro-format";
-import { zroSetWallet, zroWithdraw } from "@/lib/zro.functions";
+import { zroPool, zroSetWallet, zroWithdraw } from "@/lib/zro.functions";
+import { useQuery } from "@tanstack/react-query";
+import { DAILY_CHEST_ADS, DAILY_CHEST_GRAM } from "@/lib/hor-economy";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
 export const Route = createFileRoute("/wallet")({
@@ -41,6 +43,7 @@ function WalletPage() {
     }
   }, [wallet.address, me?.wallet]);
 
+  const pool = useQuery({ queryKey: ["hor-pool"], queryFn: () => zroPool({ data: { initData: initData() } }) }).data;
   const prices = usePrices();
   const payer = usePay();
   const usd = (me?.zro ?? 0) * prices.zro + (me?.gram ?? 0) * prices.gram;
@@ -110,6 +113,31 @@ function WalletPage() {
           {wallet.address ? "فصل" : "ربط المحفظة"}
         </button>
       </div>
+
+      <Section title="صندوق الدفع الحقيقي">
+        <div className="surface flex flex-col gap-2 rounded-[24px] p-4">
+          <p className="text-xs text-muted-foreground">
+            مقابل كل <b dir="ltr">10</b> GRAM أرباح، <b dir="ltr">1</b> GRAM يدخل صندوق السحب الحقيقي.
+            السحب بيتنفذ من الصندوق بس، فمفيش دفع أكتر من اللي اتكسب فعلًا.
+          </p>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            {[
+              { label: "متاح للسحب", value: pool?.available ?? 0 },
+              { label: "إجمالي الأرباح", value: pool?.totalProfit ?? 0 },
+              { label: "اتدفع فعلًا", value: pool?.paidOut ?? 0 },
+            ].map((x) => (
+              <div key={x.label} className="rounded-2xl bg-foreground/5 p-2">
+                <p dir="ltr" className="font-display text-base font-extrabold tabular-nums">{x.value}</p>
+                <p className="text-[11px] text-muted-foreground">{x.label} GRAM</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            صندوق اليوم: شاهدت <b className="text-foreground">{me?.adsToday ?? 0}/{DAILY_CHEST_ADS}</b> إعلان مضغوط
+            {me?.chestClaimed ? " · خدت مكافأة النهارده" : <> · كمّلهم وخد <b dir="ltr" className="text-foreground">{DAILY_CHEST_GRAM}</b> GRAM</>}
+          </p>
+        </div>
+      </Section>
 
       <Section title="العملات">
         <div className="surface flex flex-col divide-y divide-border rounded-[24px] px-4">

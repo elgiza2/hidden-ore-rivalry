@@ -15,6 +15,7 @@ import { useEffect, type ReactNode } from "react";
 import { InlineNotices } from "@/lib/notify";
 import { startI18n } from "@/lib/i18n";
 import BottomNav from "@/components/zro/BottomNav";
+import AutoAds from "@/components/zro/AutoAds";
 
 import { runBackOverride } from "@/lib/tg-back";
 import appCss from "../styles.css?url";
@@ -83,6 +84,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     scripts: [
       { src: "https://telegram.org/js/telegram-web-app.js" },
       { src: "https://libtl.com/sdk.js", "data-zone": "12288175", "data-sdk": "show_12288175", async: true } as any,
+      { src: "https://sad.adsgram.ai/js/sad.min.js", async: true },
     ],
   }),
   shellComponent: RootShell,
@@ -112,6 +114,7 @@ function RootComponent() {
       <InlineNotices />
       <TelegramChrome />
       <Outlet />
+      <AutoAds />
       <BottomNav />
     </QueryClientProvider>
   );

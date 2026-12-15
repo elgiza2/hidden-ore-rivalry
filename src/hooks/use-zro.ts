@@ -31,9 +31,10 @@ export async function act<T>(fn: () => Promise<T>): Promise<T | null> {
   }
 }
 
-/** Shows a Monetag rewarded ad; resolves true when the player watched it. */
-export async function showAd(): Promise<boolean> {
-  const fn = (window as any).show_12288175 as undefined | (() => Promise<void>);
-  if (!fn) { toast("الإعلان مش جاهز، جرب كمان شوية"); return false; }
-  try { await fn(); return true; } catch { return false; }
+/** Shows a rewarded ad (AdsGram, Monetag fallback). Resolves the click flag
+    only when the player tapped the ad itself; null when no reward is due. */
+export async function showAd(block?: string): Promise<{ clicked: boolean } | null> {
+  const { showRewardedAd } = await import("@/lib/ads");
+  try { return await showRewardedAd(block); }
+  catch (e) { toast(e instanceof Error ? e.message : "الإعلان مش جاهز، جرب كمان شوية"); return null; }
 }

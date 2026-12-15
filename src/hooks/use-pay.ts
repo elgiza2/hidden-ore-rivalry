@@ -4,7 +4,7 @@ import { initData, useZro } from "@/hooks/use-zro";
 import { useTonWallet } from "@/hooks/use-ton-wallet";
 import { zroPayConfirm } from "@/lib/zro.functions";
 
-export type PayKind = "V" | "P" | "D" | "B" | "T";
+export type PayKind = "V" | "P" | "D" | "B" | "T" | "S";
 
 /**
  * Pays straight from the player's TON wallet and applies the purchase automatically

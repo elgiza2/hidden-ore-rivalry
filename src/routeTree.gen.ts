@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as R101RouteImport } from './routes/101'
+import { Route as ContestsRouteImport } from './routes/contests'
 import { Route as GamesRouteImport } from './routes/games'
 import { Route as RewardsRouteImport } from './routes/rewards'
 import { Route as SeasonRouteImport } from './routes/season'
@@ -18,6 +19,7 @@ import { Route as SpinRouteImport } from './routes/spin'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as ApiPublicContestsTickRouteImport } from './routes/api/public/contests/tick'
 import { Route as ApiPublicZroBotRouteImport } from './routes/api/public/zro/bot'
 
 const IndexRoute = IndexRouteImport.update({
@@ -28,6 +30,11 @@ const IndexRoute = IndexRouteImport.update({
 const R101Route = R101RouteImport.update({
   id: '/101',
   path: '/101',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContestsRoute = ContestsRouteImport.update({
+  id: '/contests',
+  path: '/contests',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GamesRoute = GamesRouteImport.update({
@@ -65,6 +72,11 @@ const WelcomeRoute = WelcomeRouteImport.update({
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicContestsTickRoute = ApiPublicContestsTickRouteImport.update({
+  id: '/api/public/contests/tick',
+  path: '/api/public/contests/tick',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicZroBotRoute = ApiPublicZroBotRouteImport.update({
   id: '/api/public/zro/bot',
   path: '/api/public/zro/bot',
@@ -74,6 +86,7 @@ const ApiPublicZroBotRoute = ApiPublicZroBotRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/101': typeof R101Route
+  '/contests': typeof ContestsRoute
   '/games': typeof GamesRoute
   '/rewards': typeof RewardsRoute
   '/season': typeof SeasonRoute
@@ -81,11 +94,13 @@ export interface FileRoutesByFullPath {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/101': typeof R101Route
+  '/contests': typeof ContestsRoute
   '/games': typeof GamesRoute
   '/rewards': typeof RewardsRoute
   '/season': typeof SeasonRoute
@@ -93,12 +108,14 @@ export interface FileRoutesByTo {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/101': typeof R101Route
+  '/contests': typeof ContestsRoute
   '/games': typeof GamesRoute
   '/rewards': typeof RewardsRoute
   '/season': typeof SeasonRoute
@@ -106,6 +123,7 @@ export interface FileRoutesById {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRouteTypes {
@@ -113,6 +131,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/101'
+    | '/contests'
     | '/games'
     | '/rewards'
     | '/season'
@@ -120,11 +139,13 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/contests/tick'
     | '/api/public/zro/bot'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/101'
+    | '/contests'
     | '/games'
     | '/rewards'
     | '/season'
@@ -132,11 +153,13 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/contests/tick'
     | '/api/public/zro/bot'
   id:
     | '__root__'
     | '/'
     | '/101'
+    | '/contests'
     | '/games'
     | '/rewards'
     | '/season'
@@ -144,12 +167,14 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/contests/tick'
     | '/api/public/zro/bot'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   R101Route: typeof R101Route
+  ContestsRoute: typeof ContestsRoute
   GamesRoute: typeof GamesRoute
   RewardsRoute: typeof RewardsRoute
   SeasonRoute: typeof SeasonRoute
@@ -157,6 +182,7 @@ export interface RootRouteChildren {
   StoreRoute: typeof StoreRoute
   WalletRoute: typeof WalletRoute
   WelcomeRoute: typeof WelcomeRoute
+  ApiPublicContestsTickRoute: typeof ApiPublicContestsTickRoute
   ApiPublicZroBotRoute: typeof ApiPublicZroBotRoute
 }
 
@@ -174,6 +200,13 @@ declare module '@tanstack/react-router' {
       path: '/101'
       fullPath: '/101'
       preLoaderRoute: typeof R101RouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contests': {
+      id: '/contests'
+      path: '/contests'
+      fullPath: '/contests'
+      preLoaderRoute: typeof ContestsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/games': {
@@ -225,6 +258,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/contests/tick': {
+      id: '/api/public/contests/tick'
+      path: '/api/public/contests/tick'
+      fullPath: '/api/public/contests/tick'
+      preLoaderRoute: typeof ApiPublicContestsTickRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/zro/bot': {
       id: '/api/public/zro/bot'
       path: '/api/public/zro/bot'
@@ -238,6 +278,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R101Route: R101Route,
+  ContestsRoute: ContestsRoute,
   GamesRoute: GamesRoute,
   RewardsRoute: RewardsRoute,
   SeasonRoute: SeasonRoute,
@@ -245,6 +286,7 @@ const rootRouteChildren: RootRouteChildren = {
   StoreRoute: StoreRoute,
   WalletRoute: WalletRoute,
   WelcomeRoute: WelcomeRoute,
+  ApiPublicContestsTickRoute: ApiPublicContestsTickRoute,
   ApiPublicZroBotRoute: ApiPublicZroBotRoute,
 }
 export const routeTree = rootRouteImport
