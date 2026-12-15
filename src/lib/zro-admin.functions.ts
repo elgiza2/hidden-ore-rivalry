@@ -1,6 +1,7 @@
 // Admin panel (/101). Owners (by verified Telegram username) see everything;
 // task admins (hor_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
+import { withdrawalProofMarkup, withdrawalProofTestText } from "./withdrawal-proof";
 import { OWNER_TG_IDS, OWNER_USERNAMES, PREVIEW_PLAYER_ID, db, loadPool, recordProfit, recoverStuckPayout, tryAutoPayout, verifyUser } from "./zro.functions";
 import { APP_VERSION } from "./zro-brand";
 import { liabilitiesState, round } from "./hor-economy";
@@ -180,7 +181,7 @@ export const adminTestChannelPost = createServerFn({ method: "POST" }).inputVali
     if (!token) throw new Error("bot token missing");
     const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: channel, parse_mode: "HTML", text: "<b>Bo withdrawals</b>\n\nEvery paid withdrawal is posted here with its transaction proof." }),
+      body: JSON.stringify({ chat_id: channel, parse_mode: "HTML", text: withdrawalProofTestText(), disable_web_page_preview: true, reply_markup: withdrawalProofMarkup() }),
     });
     if (!r.ok) throw new Error(`Telegram رفض النشر (${r.status}): ${(await r.text()).slice(0, 200)}`);
     return { ok: true };

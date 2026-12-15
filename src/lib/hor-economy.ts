@@ -10,7 +10,7 @@ export const VERIFY_FEE_GRAM = 0.08;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
 /** Ad watching is unlimited: no daily cap and no gap between rewarded ads. */
 /** Flat GRAM reward for completing one task (hor_tasks.reward_energy is legacy, unused). */
-export const TASK_REWARD_GRAM = 0.005;
+export const TASK_REWARD_GRAM = 0.001;
 /** Flat GRAM reward paid to the inviter for each invited friend. */
 export const INVITE_REWARD_GRAM = 0.001;
 /** Price of listing your own task for 24 hours, in GRAM. */
@@ -24,14 +24,9 @@ export const CONTEST_PRIZE_CAP_GRAM = 10_000;
 export const CONTEST_DAYS = 14;
 /** Top-10 split of a contest prize pool (percent, sums to 100). */
 export const CONTEST_SPLIT = [40, 25, 15, 10, 5, 2, 1, 1, 0.5, 0.5] as const;
-/** Click-verified ads that open one chest, and its GRAM reward. The chest
- *  repeats forever: every CHEST_ADS clicked ads pay again, no daily limit. */
-export const CHEST_ADS = 10;
-export const CHEST_GRAM = 0.01;
-/** Progress (0..CHEST_ADS-1) inside the current chest cycle. */
-export const chestProgress = (clickedAds: number): number =>
-  ((Math.trunc(clickedAds) % CHEST_ADS) + CHEST_ADS) % CHEST_ADS;
-/** Ad milestone task: every 1000 click-verified ads pay 0.3 GRAM, repeatable. */
+/** Ad milestone: every 1000 click-verified ads pay 0.3 GRAM, repeatable.
+ *  Sponsored ad tasks additionally pay TASK_REWARD_GRAM each, like normal
+ *  tasks. (The every-10-ads chest was cancelled 2026-12-15 — «هنخسر».) */
 export const AD_MILESTONE_ADS = 1000;
 export const AD_MILESTONE_GRAM = 0.3;
 export const milestoneProgress = (clickedAds: number): number =>

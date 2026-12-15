@@ -1,0 +1,126 @@
+// TON chain access with provider fallback. Primary: tonapi.io (works with no
+// key; TONAPI_KEY raises its limits when set). Fallback: toncenter REST
+// (TONCENTER_API_KEY when set — keyless toncenter 429s under load, which is
+// what stalled payouts). Every call retries 429/5xx with exponential
+// backoff + jitter and honors Retry-After, so a rate limit delays a payout
+// instead of failing it.
+
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Backoff for retry `attempt` (0-based): 0.6s, 1.2s, 2.4s, 4.8s… + jitter. */
+export function backoffMs(attempt: number, retryAfterSec?: number | null, rand = Math.random): number {
+  if (retryAfterSec && retryAfterSec > 0) return Math.min(retryAfterSec * 1000, 30_000);
+  return Math.min(600 * 2 ** attempt, 15_000) + Math.floor(rand() * 400);
+}
+
+type FetchFn = typeof fetch;
+
+/** fetch with retry on 429/5xx/network errors. Returns the first non-retryable response. */
+export async function fetchRetry(url: string, init: RequestInit = {}, tries = 4, fetchFn: FetchFn = fetch): Promise<Response> {
+  let lastErr: unknown;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const r = await fetchFn(url, init);
+      if (r.status !== 429 && r.status < 500) return r;
+      if (i === tries - 1) return r;
+      const ra = Number(r.headers.get("retry-after"));
+      await sleep(backoffMs(i, Number.isFinite(ra) ? ra : null));
+    } catch (e) {
+      lastErr = e;
+      if (i === tries - 1) throw e;
+      await sleep(backoffMs(i));
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(`chain request failed: ${url}`);
+}
+
+const tonapiHeaders = (): Record<string, string> =>
+  process.env["TONAPI_KEY"] ? { Authorization: `Bearer ${process.env["TONAPI_KEY"]}` } : {};
+const toncenterKey = () => (process.env["TONCENTER_API_KEY"] ? `&api_key=${process.env["TONCENTER_API_KEY"]}` : "");
+
+async function tonapi(path: string, init: RequestInit = {}): Promise<any> {
+  const r = await fetchRetry(`https://tonapi.io${path}`, { ...init, headers: { ...(init.headers as object), ...tonapiHeaders() } });
+  if (!r.ok) throw new Error(`tonapi ${path} -> ${r.status}`);
+  return r.json();
+}
+async function toncenter(path: string, init: RequestInit = {}): Promise<any> {
+  const sep = path.includes("?") ? "" : "?";
+  const r = await fetchRetry(`https://toncenter.com/api/v2/${path}${sep}${toncenterKey()}`);
+  if (!r.ok) throw new Error(`toncenter ${path} -> ${r.status}`);
+  const j = await r.json();
+  if (j?.ok === false) throw new Error(`toncenter ${path}: ${j.error ?? "error"}`);
+  return j.result;
+}
+
+/** Balance in nanoGRAM. One tonapi call; toncenter only if tonapi is down. */
+export async function chainBalance(address: string): Promise<bigint> {
+  try {
+    const j = await tonapi(`/v2/accounts/${encodeURIComponent(address)}`);
+    return BigInt(j.balance ?? 0);
+  } catch {
+    return BigInt(await toncenter(`getAddressBalance?address=${encodeURIComponent(address)}`));
+  }
+}
+
+/** Wallet seqno (0 for a never-deployed wallet). */
+export async function chainSeqno(address: string): Promise<number> {
+  try {
+    const j = await tonapi(`/v2/wallet/${encodeURIComponent(address)}/seqno`);
+    return Number(j.seqno ?? 0);
+  } catch {
+    const j = await toncenter(`runGetMethod?address=${encodeURIComponent(address)}&method=seqno&stack=%5B%5D`);
+    const v = j?.stack?.[0]?.[1];
+    return v ? parseInt(String(v), 16) : 0;
+  }
+}
+
+/** Broadcast a signed external message (base64 BoC). tonapi first, toncenter fallback. */
+export async function chainSendBoc(bocBase64: string): Promise<void> {
+  const errors: string[] = [];
+  try {
+    await tonapi("/v2/blockchain/message", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ boc: bocBase64 }),
+    });
+    return;
+  } catch (e) { errors.push(String(e)); }
+  try {
+    const r = await fetchRetry(`https://toncenter.com/api/v2/sendBoc${toncenterKey() ? `?${toncenterKey().slice(1)}` : ""}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ boc: bocBase64 }),
+    });
+    if (!r.ok) throw new Error(`toncenter sendBoc -> ${r.status}`);
+    const j = await r.json().catch(() => ({}));
+    if (j?.ok === false) throw new Error(`toncenter sendBoc: ${j.error ?? "rejected"}`);
+    return;
+  } catch (e) { errors.push(String(e)); }
+  throw new Error(`payout broadcast failed (${errors.join("; ")})`);
+}
+
+export type ChainEvent = {
+  event_id: string;
+  actions?: { type: string; status?: string; TonTransfer?: {
+    sender?: { address?: string }; recipient?: { address?: string };
+    amount?: number; comment?: string;
+  } }[];
+};
+
+/** Recent account events (transfers with comments) from tonapi. */
+export async function chainEvents(address: string, limit = 20): Promise<ChainEvent[]> {
+  const j = await tonapi(`/v2/accounts/${encodeURIComponent(address)}/events?limit=${limit}`);
+  return (j.events ?? []) as ChainEvent[];
+}
+
+/** True when `address` received >= minNano with exact comment `memo`. tonapi first, toncenter fallback. */
+export async function chainPaidWithMemo(address: string, memo: string, minNano: number): Promise<boolean> {
+  try {
+    const events = await chainEvents(address, 100);
+    return events.some((e) => (e.actions ?? []).some((a) =>
+      a.type === "TonTransfer" && a.status === "ok" &&
+      a.TonTransfer?.comment?.trim() === memo &&
+      Number(a.TonTransfer?.amount ?? 0) >= minNano));
+  } catch {
+    const txs = await toncenter(`getTransactions?address=${encodeURIComponent(address)}&limit=100&archival=true`);
+    return (txs ?? []).some((t: any) => t.in_msg?.message?.trim() === memo && Number(t.in_msg?.value ?? 0) >= minNano);
+  }
+}

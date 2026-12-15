@@ -1,19 +1,56 @@
-// App languages: Arabic (source text), English, Russian, Persian. Picked from the player's
-// Telegram language; anything else falls back to English. Arabic strings are the keys.
+// App languages: English (default), Arabic (source text), Russian, Persian.
+// Arabic/Russian/Persian are used ONLY when the player explicitly picked one
+// (saved in localStorage as zro_lang) — never from the Telegram language.
+// Arabic strings are the dictionary keys; the DOM observer translates them.
 import DICT from "./i18n-dict";
 
 export type Lang = "ar" | "en" | "ru" | "fa";
 const dict = DICT as Record<string, Partial<Record<Exclude<Lang, "ar">, string>>>;
 const AR = /[\u0600-\u06FF]/;
+const LANGS: Lang[] = ["ar", "en", "ru", "fa"];
 
-export function pickLang(code?: string | null): Lang {
-  const c = (code ?? "").slice(0, 2).toLowerCase();
-  return c === "ar" || c === "ru" || c === "fa" ? c : "en";
+/** Validates an explicit language choice; anything else is English. */
+export function explicitLang(choice?: string | null): Lang {
+  return LANGS.includes(choice as Lang) ? (choice as Lang) : "en";
+}
+
+/** The player's explicit saved choice, or English when there is none. */
+export function savedLang(): Lang {
+  try {
+    return explicitLang(typeof localStorage !== "undefined" ? localStorage.getItem("zro_lang") : null);
+  } catch {
+    return "en";
+  }
 }
 
 /** Default language is English; only an explicit saved choice overrides it. */
 let lang: Lang = "en";
 export const currentLang = () => lang;
+
+/** BCP-47 locale for dates/numbers, following the explicit choice only. */
+export function dateLocale(): string {
+  return { en: "en-US", ar: "ar-EG", ru: "ru-RU", fa: "fa-IR" }[savedLang()];
+}
+
+// One-pass phrase replacement for composite strings the exact/number-split
+// paths can't cover: fraud reasons joined with " · ", templates with a
+// username/channel inside, server errors with an English tail, etc. Longest
+// keys first; a key only matches when it is not glued to another Arabic word,
+// so user names / task titles are left alone.
+const phraseRe = new Map<Lang, RegExp>();
+function phrases(l: Exclude<Lang, "ar">): RegExp {
+  let re = phraseRe.get(l);
+  if (!re) {
+    const keys = Object.keys(dict)
+      .filter((k) => AR.test(k) && dict[k]?.[l])
+      .sort((a, b) => b.length - a.length)
+      .map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    re = new RegExp(`(?<![\\u0600-\\u06FF])(${keys.join("|")})(?![\\u0600-\\u06FF])`, "g");
+    phraseRe.set(l, re);
+  }
+  re.lastIndex = 0;
+  return re;
+}
 
 /** Translates one Arabic string (exact match after trimming); unknown text is returned unchanged. */
 export function t(s: string): string {
@@ -39,7 +76,8 @@ export function t(s: string): string {
     });
     if (!missed) return s.replace(key, out.join(""));
   }
-  return s;
+  // Composite/dynamic strings: replace every known Arabic phrase in place.
+  return s.replace(phrases(lang as "en"), (m) => dict[m]?.[lang as "en"] ?? m);
 }
 export const useT = () => t;
 
@@ -64,16 +102,13 @@ function translateNode(n: Node) {
 
 /** Call once in the browser: sets the language and keeps every Arabic text on screen translated. */
 export function startI18n() {
-  const tg = (window as any).Telegram?.WebApp;
-  const saved = localStorage.getItem("zro_lang") as Lang | null;
-  void tg;
-  lang = saved && ["ar", "en", "ru", "fa"].includes(saved) ? saved : "en";
+  lang = savedLang();
   const root = document.documentElement;
   root.lang = lang;
   root.dir = lang === "ar" || lang === "fa" ? "rtl" : "ltr";
   if (lang === "ar") return;
   translateNode(document.body);
-  // Page titles ("المحفظة — ZRO") live in <head>, outside the body observer.
+  // Page titles ("المحفظة — Bo") live in <head>, outside the body observer.
   const fixTitle = () => {
     const v = document.title;
     if (!AR.test(v)) return;

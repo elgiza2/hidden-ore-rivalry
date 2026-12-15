@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { ArrowDownToLine, ArrowUpFromLine, X } from "lucide-react";
 import { toast } from "@/lib/notify";
+import { dateLocale } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
 import ActivationCard from "@/components/zro/ActivationCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { CHEST_ADS, CHEST_GRAM } from "@/lib/hor-economy";
 import { zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
@@ -99,21 +99,6 @@ function WalletPage() {
         </button>
       </div>
 
-      <Section title="صندوق الإعلانات">
-        <div className="surface flex flex-col gap-2 rounded-[24px] p-4">
-          <p className="text-xs text-muted-foreground">
-            تقدم الصندوق: <b className="text-foreground">{me?.adsToday ?? 0}/{CHEST_ADS}</b> إعلان مضغوط
-            {" · كل "}{CHEST_ADS}{" إعلانات خد "}<b dir="ltr" className="text-foreground">{CHEST_GRAM}</b> GRAM، ويتكرر بلا حدود
-          </p>
-          <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
-            <div
-              className="h-full rounded-full bg-accent transition-all"
-              style={{ width: `${Math.min(100, ((me?.adsToday ?? 0) / CHEST_ADS) * 100)}%` }}
-            />
-          </div>
-        </div>
-      </Section>
-
       <Section title="سجل السحب">
         <div className="surface flex flex-col divide-y divide-border rounded-[24px] px-4">
           {history.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">لسه ما سحبتش حاجة</p>}
@@ -130,7 +115,7 @@ function WalletPage() {
                     {formatGram(w.amount)} <span className="text-xs text-accent">GRAM</span>
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    {new Date(w.createdAt).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                    {new Date(w.createdAt).toLocaleString(dateLocale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">

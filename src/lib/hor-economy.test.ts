@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, CHEST_ADS, CONTEST_SPLIT, PAYOUT_FEE_GRAM, SERVERS, chestProgress, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, SERVERS, TASK_REWARD_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -71,18 +71,12 @@ describe("mining servers", () => {
   });
 });
 
-describe("unlimited ads chest", () => {
-  it("cycles every CHEST_ADS clicked ads with no daily cap", () => {
-    expect(chestProgress(0)).toBe(0);
-    expect(chestProgress(CHEST_ADS - 1)).toBe(CHEST_ADS - 1);
-    expect(chestProgress(CHEST_ADS)).toBe(0);
-    expect(chestProgress(CHEST_ADS * 7 + 3)).toBe(3);
-  });
-});
-
 describe("ad milestone", () => {
-  it("1000 clicked ads cycle repeats", () => {
+  it("1000 clicked ads pay 0.3 GRAM, cycle repeats (chest cancelled)", () => {
     expect(AD_MILESTONE_ADS).toBe(1000);
+    expect(AD_MILESTONE_GRAM).toBe(0.3);
+    // Sponsored ad tasks pay the same flat reward as normal tasks.
+    expect(TASK_REWARD_GRAM).toBe(0.001);
     expect(milestoneProgress(999)).toBe(999);
     expect(milestoneProgress(1000)).toBe(0);
     expect(milestoneProgress(2500)).toBe(500);

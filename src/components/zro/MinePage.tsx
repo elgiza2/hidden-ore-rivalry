@@ -8,10 +8,10 @@ import { act, initData, showAd, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CHEST_ADS, CHEST_GRAM, serverTier } from "@/lib/hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, serverTier } from "@/lib/hor-economy";
 import { zroAd, zroMiningClaim } from "@/lib/zro.functions";
 
-/** Home: the mining screen. Balance, server, live pending mined, claim, ads, chest. */
+/** Home: the mining screen. Balance, server, live pending mined, claim, ads. */
 export default function MinePage() {
   const { me, set } = useZro();
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,7 @@ export default function MinePage() {
     const ad = await showAd();
     if (ad) {
       const m = await act(() => zroAd({ data: { initData: initData(), purpose: "credit", clicked: ad.clicked } }));
-      if (m) { set(m); toast(m.milestone ? `كملت ${AD_MILESTONE_ADS} إعلان وخدت ${AD_MILESTONE_GRAM} GRAM` : m.chest ? `فتحت الصندوق وخدت ${CHEST_GRAM} GRAM` : "اتحسب الإعلان"); }
+      if (m) { set(m); toast(m.milestone ? `كملت ${AD_MILESTONE_ADS} إعلان وخدت ${AD_MILESTONE_GRAM} GRAM` : "اتحسب الإعلان"); }
     }
     setBusy(false);
   };
@@ -83,16 +83,7 @@ export default function MinePage() {
         <Tv className="h-8 w-8 shrink-0 text-accent" />
         <div className="flex-1 text-start">
           <p className="font-display text-sm font-bold">شاهد إعلان واضغط عليه</p>
-          <p className="text-xs text-muted-foreground">
-            الصندوق: <b className="text-foreground">{me?.adsToday ?? 0}/{CHEST_ADS}</b>
-            {" · كل "}{CHEST_ADS}{" إعلانات مضغوطة خد "}<b dir="ltr" className="text-foreground">{CHEST_GRAM}</b> GRAM، بلا حدود
-          </p>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-foreground/10">
-            <div
-              className="h-full rounded-full bg-accent transition-all"
-              style={{ width: `${Math.min(100, ((me?.adsToday ?? 0) / CHEST_ADS) * 100)}%` }}
-            />
-          </div>
+          <p className="text-xs text-muted-foreground">إعلانات مضغوطة بس، وتتكرر بلا حدود</p>
         </div>
       </button>
 

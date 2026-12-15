@@ -4,9 +4,9 @@
 // initData, checked with the bot token. (File/function names keep the legacy
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
-import { tgButton } from "./tg-buttons";
+import { maskedUser, withdrawalProofMarkup, withdrawalProofText } from "./withdrawal-proof";
 import {
-  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CHEST_ADS, CHEST_GRAM, CONTEST_DAYS, chestProgress, milestoneProgress, SERVERS,
+  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
@@ -98,8 +98,6 @@ function dto(r: Row) {
     tgId: Number(r.tg_id),
     server: tier.id,
     mined: r.verified && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now()) : 0,
-    // ads_today now stores progress inside the repeating chest cycle.
-    adsToday: chestProgress(Number(r.ads_today ?? 0)),
     adMilestone: milestoneProgress(Number(r.ads_watched ?? 0)),
   };
 }
@@ -219,8 +217,8 @@ export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator(
   });
 
 /** Called after a rewarded ad finished. `purpose` is credit (watch button) or
- *  task (sponsored task); both count toward the repeating chest and ad contest.
- *  Unlimited: no daily cap, no gap between ads. */
+ *  task (sponsored task, pays TASK_REWARD_GRAM like a normal task); both
+ *  count toward the 1000-ad milestone and the ad contest. Unlimited. */
 export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ purpose: "credit" | "task"; clicked?: boolean }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
@@ -236,23 +234,21 @@ export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unkno
       .select("id", { count: "exact", head: true }).eq("tg_id", row.tg_id).eq("clicked", true)
       .gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
     if ((adsHour ?? 0) >= AD_MAX_PER_HOUR) throw new Error("وصلت لحد الإعلانات في الساعة، كمل بعدين");
-    // Repeating chest: every CHEST_ADS click-verified ads pay CHEST_GRAM,
-    // then the cycle restarts — watching is never blocked.
-    const progress = chestProgress(Number(row.ads_today ?? 0)) + 1;
-    const chest = progress >= CHEST_ADS;
     // Milestone: ads_watched is the lifetime click-verified counter (both
     // purposes); every AD_MILESTONE_ADS-th ad pays once, cycle repeats.
+    // Sponsored ad tasks pay like normal tasks: flat TASK_REWARD_GRAM each.
+    // (The every-10-ads chest was cancelled 2026-12-15; hor_ad_views below
+    // still counts click-verified ads for the contest.)
     const totalClicked = Number(row.ads_watched ?? 0) + 1;
     const milestone = totalClicked % AD_MILESTONE_ADS === 0;
-    const reward = (chest ? CHEST_GRAM : 0) + (milestone ? AD_MILESTONE_GRAM : 0);
+    const reward = (data.purpose === "task" ? TASK_REWARD_GRAM : 0) + (milestone ? AD_MILESTONE_GRAM : 0);
     const saved = await save(sb, row, {
       gram: reward ? round(Number(row.gram) + reward) : Number(row.gram),
       last_ad_at: new Date().toISOString(),
       ads_watched: totalClicked,
-      ads_today: chest ? 0 : progress,
     } as Row);
     await tbl(sb, "hor_ad_views").insert({ tg_id: row.tg_id, purpose: data.purpose, clicked: true });
-    return { ...dto(saved), chest, milestone };
+    return { ...dto(saved), milestone };
   });
 
 export const zroSetWallet = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ wallet: string | null }>(i))
@@ -391,20 +387,17 @@ export async function postWithdrawalProof(sb: Sb, tg: number | null, amount: num
   const token = process.env["ZRO_BOT_TOKEN"];
   if (!channel || !token) return;
   try {
-    let who = "User";
+    let firstName: string | null = null;
     if (tg) {
       const { data: u } = await sb.from("hor_users").select("first_name").eq("tg_id", tg).maybeSingle();
-      const name = String(u?.first_name ?? "").trim();
-      who = `${name || "User"} (…${String(tg).slice(-3)})`;
+      firstName = u?.first_name ?? null;
     }
-    const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
-    const date = new Date().toISOString().slice(0, 10);
-    const text = `<b>New withdrawal paid</b>\n\nAmount: <b>${amount} GRAM</b>\nUser: ${esc(who)}\nDate: ${date}\n<a href="https://tonviewer.com/transaction/${txHash}">Transaction proof</a>\n\nMine and withdraw with Bo.`;
+    const text = withdrawalProofText(amount, maskedUser(firstName, tg), txHash);
     const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: channel, parse_mode: "HTML", text, disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: [[tgButton("[Mine now #g]", { url: "https://t.me/Ceyominibot" })]] },
+        reply_markup: withdrawalProofMarkup(),
       }),
     });
     if (!r.ok) console.error("withdrawal proof post failed", r.status, await r.text());
@@ -492,7 +485,7 @@ export const zroTasks = createServerFn({ method: "POST" }).inputValidator((i: In
     return (tasks ?? []).map((t) => ({ ...t, rewardGram: TASK_REWARD_GRAM, done: set.has(t.id) }));
   });
 
-/** Completing a task credits a flat 0.005 GRAM (TASK_REWARD_GRAM). */
+/** Completing a task credits a flat 0.001 GRAM (TASK_REWARD_GRAM). */
 export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ taskId: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
@@ -523,10 +516,12 @@ const PAY_TO = "UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a";
 
 /** True when the receiving wallet got at least `minTon` with comment `memo` (checked on the TON blockchain). */
 async function paidOnChain(memo: string, minTon: number) {
-  const r = await fetch(`https://toncenter.com/api/v2/getTransactions?address=${PAY_TO}&limit=100&archival=true`);
-  if (!r.ok) throw new Error("مقدرناش نتحقق من الدفع دلوقتي، جرب كمان شوية");
-  const j = (await r.json()) as { result?: { in_msg?: { value?: string; message?: string } }[] };
-  return (j.result ?? []).some((t) => t.in_msg?.message?.trim() === memo && Number(t.in_msg?.value ?? 0) >= minTon * 1e9);
+  try {
+    const { chainPaidWithMemo } = await import("./ton-chain");
+    return await chainPaidWithMemo(PAY_TO, memo, Math.round(minTon * 1e9));
+  } catch {
+    throw new Error("مقدرناش نتحقق من الدفع دلوقتي، جرب كمان شوية");
+  }
 }
 
 /** Price in GRAM for each thing bought straight from the player's wallet.
@@ -596,7 +591,7 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     const ins = await sb.from("hor_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
     if (ins.error) return { paid: true, me: dto(row) };
     await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : "task-listing", amount, Number(row.tg_id), data.memo);
-    await notifyOwners(`💎 <b>دفع جديد</b>\n${kind} ${ref} · <b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
+    await notifyOwners(`💎 <b>New payment</b>\n${kind} ${ref} · <b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
     let patch: Record<string, unknown> = {};
     if (kind === "V" && !row.verified) {
       patch = { verified: true, verified_at: new Date().toISOString(), mining_from: new Date().toISOString() };

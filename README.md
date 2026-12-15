@@ -28,8 +28,8 @@ npm run dev
 ## GRAM mining only
 
 The whole app is GRAM mining: activate once (0.08 GRAM), mine with servers,
-claim, watch unlimited clicked ads (repeating chest), invite friends, complete tasks
-(flat 0.005 GRAM each; listing your own task costs 1 GRAM/24h), two biweekly
+claim, watch unlimited clicked ads (every 1000 clicked ads = 0.3 GRAM milestone), invite friends, complete tasks
+(flat 0.001 GRAM each; listing your own task costs 1 GRAM/24h), two biweekly
 contests (prizes shown only as "up to 10,000 GRAM"), and GRAM withdrawals.
 No dice/board, spin, games, season, lucky draw, bundles, premium pass or
 second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
@@ -55,7 +55,8 @@ second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
   lazily when the contests page loads.
 - **Ads**: AdsGram reward/interstitial/task blocks + Monetag fallback, click
   condition (no tap on the ad = no reward), light random navigation
-  interstitial, repeating chest (every 10 clicked ads → 0.01 GRAM, unlimited). Block ids in
+  interstitial, milestone reward (every 1000 clicked ads → 0.3 GRAM, unlimited); sponsored
+  ad tasks look exactly like normal tasks and pay the same flat 0.001 GRAM each. Block ids in
   `src/lib/ads.ts` are placeholders — replace with this app's own blocks.
 - **Invites**: each invited friend credits the inviter 0.001 GRAM directly
   to the `gram` column in the bot webhook (the old `hor_invite_reward` RPC

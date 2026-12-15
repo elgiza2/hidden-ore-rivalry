@@ -9,7 +9,7 @@ export const initData = (): string =>
 
 export const ME_KEY = ["zro-me"] as const;
 
-/** The signed-in player's GRAM balance, mining server and ad/chest state. */
+/** The signed-in player's GRAM balance, mining server and ad state. */
 export function useZro() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ME_KEY, queryFn: () => zroMe({ data: { initData: initData() } }), staleTime: 30_000 });

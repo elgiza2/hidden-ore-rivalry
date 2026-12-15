@@ -3,7 +3,7 @@
 // compatible model also reviews borderline/large requests. High risk holds
 // the withdrawal pending in /101 with the reasons; low risk auto-sends.
 // Legit small withdrawals are never blocked by default.
-import { CHEST_ADS, CHEST_GRAM, AD_MILESTONE_ADS, AD_MILESTONE_GRAM, INVITE_REWARD_GRAM, TASK_REWARD_GRAM, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, INVITE_REWARD_GRAM, TASK_REWARD_GRAM, serverTier } from "./hor-economy";
 
 export type ReviewFacts = {
   amount: number;
@@ -24,9 +24,11 @@ export type ReviewFacts = {
 };
 export type Review = { score: number; reasons: string[]; verdict: "approve" | "hold"; ai?: string };
 
-/** Upper bound of what this account could legitimately have earned. */
+/** Upper bound of what this account could legitimately have earned. Per ad
+ *  at most TASK_REWARD_GRAM (sponsored task; also covers legacy chest GRAM
+ *  earned before its 2026-12-15 cancellation) plus the milestone rate. */
 export function earningsBound(f: ReviewFacts): number {
-  const ads = f.adsWatchedTotal * (CHEST_GRAM / CHEST_ADS + AD_MILESTONE_GRAM / AD_MILESTONE_ADS);
+  const ads = f.adsWatchedTotal * (TASK_REWARD_GRAM + AD_MILESTONE_GRAM / AD_MILESTONE_ADS);
   const mining = f.accountAgeHours * serverTier(f.miningServer).ratePerHour;
   return ads + mining + f.taskClaims * TASK_REWARD_GRAM + f.invitees * INVITE_REWARD_GRAM + f.contestPrizes;
 }

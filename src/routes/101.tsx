@@ -5,6 +5,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
 import { act, initData } from "@/hooks/use-zro";
 import { toast } from "@/lib/notify";
+import { t } from "@/lib/i18n";
 import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks, adminTestChannelPost } from "@/lib/zro-admin.functions";
 
 export const Route = createFileRoute("/101")({
@@ -96,7 +97,7 @@ function Tasks() {
     if (r) { setEdit(null); refresh(); toast.success("اتحفظت"); }
   };
   const del = async (id: string) => {
-    if (!confirm("تمسح المهمة؟")) return;
+    if (!confirm(t("تمسح المهمة؟"))) return;
     const r = await act(() => adminDeleteTask({ data: { initData: initData(), id } }));
     if (r) { refresh(); toast.success("اتمسحت"); }
   };
@@ -108,7 +109,7 @@ function Tasks() {
           <input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder="اسم المهمة" className={field} />
           <input value={edit.url} onChange={(e) => setEdit({ ...edit, url: e.target.value })} dir="ltr" placeholder="https://t.me/..." className={field} />
           <input value={edit.chat_id ?? ""} onChange={(e) => setEdit({ ...edit, chat_id: e.target.value })} dir="ltr" placeholder="@channel (للتحقق من الانضمام)" className={field} />
-          <p className="text-xs text-muted-foreground">مكافأة كل مهمة ثابتة: 0.005 GRAM</p>
+          <p className="text-xs text-muted-foreground">مكافأة كل مهمة ثابتة: 0.001 GRAM</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> ظاهرة</label>
           <div className="flex gap-2">
             <button type="button" onClick={save} className="btn-glossy btn-success pressable flex-1 rounded-full py-2 font-display text-sm font-bold">احفظ</button>
