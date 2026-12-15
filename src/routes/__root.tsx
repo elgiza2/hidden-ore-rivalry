@@ -67,7 +67,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "viewport",
         content: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
       },
-      { name: "theme-color", content: "#0a0a08" },
+      { name: "theme-color", content: "#0b0c1a" },
       { title: "GRAM Miner" },
       { name: "description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
     ],
