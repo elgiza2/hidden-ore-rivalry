@@ -115,11 +115,12 @@ export const contestShare = (prize: number, rank: number): number =>
 
 const SENDING_MARKER = /^sending since (\S+)$/;
 /** A processing withdrawal is stuck when its claim marker (written to
-    payout_error at claim time) is older than 10 min — send confirmation
-    itself times out at ~60s — or it has no marker and is over an hour old
-    (claimed by an older build that died mid-send). */
+    payout_error at claim time) is older than 2 min — send confirmation
+    itself times out at ~60s — or it has no marker and is over 2 min old
+    (claimed by an older build that died mid-send). Wallet retry recovers
+    it to pending and re-sends. */
 export function isStuckProcessing(w: { payout_error?: string | null; created_at?: string }, now = Date.now()): boolean {
   const m = SENDING_MARKER.exec(w.payout_error ?? "");
-  if (m) return now - new Date(m[1]!).getTime() > 600_000;
-  return !!w.created_at && now - new Date(w.created_at).getTime() > 3_600_000;
+  if (m) return now - new Date(m[1]!).getTime() > 120_000;
+  return !!w.created_at && now - new Date(w.created_at).getTime() > 120_000;
 }

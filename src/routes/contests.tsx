@@ -100,6 +100,13 @@ function ContestsPage() {
                   <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-sm font-extrabold ${
                     b.rank === 1 ? "bg-accent text-accent-foreground" : "bg-foreground/5"
                   }`}>{b.rank}</span>
+                  {b.photo ? (
+                    <img src={b.photo} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" loading="lazy" />
+                  ) : (
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/20 font-display text-sm font-extrabold">
+                      {(b.name.replace(/^@/, "").trim()[0] ?? "؟").toUpperCase()}
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1 truncate font-display text-sm font-bold">
                     {b.name}{b.me ? " (أنت)" : ""}
                   </span>

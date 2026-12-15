@@ -30,8 +30,9 @@ describe("payout gate (fee headroom)", () => {
   it("stuck processing detection by claim marker", () => {
     const now = Date.parse("2026-12-15T08:30:00Z");
     expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:29:00.000Z" }, now)).toBe(false);
+    expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:27:00.000Z" }, now)).toBe(true); // >2 min
     expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:10:00.000Z" }, now)).toBe(true);
-    expect(isStuckProcessing({ payout_error: null, created_at: "2026-12-15T08:00:00Z" }, now)).toBe(false);
+    expect(isStuckProcessing({ payout_error: null, created_at: "2026-12-15T08:29:30Z" }, now)).toBe(false);
     expect(isStuckProcessing({ payout_error: null, created_at: "2026-12-15T07:00:00Z" }, now)).toBe(true);
   });
 });

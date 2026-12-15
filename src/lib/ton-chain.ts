@@ -9,8 +9,9 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Backoff for retry `attempt` (0-based): 0.6s, 1.2s, 2.4s, 4.8s… + jitter. */
 export function backoffMs(attempt: number, retryAfterSec?: number | null, rand = Math.random): number {
-  if (retryAfterSec && retryAfterSec > 0) return Math.min(retryAfterSec * 1000, 30_000);
-  return Math.min(600 * 2 ** attempt, 15_000) + Math.floor(rand() * 400);
+  if (retryAfterSec && retryAfterSec > 0) return Math.min(retryAfterSec * 1000, 60_000);
+  // Shared server IP: tonapi+toncenter both 429 under burst. Long backoff.
+  return Math.min(2_000 * 2 ** attempt, 30_000) + Math.floor(rand() * 1_000);
 }
 
 type FetchFn = typeof fetch;
@@ -79,26 +80,48 @@ export async function chainSeqno(address: string): Promise<number> {
   }
 }
 
-/** Broadcast a signed external message (base64 BoC). tonapi first, toncenter fallback. */
+/** Broadcast a signed external message (base64 BoC). Tries, in order:
+    tonapi, toncenter v2 sendBoc, toncenter v3 message, TonHub v4 send,
+    Orbs TON Access (decentralized toncenter-v2 nodes, no key), dton.io
+    GraphQL. Shared-IP 429s on one provider fall through to the next;
+    each attempt retries 429/5xx with long backoff. */
 export async function chainSendBoc(bocBase64: string): Promise<void> {
   const errors: string[] = [];
-  try {
-    await tonapi("/v2/blockchain/message", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ boc: bocBase64 }),
-    });
-    return;
-  } catch (e) { errors.push(String(e)); }
-  try {
-    const r = await fetchRetry(`https://toncenter.com/api/v2/sendBoc${toncenterKey() ? `?${toncenterKey().slice(1)}` : ""}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ boc: bocBase64 }),
-    });
-    if (!r.ok) throw new Error(`toncenter sendBoc -> ${r.status}`);
+  const post = async (name: string, url: string, body: unknown, headers: Record<string, string> = {}) => {
+    const r = await fetchRetry(url, {
+      method: "POST", headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    }, 3);
+    if (!r.ok) throw new Error(`${name} -> ${r.status}`);
     const j = await r.json().catch(() => ({}));
-    if (j?.ok === false) throw new Error(`toncenter sendBoc: ${j.error ?? "rejected"}`);
-    return;
-  } catch (e) { errors.push(String(e)); }
+    if (j?.ok === false) throw new Error(`${name}: ${j.error ?? "rejected"}`);
+    if (Array.isArray(j?.errors) && j.errors.length) throw new Error(`${name}: ${j.errors[0]?.message ?? "error"}`);
+  };
+  const attempts: [string, () => Promise<void>][] = [
+    ["tonapi", () => post("tonapi", "https://tonapi.io/v2/blockchain/message", { boc: bocBase64 }, tonapiHeaders())],
+    ["toncenter-v2", () => post("toncenter-v2", `https://toncenter.com/api/v2/sendBoc${toncenterKey() ? `?${toncenterKey().slice(1)}` : ""}`, { boc: bocBase64 })],
+    ["toncenter-v3", () => post("toncenter-v3", "https://toncenter.com/api/v3/message", { boc: bocBase64 },
+      process.env["TONCENTER_API_KEY"] ? { "X-API-Key": process.env["TONCENTER_API_KEY"] } : {})],
+    ["tonhub-v4", () => post("tonhub-v4", "https://mainnet-v4.tonhubapi.com/send", { boc: bocBase64 })],
+    ["orbs", async () => {
+      const r = await fetchRetry("https://ton.access.orbs.network/mngr/nodes?proto=toncenter-api-v2&network=mainnet", {}, 2);
+      if (!r.ok) throw new Error(`orbs nodes -> ${r.status}`);
+      const nodes = await r.json().catch(() => []);
+      const list = (Array.isArray(nodes) ? nodes : nodes?.nodes ?? []) as any[];
+      if (!list.length) throw new Error("orbs: no nodes");
+      const node = list[Math.floor(Math.random() * list.length)];
+      const id = node?.nodeId ?? node?.id ?? node;
+      await post("orbs", `https://ton.access.orbs.network/${id}/1/mainnet/toncenter-api-v2/sendBoc`, { boc: bocBase64 });
+    }],
+    ["dton", () => post("dton", "https://dton.io/graphql", {
+      query: "mutation($boc: String!) { send_message(message: $boc) }",
+      variables: { boc: bocBase64 },
+    })],
+  ];
+  for (const [name, fn] of attempts) {
+    try { await fn(); return; }
+    catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : e}`); await sleep(3_000); }
+  }
   throw new Error(`payout broadcast failed (${errors.join("; ")})`);
 }
 

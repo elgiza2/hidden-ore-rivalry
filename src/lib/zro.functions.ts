@@ -72,9 +72,13 @@ async function loadUser(initData: string) {
       row = again.data;
     } else row = ins.data;
   }
-  if (user.username && row.username !== user.username) {
-    await sb.from("hor_users").update({ username: user.username }).eq("tg_id", user.id);
-    row.username = user.username;
+  const profile: Row = {};
+  if (user.username && row.username !== user.username) profile.username = user.username;
+  if (user.first_name && row.first_name !== user.first_name) profile.first_name = user.first_name;
+  if (user.photo_url && row.photo_url !== user.photo_url) profile.photo_url = user.photo_url;
+  if (Object.keys(profile).length) {
+    await sb.from("hor_users").update(profile).eq("tg_id", user.id);
+    Object.assign(row, profile);
   }
   return { sb, row: row as Row, tg: user.id };
 }
@@ -411,7 +415,10 @@ export type PayoutTry = { paid: boolean; skipped?: string };
     fraud verdict, then pool headroom for this send's fee, then the send.
     EVERY skip is written to payout_error with admin-only numbers — a pending
     withdrawal must never sit unexplained. `ownerOverride` (admin retry)
-    bypasses the fraud hold only, never the pool. */
+    bypasses the fraud hold only. The owner's own withdrawals (Hamza,
+    2026-12-15: «شغل السحب علطول حتي لو برا الصندوق») bypass the pool gate
+    entirely — fraud review and payout-wallet balance still apply; normal
+    users keep full pool protection. */
 export async function tryAutoPayout(
   sb: Sb,
   w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
@@ -422,6 +429,8 @@ export async function tryAutoPayout(
     await logPayoutSkip(sb, w.id, reason);
     return { paid: false, skipped: reason };
   }
+  if (w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id)))
+    return { paid: await attemptAutoPayout(sb, w.id, w.address, Number(w.amount), w.tg_id) };
   const pool = await loadPool(sb);
   const gate = payoutGate(pool);
   if (!gate.covered) {
@@ -433,7 +442,8 @@ export async function tryAutoPayout(
 }
 
 /** Retry own pending approved withdrawals (wallet page load). Pool
-    protection still applies; stuck processing rows are recovered first,
+    protection applies (owner's own rows bypass it); stuck processing rows
+    (sending >2 min) are recovered first,
     and every skip reason is logged to payout_error. */
 export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
@@ -445,9 +455,10 @@ export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValid
       .select("id,tg_id,amount,address,review_verdict,risk_score").eq("tg_id", tg).eq("coin", "gram").eq("status", "pending")
       .order("created_at").limit(5);
     let paid = 0;
-    for (const w of rows ?? []) {
-      // Sequential: each send consumes amount+fee from the pool, and the
-      // gate is re-checked against fresh pool numbers every time.
+    for (const [i, w] of (rows ?? []).entries()) {
+      // Sequential queue with spacing: shared server IP gets 429s from
+      // tonapi/toncenter when broadcasts burst; 7s between sends.
+      if (i > 0) await new Promise((r) => setTimeout(r, 7_000));
       if ((await tryAutoPayout(sb, w)).paid) paid++;
     }
     return { paid };
@@ -623,12 +634,13 @@ export const zroContests = createServerFn({ method: "POST" }).inputValidator((i:
       const board = await contestScores(sb, c.kind as ContestKind, c.starts_at, c.ends_at);
       const ids = board.slice(0, 10).map((b) => b.tg);
       const { data: users } = ids.length
-        ? await sb.from("hor_users").select("tg_id,username,first_name").in("tg_id", ids) : { data: [] };
-      const name = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), u.username ? `@${u.username}` : (u.first_name ?? "لاعب")]));
+        ? await sb.from("hor_users").select("tg_id,username,first_name,photo_url").in("tg_id", ids) : { data: [] };
+      const name = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), u.first_name || (u.username ? `@${u.username}` : "لاعب")]));
+      const photo = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), (u.photo_url as string | null) ?? null]));
       const myIdx = board.findIndex((b) => b.tg === tg);
       out.push({
         kind: c.kind as ContestKind, startsAt: c.starts_at as string, endsAt: c.ends_at as string,
-        board: board.slice(0, 10).map((b, i) => ({ rank: i + 1, name: name.get(b.tg) ?? "لاعب", score: b.score, me: b.tg === tg })),
+        board: board.slice(0, 10).map((b, i) => ({ rank: i + 1, name: name.get(b.tg) ?? "لاعب", photo: photo.get(b.tg) ?? null, score: b.score, me: b.tg === tg })),
         myScore: myIdx >= 0 ? board[myIdx]!.score : 0, myRank: myIdx >= 0 ? myIdx + 1 : null,
       });
     }
