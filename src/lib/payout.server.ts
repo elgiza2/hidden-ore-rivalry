@@ -9,15 +9,59 @@
 import { Address, SendMode, WalletContractV4, WalletContractV5R1, beginCell, external, internal, storeMessage, toNano } from "@ton/ton";
 import { derivePayoutKey } from "./payout-key";
 import { PAYOUT_FEE_GRAM } from "./hor-economy";
-import { chainBalance, chainEvents, chainSendBoc, chainSeqno, sleep } from "./ton-chain";
+import { chainBalance, chainEvents, chainSendBoc, chainSeqno, chainWalletState, sleep } from "./ton-chain";
 
-type Version = "v4" | "v5";
+export type PayoutVersion = "v4" | "v5";
+type Version = PayoutVersion;
 let cachedVersion: Version | null = null;
 
-const makeWallet = (version: Version, publicKey: Buffer) =>
+export const makePayoutWallet = (version: Version, publicKey: Buffer) =>
   version === "v5"
     ? WalletContractV5R1.create({ workchain: 0, publicKey })
     : WalletContractV4.create({ workchain: 0, publicKey });
+const makeWallet = makePayoutWallet;
+
+/** Build the signed external message cell exactly as TonClient's provider
+    does: external({to, init only when undeployed, body: createTransfer}).
+    GRAM is the native coin (TON rebrand) — plain native transfer, no
+    jetton. Exported for the BOC structure/signature unit test. */
+export function buildPayoutExternal(args: {
+  version: Version; publicKey: Buffer; secretKey: Buffer;
+  seqno: number; deployed: boolean; address: string; amountGram: number;
+}) {
+  const wallet = makeWallet(args.version, args.publicKey);
+  const message = internal({ to: args.address, value: args.amountGram.toFixed(9), bounce: false, body: "Bo payout" });
+  const transfer = args.version === "v5"
+    ? (wallet as WalletContractV5R1).createTransfer({ seqno: args.seqno, secretKey: args.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY, messages: [message] })
+    : (wallet as WalletContractV4).createTransfer({ seqno: args.seqno, secretKey: args.secretKey, messages: [message] });
+  const externalCell = beginCell()
+    .store(storeMessage(external({
+      to: wallet.address,
+      init: args.deployed ? undefined : wallet.init,
+      body: transfer,
+    })))
+    .endCell();
+  return { wallet, transfer, externalCell, bocBase64: externalCell.toBoc().toString("base64") };
+}
+
+/** Payout wallet public info for health checks: derived addresses,
+    balances, deployed state and seqno per version. No secret material. */
+export async function payoutWalletInfo() {
+  const words = (process.env["PAYOUT_WALLET_MNEMONIC"] ?? "").trim().split(/\s+/).filter(Boolean);
+  const key = await derivePayoutKey(words);
+  const out: Record<string, unknown> = { scheme: key.scheme };
+  for (const version of ["v4", "v5"] as Version[]) {
+    const wallet = makeWallet(version, key.publicKey);
+    const address = wallet.address.toString({ bounceable: false });
+    try {
+      const [balance, state] = await Promise.all([chainBalance(address), chainWalletState(address)]);
+      out[version] = { address, balanceGram: Number(balance) / 1e9, deployed: state.deployed, seqno: state.seqno };
+    } catch (e) {
+      out[version] = { address, error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+  return out;
+}
 
 /** Send `amountGram` GRAM to `address`. Returns the on-chain transaction
     hash (hex) so the wallet history can link to tonviewer. Throws when the
@@ -46,22 +90,14 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
   }
   cachedVersion = chosen.version;
   const from = chosen.wallet.address.toString();
-  const seqno = await chainSeqno(from); // keyed toncenter first, ~1 call
-  const message = internal({ to: address, value: amountGram.toFixed(9), bounce: false, body: "Bo payout" });
-  const transfer = chosen.version === "v5"
-    ? (chosen.wallet as WalletContractV5R1).createTransfer({ seqno, secretKey: key.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY, messages: [message] })
-    : (chosen.wallet as WalletContractV4).createTransfer({ seqno, secretKey: key.secretKey, messages: [message] });
-  // GRAM is the native coin (TON rebrand) — plain native transfer, no
-  // jetton. An undeployed wallet (seqno 0) needs StateInit attached or
-  // the external message is rejected.
-  const externalCell = beginCell()
-    .store(storeMessage(external({
-      to: chosen.wallet.address,
-      init: seqno === 0 ? chosen.wallet.init : undefined,
-      body: transfer,
-    })))
-    .endCell();
-  await chainSendBoc(externalCell.toBoc().toString("base64"));
+  // Real deployed state + seqno (never a guessed 0): StateInit goes on
+  // only when undeployed, seqno must match the contract exactly.
+  const { deployed, seqno } = await chainWalletState(from);
+  const { transfer, bocBase64 } = buildPayoutExternal({
+    version: chosen.version, publicKey: key.publicKey, secretKey: key.secretKey,
+    seqno, deployed, address, amountGram,
+  });
+  await chainSendBoc(bocBase64);
   // Wait until seqno moves so we only mark paid on a real send, then find
   // the transaction hash explorers link to (event_id from tonapi).
   const destRaw = Address.parse(address).toRawString();

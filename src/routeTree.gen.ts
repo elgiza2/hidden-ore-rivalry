@@ -21,6 +21,7 @@ import { Route as StoreRouteImport } from './routes/store'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ApiPublicContestsTickRouteImport } from './routes/api/public/contests/tick'
+import { Route as ApiPublicPayoutRetryRouteImport } from './routes/api/public/payout/retry'
 import { Route as ApiPublicZroBotRouteImport } from './routes/api/public/zro/bot'
 
 const IndexRoute = IndexRouteImport.update({
@@ -83,6 +84,11 @@ const ApiPublicContestsTickRoute = ApiPublicContestsTickRouteImport.update({
   path: '/api/public/contests/tick',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicPayoutRetryRoute = ApiPublicPayoutRetryRouteImport.update({
+  id: '/api/public/payout/retry',
+  path: '/api/public/payout/retry',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicZroBotRoute = ApiPublicZroBotRouteImport.update({
   id: '/api/public/zro/bot',
   path: '/api/public/zro/bot',
@@ -102,6 +108,7 @@ export interface FileRoutesByFullPath {
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRoutesByTo {
@@ -117,6 +124,7 @@ export interface FileRoutesByTo {
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRoutesById {
@@ -133,6 +141,7 @@ export interface FileRoutesById {
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
 export interface FileRouteTypes {
@@ -150,6 +159,7 @@ export interface FileRouteTypes {
     | '/wallet'
     | '/welcome'
     | '/api/public/contests/tick'
+    | '/api/public/payout/retry'
     | '/api/public/zro/bot'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -165,6 +175,7 @@ export interface FileRouteTypes {
     | '/wallet'
     | '/welcome'
     | '/api/public/contests/tick'
+    | '/api/public/payout/retry'
     | '/api/public/zro/bot'
   id:
     | '__root__'
@@ -180,6 +191,7 @@ export interface FileRouteTypes {
     | '/wallet'
     | '/welcome'
     | '/api/public/contests/tick'
+    | '/api/public/payout/retry'
     | '/api/public/zro/bot'
   fileRoutesById: FileRoutesById
 }
@@ -196,6 +208,7 @@ export interface RootRouteChildren {
   WalletRoute: typeof WalletRoute
   WelcomeRoute: typeof WelcomeRoute
   ApiPublicContestsTickRoute: typeof ApiPublicContestsTickRoute
+  ApiPublicPayoutRetryRoute: typeof ApiPublicPayoutRetryRoute
   ApiPublicZroBotRoute: typeof ApiPublicZroBotRoute
 }
 
@@ -285,6 +298,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicContestsTickRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/payout/retry': {
+      id: '/api/public/payout/retry'
+      path: '/api/public/payout/retry'
+      fullPath: '/api/public/payout/retry'
+      preLoaderRoute: typeof ApiPublicPayoutRetryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/zro/bot': {
       id: '/api/public/zro/bot'
       path: '/api/public/zro/bot'
@@ -308,6 +328,7 @@ const rootRouteChildren: RootRouteChildren = {
   WalletRoute: WalletRoute,
   WelcomeRoute: WelcomeRoute,
   ApiPublicContestsTickRoute: ApiPublicContestsTickRoute,
+  ApiPublicPayoutRetryRoute: ApiPublicPayoutRetryRoute,
   ApiPublicZroBotRoute: ApiPublicZroBotRoute,
 }
 export const routeTree = rootRouteImport

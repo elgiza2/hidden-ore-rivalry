@@ -1,0 +1,46 @@
+// Keyed payout retry: sends the OLDEST pending withdrawal through the
+// normal gates (fraud verdict, pool, owner bypass) and returns the exact
+// result, so we can trigger + verify a real payout ourselves after publish
+// (Hamza 2026-12-15: «جرب تسحب الاول واتأكد بنفسك»).
+//   POST /api/public/payout/retry   header: x-retry-key: sha256("hor-payout-retry:" + ZRO_BOT_TOKEN)
+import { createFileRoute } from "@tanstack/react-router";
+
+async function retryKey(token: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`hor-payout-retry:${token}`));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export const Route = createFileRoute("/api/public/payout/retry")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const token = process.env["ZRO_BOT_TOKEN"];
+        if (!token) return new Response("not configured", { status: 500 });
+        if (request.headers.get("x-retry-key") !== (await retryKey(token))) {
+          return new Response("Unauthorized", { status: 401 });
+        }
+        const { db, recoverStuckPayout, tryAutoPayout } = await import("@/lib/zro.functions");
+        const sb = await db();
+        // Recover stuck processing rows first so the oldest can send.
+        const { data: stuck } = await (sb.from("hor_withdrawals") as any)
+          .select("id,payout_error,created_at").eq("coin", "gram").eq("status", "processing").limit(10);
+        for (const w of stuck ?? []) await recoverStuckPayout(sb, w);
+        const { data: rows } = await (sb.from("hor_withdrawals") as any)
+          .select("id,tg_id,amount,address,review_verdict,risk_score")
+          .eq("coin", "gram").eq("status", "pending")
+          .order("created_at").limit(1);
+        const w = rows?.[0];
+        if (!w) return Response.json({ ok: true, pending: 0, note: "no pending withdrawals" });
+        const result = await tryAutoPayout(sb, w);
+        const { data: after } = await (sb.from("hor_withdrawals") as any)
+          .select("id,amount,status,tx_hash,payout_error").eq("id", w.id).maybeSingle();
+        return Response.json({
+          ok: true, id: w.id, amount: Number(w.amount), paid: result.paid,
+          skipped: result.skipped ?? null,
+          status: after?.status ?? null, tx_hash: after?.tx_hash ?? null,
+          payout_error: after?.payout_error ?? null,
+        });
+      },
+    },
+  },
+});

@@ -45,10 +45,22 @@ export const Route = createFileRoute("/api/public/zro/bot")({
   server: {
     handlers: {
       // Deploy health check: confirms the live build + that secrets exist (never values).
-      GET: async () => Response.json({
-        ok: true, app: APP_NAME, version: APP_VERSION,
-        botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-      }),
+      GET: async () => {
+        let payout: unknown = null;
+        if (process.env["PAYOUT_WALLET_MNEMONIC"]) {
+          try {
+            const { payoutWalletInfo } = await import("@/lib/payout.server");
+            payout = await payoutWalletInfo();
+          } catch (e) {
+            payout = { error: e instanceof Error ? e.message : String(e) };
+          }
+        }
+        return Response.json({
+          ok: true, app: APP_NAME, version: APP_VERSION,
+          botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
+          payout,
+        });
+      },
       POST: async ({ request }) => {
         const token = process.env["ZRO_BOT_TOKEN"];
         if (!token) return new Response("not configured", { status: 500 });

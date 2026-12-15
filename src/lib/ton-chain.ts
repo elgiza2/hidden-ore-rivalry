@@ -34,13 +34,28 @@ export async function fetchRetry(url: string, init: RequestInit = {}, tries = 2,
   throw lastErr instanceof Error ? lastErr : new Error(`chain request failed: ${url}`);
 }
 
+// Key formats differ: toncenter keys are 64-char hex; tonapi keys are
+// base64-ish (AE...). A hex key in TONAPI_KEY (2026-12-15: Hamza's second
+// key) makes tonapi return 401 on every call — worse than keyless. Treat
+// a hex TONAPI_KEY as a spare toncenter key and call tonapi keyless.
+const isHexKey = (k?: string) => !!k && /^[0-9a-f]{64}$/i.test(k.trim());
+const tonapiKey = () => {
+  const k = process.env["TONAPI_KEY"]?.trim();
+  return k && !isHexKey(k) ? k : undefined;
+};
+const toncenterApiKey = () => {
+  const k = process.env["TONCENTER_API_KEY"]?.trim();
+  if (k) return k;
+  const spare = process.env["TONAPI_KEY"]?.trim();
+  return isHexKey(spare) ? spare : undefined;
+};
 const tonapiHeaders = (): Record<string, string> =>
-  process.env["TONAPI_KEY"] ? { Authorization: `Bearer ${process.env["TONAPI_KEY"]}` } : {};
-const toncenterKey = () => (process.env["TONCENTER_API_KEY"] ? `&api_key=${process.env["TONCENTER_API_KEY"]}` : "");
+  tonapiKey() ? { Authorization: `Bearer ${tonapiKey()}` } : {};
+const toncenterKey = () => (toncenterApiKey() ? `&api_key=${toncenterApiKey()}` : "");
 
 async function tonapi(path: string, init: RequestInit = {}): Promise<any> {
   const r = await fetchRetry(`https://tonapi.io${path}`, { ...init, headers: { ...(init.headers as object), ...tonapiHeaders() } });
-  if (!r.ok) throw new Error(`tonapi ${path} -> ${r.status}`);
+  if (!r.ok) throw new Error(`tonapi ${path} -> ${r.status}: ${(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160)}`);
   return r.json();
 }
 async function toncenter(path: string, init: RequestInit = {}): Promise<any> {
@@ -56,27 +71,44 @@ async function toncenter(path: string, init: RequestInit = {}): Promise<any> {
 export async function chainBalance(address: string): Promise<bigint> {
   const viaToncenter = async () => BigInt(await toncenter(`getAddressBalance?address=${encodeURIComponent(address)}`));
   const viaTonapi = async () => BigInt((await tonapi(`/v2/accounts/${encodeURIComponent(address)}`)).balance ?? 0);
-  const [first, second] = process.env["TONCENTER_API_KEY"] ? [viaToncenter, viaTonapi] : [viaTonapi, viaToncenter];
+  const [first, second] = toncenterApiKey() ? [viaToncenter, viaTonapi] : [viaTonapi, viaToncenter];
   try { return await first(); } catch { return second(); }
 }
 
-/** Wallet seqno (0 for a never-deployed wallet). */
-export async function chainSeqno(address: string): Promise<number> {
+/** Wallet deployed state + seqno. NEVER guesses seqno 0 for a deployed
+    wallet: a wrong seqno (or StateInit on an active contract) makes every
+    provider reject the external message with an opaque 500. Undeployed
+    (state != active) => seqno 0 and the caller must attach StateInit.
+    Deployed but seqno unreadable => throw, payout stays pending. */
+export async function chainWalletState(address: string): Promise<{ deployed: boolean; seqno: number }> {
   const viaToncenter = async () => {
+    const info = await toncenter(`getAddressInformation?address=${encodeURIComponent(address)}`);
+    if (info?.state !== "active") return { deployed: false, seqno: 0 };
     const j = await toncenter(`runGetMethod?address=${encodeURIComponent(address)}&method=seqno&stack=%5B%5D`);
+    if (j?.exit_code != null && j.exit_code !== 0) throw new Error(`toncenter seqno exit_code ${j.exit_code}`);
     const v = j?.stack?.[0]?.[1];
     if (v == null) throw new Error("toncenter seqno: empty stack");
-    return parseInt(String(v), 16);
+    const seqno = typeof v === "number" ? v : parseInt(String(v), String(v).startsWith("0x") || String(v).startsWith("-0x") ? 16 : 10);
+    if (!Number.isFinite(seqno) || seqno < 0) throw new Error(`toncenter seqno: bad value ${v}`);
+    return { deployed: true, seqno };
   };
-  const viaTonapi = async () => Number((await tonapi(`/v2/wallet/${encodeURIComponent(address)}/seqno`)).seqno ?? 0);
-  const [first, second] = process.env["TONCENTER_API_KEY"] ? [viaToncenter, viaTonapi] : [viaTonapi, viaToncenter];
+  const viaTonapi = async () => {
+    const acct = await tonapi(`/v2/accounts/${encodeURIComponent(address)}`);
+    if (acct?.status !== "active") return { deployed: false, seqno: 0 };
+    const seqno = Number((await tonapi(`/v2/wallet/${encodeURIComponent(address)}/seqno`)).seqno);
+    if (!Number.isFinite(seqno)) throw new Error("tonapi seqno: bad value");
+    return { deployed: true, seqno };
+  };
+  const [first, second] = toncenterApiKey() ? [viaToncenter, viaTonapi] : [viaTonapi, viaToncenter];
   try { return await first(); }
   catch (e) {
-    // 404 = wallet contract never deployed: seqno is 0 and the first
-    // external message must carry StateInit (handled in payout.server).
-    if (String(e).includes("-> 404")) return 0;
-    try { return await second(); } catch { return 0; }
+    try { return await second(); }
+    catch { throw new Error(`cannot read payout wallet seqno/state: ${e instanceof Error ? e.message : e}`); }
   }
+}
+
+export async function chainSeqno(address: string): Promise<number> {
+  return (await chainWalletState(address)).seqno;
 }
 
 /** Broadcast a signed external message (base64 BoC). Tries, in order:
@@ -90,16 +122,22 @@ export async function chainSendBoc(bocBase64: string): Promise<void> {
       method: "POST", headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(body), signal: AbortSignal.timeout(4_000),
     }, 1); // single attempt per provider — fall through fast
-    if (!r.ok) throw new Error(`${name} -> ${r.status}`);
-    const j = await r.json().catch(() => ({}));
-    if (j?.ok === false) throw new Error(`${name}: ${j.error ?? "rejected"}`);
+    const text = await r.text().catch(() => "");
+    let j: any = {};
+    try { j = JSON.parse(text); } catch { /* keep raw text */ }
+    // Keep the provider's reason: toncenter 500 bodies carry the exact
+    // liteserver rejection (seqno/signature/balance) — discarding it left
+    // payout_error as an undebuggable "-> 500" (2026-12-15).
+    const detail = String(j?.error ?? j?.message ?? text).replace(/\s+/g, " ").slice(0, 220);
+    if (!r.ok) throw new Error(`${name} -> ${r.status}${detail ? `: ${detail}` : ""}`);
+    if (j?.ok === false) throw new Error(`${name}: ${detail || "rejected"}`);
     if (Array.isArray(j?.errors) && j.errors.length) throw new Error(`${name}: ${j.errors[0]?.message ?? "error"}`);
   };
   // Keyed toncenter FIRST (key set in Lovable 2026-12-15); tonapi fallback.
   const attempts: [string, () => Promise<void>][] = [
     ["toncenter-v2", () => post("toncenter-v2", `https://toncenter.com/api/v2/sendBoc${toncenterKey() ? `?${toncenterKey().slice(1)}` : ""}`, { boc: bocBase64 })],
     ["toncenter-v3", () => post("toncenter-v3", "https://toncenter.com/api/v3/message", { boc: bocBase64 },
-      process.env["TONCENTER_API_KEY"] ? { "X-API-Key": process.env["TONCENTER_API_KEY"] } : {})],
+      toncenterApiKey() ? { "X-API-Key": toncenterApiKey()! } : {})],
     ["tonapi", () => post("tonapi", "https://tonapi.io/v2/blockchain/message", { boc: bocBase64 }, tonapiHeaders())],
     ["tonhub-v4", () => post("tonhub-v4", "https://mainnet-v4.tonhubapi.com/send", { boc: bocBase64 })],
     ["orbs", async () => {
