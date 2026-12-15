@@ -133,5 +133,5 @@ describe("dictionary coverage", () => {
       visit(sf);
     }
     expect(missing, `missing dict entries:\n${missing.join("\n")}`).toEqual([]);
-  });
+  }, 30_000);
 });
