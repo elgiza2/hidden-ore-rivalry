@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, CHEST_ADS, CONTEST_SPLIT, SERVERS, chestProgress, milestoneProgress, contestPrize, contestShare, formatPower, minedGram, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, CHEST_ADS, CONTEST_SPLIT, SERVERS, chestProgress, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -11,7 +11,7 @@ describe("payout pool", () => {
 
 describe("contests", () => {
   it("prize is capped at 10,000 and at 10% of period profit", () => {
-    expect(contestPrize(500)).toBe(50);
+    expect(contestPrize(500)).toBe(25); // 5% each, both contests = 10% pool share
     expect(contestPrize(1_000_000)).toBe(10_000);
     expect(contestPrize(0)).toBe(0);
   });
@@ -59,5 +59,12 @@ describe("ad milestone", () => {
     expect(milestoneProgress(999)).toBe(999);
     expect(milestoneProgress(1000)).toBe(0);
     expect(milestoneProgress(2500)).toBe(500);
+  });
+});
+
+describe("liabilities guardrail", () => {
+  it("alerts when balances+pending exceed the unpaid pool", () => {
+    expect(liabilitiesState(5, 1, 10, 0)).toMatchObject({ liabilities: 6, uncovered: 0, alert: false });
+    expect(liabilitiesState(50, 5, 10, 2)).toMatchObject({ liabilities: 55, uncovered: 47, alert: true });
   });
 });

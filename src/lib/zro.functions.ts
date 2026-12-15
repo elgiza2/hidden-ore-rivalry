@@ -6,7 +6,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CHEST_ADS, CHEST_GRAM, CONTEST_DAYS, chestProgress, milestoneProgress, SERVERS,
-  TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
+  AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   minedGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
@@ -35,10 +35,15 @@ export async function verifyUser(initData: string): Promise<{ user: TgUser; ref:
   const check = [...params.entries()].map(([k, x]) => `${k}=${x}`).sort().join("\n");
   const secret = await hmac(new TextEncoder().encode("WebAppData"), token);
   const sig = [...(await hmac(secret, check))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  if (sig !== hash) throw new Error("invalid telegram data");
+  // Constant-time compare; replay window 24h, no future auth_date.
+  let diff = sig.length ^ hash.length;
+  for (let i = 0; i < Math.max(sig.length, hash.length); i++) diff |= (sig.charCodeAt(i) || 0) ^ (hash.charCodeAt(i) || 0);
+  if (diff !== 0) throw new Error("invalid telegram data");
   const authDate = Number(params.get("auth_date") ?? 0);
-  if (Date.now() / 1000 - authDate > 7 * 86400) throw new Error("session expired");
+  const age = Date.now() / 1000 - authDate;
+  if (!authDate || age > 86400 || age < -300) throw new Error("session expired");
   const user = JSON.parse(params.get("user") ?? "{}") as TgUser;
+  if (!Number.isSafeInteger(user.id) || user.id <= 0) throw new Error("invalid telegram data");
   const sp = params.get("start_param") ?? "";
   const ref = /^ref_?(\d+)$/.test(sp) ? Number(sp.replace(/\D/g, "")) : null;
   return { user, ref: ref && ref !== user.id ? ref : null };
@@ -60,8 +65,11 @@ async function loadUser(initData: string) {
       tg_id: user.id, username: user.username ?? null, first_name: user.first_name ?? null,
       photo_url: user.photo_url ?? null, ref_by: ref,
     }).select("*").single();
-    if (ins.error) throw new Error(ins.error.message);
-    row = ins.data;
+    if (ins.error) { // parallel first-open race: row may now exist
+      const again = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
+      if (!again.data) throw new Error(ins.error.message);
+      row = again.data;
+    } else row = ins.data;
   }
   if (user.username && row.username !== user.username) {
     await sb.from("hor_users").update({ username: user.username }).eq("tg_id", user.id);
@@ -163,8 +171,13 @@ export async function contestsTick(sb: Sb) {
           const amount = contestShare(prize, i + 1);
           if (!(amount > 0)) continue;
           await tbl(sb, "hor_contest_winners").insert({ contest_id: cur.id, tg_id: w.tg, rank: i + 1, score: w.score, amount_gram: amount });
-          const { data: u } = await sb.from("hor_users").select("gram").eq("tg_id", w.tg).maybeSingle();
-          if (u) await sb.from("hor_users").update({ gram: round(Number(u.gram) + amount) }).eq("tg_id", w.tg);
+          for (let attempt = 0; attempt < 3; attempt++) { // conditional credit, no lost update
+            const { data: u } = await sb.from("hor_users").select("gram").eq("tg_id", w.tg).maybeSingle();
+            if (!u) break;
+            const { data: done } = await sb.from("hor_users")
+              .update({ gram: round(Number(u.gram) + amount) }).eq("tg_id", w.tg).eq("gram", u.gram).select("tg_id");
+            if (done?.length) break;
+          }
         }
         await tbl(sb, "hor_contests").update({ prize_pool_gram: prize }).eq("id", cur.id);
       }
@@ -207,6 +220,14 @@ export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unkno
     if (data.purpose !== "credit" && data.purpose !== "task") throw new Error("إعلان غير معروف");
     // Click condition: no tap on the ad itself, no reward (client detects the tap).
     if (!data.clicked) throw new Error("اضغط على الإعلان نفسه عشان تاخد المكافأة");
+    // Server-side human pace: credited ads need a real gap and hourly cap,
+    // whatever the client claims. UI watching stays unlimited.
+    if (row.last_ad_at && Date.now() - new Date(row.last_ad_at).getTime() < AD_MIN_GAP_SEC * 1000)
+      throw new Error("استنى ثواني بين كل إعلان والتاني");
+    const { count: adsHour } = await tbl(sb, "hor_ad_views")
+      .select("id", { count: "exact", head: true }).eq("tg_id", row.tg_id).eq("clicked", true)
+      .gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
+    if ((adsHour ?? 0) >= AD_MAX_PER_HOUR) throw new Error("وصلت لحد الإعلانات في الساعة، كمل بعدين");
     // Repeating chest: every CHEST_ADS click-verified ads pay CHEST_GRAM,
     // then the cycle restarts — watching is never blocked.
     const progress = chestProgress(Number(row.ads_today ?? 0)) + 1;
@@ -229,7 +250,7 @@ export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unkno
 export const zroSetWallet = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ wallet: string | null }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    if (data.wallet && !/^[A-Za-z0-9_\-:]{40,70}$/.test(data.wallet)) throw new Error("عنوان غير صالح");
+    if (data.wallet && !/^((EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}|-?\d+:[0-9a-fA-F]{64})$/.test(data.wallet)) throw new Error("عنوان غير صالح");
     return dto(await save(sb, row, { wallet_address: data.wallet }));
   });
 
@@ -288,7 +309,12 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     await sb.from("hor_withdrawals").update({
       risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null, review_verdict: review.verdict,
     } as any).eq("id", w.data.id);
-    const paid = review.verdict === "approve" && amount <= pool.available
+    // Re-check after reserving: parallel withdrawals can't overcommit the
+    // pool, and the network fee is charged against the pool too (dust
+    // withdrawals must not burn the payout wallet on fees).
+    const poolAfter = await loadPool(sb);
+    const covered = poolAfter.poolTotal - poolAfter.paidOut - poolAfter.reserved >= PAYOUT_FEE_GRAM;
+    const paid = review.verdict === "approve" && covered && amount + PAYOUT_FEE_GRAM <= pool.available + PAYOUT_FEE_GRAM
       ? await attemptAutoPayout(sb, w.data.id, row.wallet_address, amount)
       : false;
     return {
@@ -335,7 +361,7 @@ export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValid
       const pool = await loadPool(sb);
       // This row is already reserved; covered iff the pool (10% of profit)
       // covers paid + all reservations including this one.
-      if (pool.poolTotal - pool.paidOut - pool.reserved < 0) continue;
+      if (pool.poolTotal - pool.paidOut - pool.reserved < PAYOUT_FEE_GRAM) continue;
       if (await attemptAutoPayout(sb, w.id, w.address, Number(w.amount))) paid++;
     }
     return { paid };
@@ -379,7 +405,7 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
     const { sb, row } = await loadUser(data.initData);
     needVerified(row);
     const { data: t } = await sb.from("hor_tasks").select("*").eq("id", data.taskId).eq("active", true).maybeSingle();
-    if (!t) throw new Error("المهمة مش موجودة");
+    if (!t || (t.expires_at && new Date(t.expires_at) <= new Date())) throw new Error("المهمة مش موجودة");
     if (t.chat_id) {
       const token = process.env["ZRO_BOT_TOKEN"];
       const r = await fetch(`https://api.telegram.org/bot${token}/getChatMember?chat_id=${encodeURIComponent(t.chat_id)}&user_id=${row.tg_id}`);
@@ -476,11 +502,19 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : "task-listing", amount, Number(row.tg_id), data.memo);
     await notifyOwners(`💎 <b>دفع جديد</b>\n${kind} ${ref} · <b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
     let patch: Record<string, unknown> = {};
-    if (kind === "V") patch = { verified: true, verified_at: new Date().toISOString(), mining_from: row.mining_from ?? new Date().toISOString() };
+    if (kind === "V" && !row.verified) {
+      patch = { verified: true, verified_at: new Date().toISOString(), mining_from: new Date().toISOString() };
+      // Invite reward only on real activation (fake signups earn nothing).
+      if (row.ref_by) {
+        const { data: inv } = await sb.from("hor_users").select("gram").eq("tg_id", row.ref_by).maybeSingle();
+        if (inv) await sb.from("hor_users").update({ gram: round(Number(inv.gram) + INVITE_REWARD_GRAM) })
+          .eq("tg_id", row.ref_by).eq("gram", inv.gram);
+      }
+    }
     if (kind === "S") {
       // Buying a server first claims whatever the old one mined.
       const mined = row.verified && row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now()) : 0;
-      patch = { mining_server: ref, mining_from: new Date().toISOString(), gram: round(Number(row.gram) + mined) };
+      patch = { mining_server: ref, mining_from: row.verified ? new Date().toISOString() : null, gram: round(Number(row.gram) + mined) };
     }
     const saved = Object.keys(patch).length ? await save(sb, row, patch as Row) : row;
     return { paid: true, me: dto(saved) };

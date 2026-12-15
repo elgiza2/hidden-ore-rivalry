@@ -2,7 +2,7 @@
 // task admins (hor_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
 import { OWNER_USERNAMES, PREVIEW_PLAYER_ID, attemptAutoPayout, db, loadPool, recordProfit, verifyUser } from "./zro.functions";
-import { round } from "./hor-economy";
+import { PAYOUT_FEE_GRAM, liabilitiesState, round } from "./hor-economy";
 
 type Input = { initData: string };
 type Role = "owner" | "tasks" | null;
@@ -62,8 +62,14 @@ export const adminSaveTask = createServerFn({ method: "POST" }).inputValidator((
     const url = String(t.url ?? "").trim();
     if (title.length < 2 || !/^https:\/\/\S+$/.test(url)) throw new Error("اكتب اسم ورابط صح");
     // Task reward is a flat TASK_REWARD_GRAM for every task; reward_energy is legacy.
-    const row = { title, url, chat_id: t.chat_id?.trim() || null, active: !!t.active };
+    const chatId = t.chat_id?.trim() || null;
+    if (chatId && !/^@[A-Za-z0-9_]{4,}$/.test(chatId)) throw new Error("chat_id لازم يكون @username");
+    const row = { title, url, chat_id: chatId, active: !!t.active };
     const sb = await db();
+    if (!t.id && row.active) { // task admins can't flood paid tasks
+      const { count } = await sb.from("hor_tasks").select("id", { count: "exact", head: true }).eq("active", true);
+      if ((count ?? 0) >= 50) throw new Error("وصلنا لحد المهام النشطة");
+    }
     const r = t.id ? await sb.from("hor_tasks").update(row).eq("id", t.id) : await sb.from("hor_tasks").insert({ ...row, sort: 50 });
     if (r.error) throw new Error(r.error.message);
     return { ok: true };
@@ -107,7 +113,15 @@ export const adminPool = createServerFn({ method: "POST" }).inputValidator((i: I
         .select("id,tg_id,coin,amount,address,created_at,risk_score,risk_reasons,review_verdict")
         .eq("status", "pending").order("created_at"));
     }
-    return { pool, pending: pending ?? [] };
+    const [{ data: balances }, { data: outs }] = await Promise.all([
+      sb.from("hor_users").select("gram"),
+      sb.from("hor_withdrawals").select("amount").in("status", ["pending", "processing"]).eq("coin", "gram"),
+    ]);
+    const liabilities = liabilitiesState(
+      (balances ?? []).reduce((a: number, r: any) => a + Number(r.gram), 0),
+      (outs ?? []).reduce((a: number, r: any) => a + Number(r.amount), 0),
+      pool.poolTotal, pool.paidOut);
+    return { pool, pending: pending ?? [], liabilities };
   });
 
 /** Owners log ad-network revenue (or any off-chain profit) into the ledger. */
@@ -147,7 +161,7 @@ export const adminRetryPayout = createServerFn({ method: "POST" }).inputValidato
     const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", data.id).eq("status", "pending").maybeSingle();
     if (!w) throw new Error("الطلب ده اتعالج قبل كده");
     const pool = await loadPool(sb);
-    if (pool.poolTotal - pool.paidOut - pool.reserved < 0) throw new Error("الصندوق مش مكفي المبلغ ده");
+    if (pool.poolTotal - pool.paidOut - pool.reserved < PAYOUT_FEE_GRAM) throw new Error("الصندوق مش مكفي المبلغ ده");
     const paid = await attemptAutoPayout(sb, w.id, w.address, Number(w.amount));
     return { paid };
   });

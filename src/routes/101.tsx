@@ -155,7 +155,14 @@ function Pool() {
         <div className="grid grid-cols-2 gap-3">
           {box("إجمالي الأرباح GRAM", pool?.totalProfit ?? 0)}{box("الصندوق GRAM", pool?.poolTotal ?? 0)}
           {box("اتدفع GRAM", pool?.paidOut ?? 0)}{box("متاح GRAM", pool?.available ?? 0)}
+          {box("التزامات المستخدمين GRAM", q.data?.liabilities?.liabilities ?? 0)}
+          {box("غير مغطى من الصندوق GRAM", q.data?.liabilities?.uncovered ?? 0)}
         </div>
+        {q.data?.liabilities?.alert && (
+          <p className="mt-3 rounded-[20px] bg-destructive/10 p-3 text-xs font-bold text-destructive">
+            تنبيه: أرصدة المستخدمين أكبر من الصندوق — السحوبات هتقف عند حد الصندوق لحد ما الأرباح تكبر. ما تزودش مكافآت دلوقتي.
+          </p>
+        )}
         <div className="surface mt-3 flex gap-2 rounded-[20px] p-3">
           <input value={amount} onChange={(e) => setAmount(e.target.value)} dir="ltr" inputMode="decimal" placeholder="أرباح إعلانات GRAM" className="min-w-0 flex-1 rounded-2xl bg-muted px-3 py-2 text-sm outline-none" />
           <button type="button" onClick={addProfit} className="btn-glossy btn-invite pressable rounded-full px-4 font-display text-sm font-bold">سجّل ربح</button>

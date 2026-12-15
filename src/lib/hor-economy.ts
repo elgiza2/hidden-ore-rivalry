@@ -78,9 +78,21 @@ export function poolState(totalProfit: number, paidOut: number, reserved: number
   };
 }
 
-/** Prize for one contest: up to 10,000 GRAM, never more than 10% of the period profit. */
+/** Prize for ONE contest: up to 10,000 GRAM, never more than 5% of period
+ *  profit — both contests together stay inside the 10% payout share. */
 export const contestPrize = (periodProfit: number): number =>
-  round(Math.min(CONTEST_PRIZE_CAP_GRAM, Math.max(0, periodProfit) * POOL_SHARE));
+  round(Math.min(CONTEST_PRIZE_CAP_GRAM, Math.max(0, periodProfit) * POOL_SHARE / 2));
+/** Server-side ad credit limits (UI stays unlimited): human-plausible pace. */
+export const AD_MIN_GAP_SEC = 10;
+export const AD_MAX_PER_HOUR = 200;
+/** Network fee buffer reserved from the pool for every auto payout. */
+export const PAYOUT_FEE_GRAM = 0.01;
+/** Liabilities coverage: balances + pending vs pool; alert when uncovered. */
+export function liabilitiesState(balances: number, pending: number, poolTotal: number, paidOut: number) {
+  const liabilities = round(balances + pending);
+  const uncovered = round(Math.max(0, liabilities - Math.max(0, poolTotal - paidOut)));
+  return { balances: round(balances), pending: round(pending), liabilities, uncovered, alert: uncovered > 0 };
+}
 
 /** GRAM for each rank (1-based) from a prize pool; ranks past the split get 0. */
 export const contestShare = (prize: number, rank: number): number =>

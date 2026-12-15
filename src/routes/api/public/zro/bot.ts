@@ -1,6 +1,5 @@
 // Telegram webhook for @Ceyominibot: answers /start with the GRAM Miner welcome and records invites.
 import { APP_NAME } from "@/lib/zro-brand";
-import { INVITE_REWARD_GRAM } from "@/lib/hor-economy";
 import { createFileRoute } from "@tanstack/react-router";
 
 const SITE = "https://hidden-ore-rivalry.lovable.app";
@@ -67,17 +66,9 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           const ins = await supabaseAdmin.from("hor_users").insert({
             tg_id: from.id, username: from.username ?? null, first_name: from.first_name ?? null, ref_by: refBy,
           });
-          // Each invited friend pays the inviter INVITE_REWARD_GRAM GRAM, credited
-          // straight to the gram column (the old hor_invite_reward RPC credited the
-          // legacy zro column, so it is no longer called).
-          if (!ins.error && refBy) {
-            const { data: inviter } = await supabaseAdmin.from("hor_users").select("gram").eq("tg_id", refBy).maybeSingle();
-            if (inviter) {
-              await supabaseAdmin.from("hor_users")
-                .update({ gram: Math.round((Number(inviter.gram) + INVITE_REWARD_GRAM) * 1e6) / 1e6 })
-                .eq("tg_id", refBy);
-            }
-          }
+          // Invite reward is paid server-side only when the invitee actually
+          // pays activation (zroPayConfirm) — fake signups earn nothing.
+          void ins;
         }
 
         const send = (fancy: boolean) => {
