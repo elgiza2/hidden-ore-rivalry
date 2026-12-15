@@ -27,7 +27,7 @@ npm run dev
 
 ## GRAM mining only
 
-The whole app is GRAM mining: activate once (0.01 GRAM), mine with servers,
+The whole app is GRAM mining: activate once (0.05 GRAM), mine with servers,
 claim, watch unlimited clicked ads (every 1000 clicked ads = 0.3 GRAM milestone), invite friends, complete tasks
 (flat 0.001 GRAM each; listing your own task costs 1 GRAM/24h), two biweekly
 contests (prizes shown only as "up to 10,000 GRAM"), and GRAM withdrawals.
