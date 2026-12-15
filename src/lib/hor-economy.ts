@@ -6,7 +6,7 @@
 export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** One-time GRAM activation fee; mining/earning starts after it is paid. */
-export const VERIFY_FEE_GRAM = 0.05;
+export const VERIFY_FEE_GRAM = 0.01;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
 /** Ad watching is unlimited: no daily cap and no gap between rewarded ads. */
 /** Flat GRAM reward for completing one task (hor_tasks.reward_energy is legacy, unused). */
@@ -33,7 +33,7 @@ export const milestoneProgress = (clickedAds: number): number =>
   ((Math.trunc(clickedAds) % AD_MILESTONE_ADS) + AD_MILESTONE_ADS) % AD_MILESTONE_ADS;
 
 export type ServerTier = { id: string; name: string; priceGram: number; ratePerHour: number; storageHours: number };
-/** Mining servers. Tier 0 is free once the 0.05 GRAM activation is paid.
+/** Mining servers. Tier 0 is free once the 0.01 GRAM activation is paid.
  *  Rates rebalanced 2026-12-15 (economics recalculation): every paid tier
  *  pays back in ~21 days of mining (was 4.7-17 days — the big tiers mined
  *  600 GRAM/day against a 10%-of-profit payout pool, pure loss). Actual

@@ -4,7 +4,7 @@ import { usePay } from "@/hooks/use-pay";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { VERIFY_FEE_GRAM } from "@/lib/hor-economy";
 
-/** One-time 0.05 GRAM activation; mining and earning start after it. */
+/** One-time 0.01 GRAM activation; mining and earning start after it. */
 export default function ActivationCard() {
   const payer = usePay();
   const activate = () => payer.pay("V", VERIFY_FEE_GRAM).then((ok) => ok && toast("اتفعّل حسابك، التعدين بدأ"));
