@@ -68,13 +68,27 @@ export function minedGram(tier: ServerTier, fromMs: number, nowMs: number): numb
   return round(tier.ratePerHour * hours);
 }
 
-export type PoolState = { totalProfit: number; poolTotal: number; paidOut: number; reserved: number; available: number };
-/** Pool = 10% of all profit, minus what was paid and what pending requests reserve. */
-export function poolState(totalProfit: number, paidOut: number, reserved: number): PoolState {
-  const poolTotal = round(totalProfit * POOL_SHARE);
+export type PoolState = { totalProfit: number; poolTotal: number; paidOut: number; reserved: number; feesPaid: number; available: number };
+/** Pool = 10% of all profit, minus network fees already spent on payouts.
+    `available` further subtracts what was paid and what pending requests reserve. */
+export function poolState(totalProfit: number, paidOut: number, reserved: number, feesPaid = 0): PoolState {
+  const poolTotal = round(totalProfit * POOL_SHARE - feesPaid);
   return {
     totalProfit: round(totalProfit), poolTotal, paidOut: round(paidOut), reserved: round(reserved),
+    feesPaid: round(feesPaid),
     available: round(Math.max(0, poolTotal - paidOut - reserved)),
+  };
+}
+
+/** Can one already-reserved withdrawal be sent now? Its amount is inside
+    `reserved`, so the pool only needs headroom for THIS send's network fee —
+    counted once per actual send, never once per pending request. */
+export function payoutGate(pool: PoolState) {
+  const headroom = round(pool.poolTotal - pool.paidOut - pool.reserved);
+  return {
+    covered: headroom >= PAYOUT_FEE_GRAM,
+    headroom, feeNeeded: PAYOUT_FEE_GRAM,
+    shortfall: round(Math.max(0, PAYOUT_FEE_GRAM - headroom)),
   };
 }
 
@@ -85,8 +99,10 @@ export const contestPrize = (periodProfit: number): number =>
 /** Server-side ad credit limits (UI stays unlimited): human-plausible pace. */
 export const AD_MIN_GAP_SEC = 10;
 export const AD_MAX_PER_HOUR = 200;
-/** Network fee buffer reserved from the pool for every auto payout. */
-export const PAYOUT_FEE_GRAM = 0.01;
+/** Network fee charged to the pool per actual payout send. A simple TON
+    transfer costs ~0.001-0.005 GRAM; 0.002 is the realistic reserve. The old
+    0.01 exceeded the whole early pool (0.008) and silently blocked sends. */
+export const PAYOUT_FEE_GRAM = 0.002;
 /** Liabilities coverage: balances + pending vs pool; alert when uncovered. */
 export function liabilitiesState(balances: number, pending: number, poolTotal: number, paidOut: number) {
   const liabilities = round(balances + pending);
@@ -97,3 +113,14 @@ export function liabilitiesState(balances: number, pending: number, poolTotal: n
 /** GRAM for each rank (1-based) from a prize pool; ranks past the split get 0. */
 export const contestShare = (prize: number, rank: number): number =>
   round((prize * (CONTEST_SPLIT[rank - 1] ?? 0)) / 100);
+
+const SENDING_MARKER = /^sending since (\S+)$/;
+/** A processing withdrawal is stuck when its claim marker (written to
+    payout_error at claim time) is older than 10 min — send confirmation
+    itself times out at ~60s — or it has no marker and is over an hour old
+    (claimed by an older build that died mid-send). */
+export function isStuckProcessing(w: { payout_error?: string | null; created_at?: string }, now = Date.now()): boolean {
+  const m = SENDING_MARKER.exec(w.payout_error ?? "");
+  if (m) return now - new Date(m[1]!).getTime() > 600_000;
+  return !!w.created_at && now - new Date(w.created_at).getTime() > 3_600_000;
+}

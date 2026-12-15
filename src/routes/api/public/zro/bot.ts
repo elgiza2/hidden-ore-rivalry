@@ -1,5 +1,6 @@
-// Telegram webhook for @Ceyominibot: answers /start with the GRAM Miner welcome and records invites.
+// Telegram webhook for @Ceyominibot: answers /start with the Bo welcome and records invites.
 import { APP_NAME, APP_VERSION } from "@/lib/zro-brand";
+import { plainButton, tgButton, type TgButton } from "@/lib/tg-buttons";
 
 /** Owner tg_ids get an extra admin button in /start (mirrors OWNER_TG_IDS). */
 const OWNER_TG_IDS = [6657246146];
@@ -17,11 +18,11 @@ async function webhookSecret(token: string) {
 
 type Lang = "ar" | "en" | "ru" | "fa";
 const pickLang = (code?: string): Lang => { const c = (code ?? "").slice(0, 2).toLowerCase(); return c === "ar" || c === "ru" || c === "fa" ? c : "en"; };
-const COPY: Record<Lang, { hi: string; you: string; l1: string; l2: string; l3: string; play: string; invite: string }> = {
-  ar: { hi: "أهلاً", you: "بيك", l1: "عدّن GRAM حقيقي بسيرفرات التعدين", l2: "مسابقتين كل أسبوعين لحد 10,000 GRAM", l3: "اجمع تعدينك واسحب على محفظتك", play: "عدّن الآن", invite: "ادعُ صحابك" },
-  en: { hi: "Welcome", you: "friend", l1: "Mine real GRAM with mining servers", l2: "Two contests every two weeks, up to 10,000 GRAM", l3: "Claim your mined GRAM and withdraw to your wallet", play: "Mine now", invite: "Invite friends" },
-  ru: { hi: "Привет", you: "друг", l1: "Майни настоящий GRAM на майнинг-серверах", l2: "Два конкурса каждые две недели, до 10 000 GRAM", l3: "Забирай намайненный GRAM и выводи на кошелёк", play: "Майнить", invite: "Пригласить друзей" },
-  fa: { hi: "خوش آمدی", you: "دوست", l1: "با سرورهای استخراج، GRAM واقعی استخراج کن", l2: "دو مسابقه هر دو هفته، تا ۱۰٬۰۰۰ GRAM", l3: "GRAM استخراج‌شده را جمع کن و به کیف پولت برداشت کن", play: "همین حالا استخراج کن", invite: "دعوت از دوستان" },
+const COPY: Record<Lang, { hi: string; you: string; l1: string; l2: string; l3: string; play: string; invite: string; admin: string }> = {
+  ar: { hi: "أهلاً", you: "بيك", l1: "عدّن GRAM حقيقي بسيرفرات التعدين", l2: "مسابقتين كل أسبوعين لحد 10,000 GRAM", l3: "اجمع تعدينك واسحب على محفظتك", play: "عدّن الآن", invite: "ادعُ صحابك", admin: "لوحة الأدمن" },
+  en: { hi: "Welcome", you: "friend", l1: "Mine real GRAM with mining servers", l2: "Two contests every two weeks, up to 10,000 GRAM", l3: "Claim your mined GRAM and withdraw to your wallet", play: "Mine now", invite: "Invite friends", admin: "Admin panel" },
+  ru: { hi: "Привет", you: "друг", l1: "Майни настоящий GRAM на майнинг-серверах", l2: "Два конкурса каждые две недели, до 10 000 GRAM", l3: "Забирай намайненный GRAM и выводи на кошелёк", play: "Майнить", invite: "Пригласить друзей", admin: "Админка" },
+  fa: { hi: "خوش آمدی", you: "دوست", l1: "با سرورهای استخراج، GRAM واقعی استخراج کن", l2: "دو مسابقه هر دو هفته، تا ۱۰٬۰۰۰ GRAM", l3: "GRAM استخراج‌شده را جمع کن و به کیف پولت برداشت کن", play: "همین حالا استخراج کن", invite: "دعوت از دوستان", admin: "پنل مدیریت" },
 };
 
 function welcome(name: string, fancy: boolean, lang: Lang, tg: number) {
@@ -32,14 +33,13 @@ function welcome(name: string, fancy: boolean, lang: Lang, tg: number) {
     `<b>${c.l1}</b> ${e("rocket", "🚀")}\n\n` +
     `${e("star", "⭐️")} <b>${c.l2}</b>\n` +
     `${e("wallet", "👛")} <b>${c.l3}</b>`;
-  const btn = (b: Record<string, unknown>, icon: string) =>
-    fancy ? { ...b, icon_custom_emoji_id: icon } : { text: b.text, ...(b.web_app ? { web_app: b.web_app } : { url: b.url }) };
   const share = `https://t.me/share/url?url=${encodeURIComponent(`https://t.me/Ceyominibot?startapp=ref_${tg}`)}`;
-  const rows: unknown[][] = [
-    [btn({ text: c.play, web_app: { url: APP_URL }, style: "success" }, E.rocket)],
-    [btn({ text: c.invite, url: share, style: "primary" }, E.gem)],
+  const defs: TgButton[][] = [
+    [tgButton(`[${c.play} #g]`, { web_app: { url: APP_URL } }, E.rocket)],
+    [tgButton(`[${c.invite} #p]`, { url: share }, E.gem)],
   ];
-  if (OWNER_TG_IDS.includes(tg)) rows.push([{ text: "لوحة الأدمن", url: "https://t.me/Ceyominibot?startapp=101" }]);
+  if (OWNER_TG_IDS.includes(tg)) defs.push([tgButton(`[${c.admin} #p]`, { web_app: { url: `${SITE}/101` } }, E.star)]);
+  const rows = fancy ? defs : defs.map((row) => row.map(plainButton));
   const reply_markup = { inline_keyboard: rows };
   return { text, reply_markup };
 }
@@ -84,7 +84,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           const w = welcome(esc(from.first_name ?? ""), fancy, pickLang(from.language_code), from.id);
           return fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: msg.chat.id, parse_mode: "HTML", photo: `${SITE}/zro-start.jpg`, caption: w.text, reply_markup: w.reply_markup }),
+            body: JSON.stringify({ chat_id: msg.chat.id, parse_mode: "HTML", photo: `${SITE}/bo-start.jpg`, caption: w.text, reply_markup: w.reply_markup }),
           });
         };
         const r = await send(true);

@@ -5,11 +5,11 @@ import { Pencil, Trash2 } from "lucide-react";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
 import { act, initData } from "@/hooks/use-zro";
 import { toast } from "@/lib/notify";
-import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks } from "@/lib/zro-admin.functions";
+import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks, adminTestChannelPost } from "@/lib/zro-admin.functions";
 
 export const Route = createFileRoute("/101")({
   component: AdminPage,
-  head: () => ({ meta: [{ title: "GRAM Miner" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Bo" }, { name: "robots", content: "noindex" }] }),
 });
 
 type Task = { id?: string; title: string; url: string; chat_id: string | null; active: boolean; expires_at?: string | null };
@@ -28,7 +28,7 @@ function AdminPage() {
   );
   return (
     <ZroPage>
-      <p dir="ltr" className="pb-1 text-center text-[11px] text-muted-foreground">GRAM Miner admin · {me.data.version}</p>
+      <p dir="ltr" className="pb-1 text-center text-[11px] text-muted-foreground">Bo admin · {me.data.version}</p>
       {me.data.role === "owner" && <><Stats /><Pool /></>}
       <Tasks />
     </ZroPage>
@@ -153,6 +153,10 @@ function Pool() {
     const r = await act(() => adminPayoutDecision({ data: { initData: initData(), id, paid } }));
     if (r) { refresh(); toast.success(paid ? "اتعلم مدفوع" : "اترفض ورجع الرصيد"); }
   };
+  const testChannel = async () => {
+    const r = await act(() => adminTestChannelPost({ data: { initData: initData() } }));
+    if (r) toast.success("اتنشر بوست الاختبار في قناة السحوبات");
+  };
   const pool = q.data?.pool;
   const box = (label: string, value: number) => (
     <div className="surface rounded-[20px] p-3"><p className="text-xs text-muted-foreground">{label}</p><p dir="ltr" className="text-start font-display text-xl font-extrabold">{value}</p></div>
@@ -175,6 +179,12 @@ function Pool() {
           <input value={amount} onChange={(e) => setAmount(e.target.value)} dir="ltr" inputMode="decimal" placeholder="أرباح إعلانات GRAM" className="min-w-0 flex-1 rounded-2xl bg-muted px-3 py-2 text-sm outline-none" />
           <button type="button" onClick={addProfit} className="btn-glossy btn-invite pressable rounded-full px-4 font-display text-sm font-bold">سجّل ربح</button>
         </div>
+      </Section>
+      <Section title="قناة إثبات السحوبات">
+        <p className="text-xs text-muted-foreground">
+          {`القناة: ${q.data?.withdrawalsChannel ?? "@bogramio"} — كل سحب يوصل بيتنشر فيها بالمبلغ ورابط المعاملة. (WITHDRAWALS_CHANNEL_ID في أسرار Lovable بيغيرها، ولازم البوت يكون أدمن في القناة.)`}
+        </p>
+        <button type="button" onClick={testChannel} className="btn-glossy btn-invite pressable mt-2 rounded-full px-4 py-2 font-display text-sm font-bold">بوست اختبار في القناة</button>
       </Section>
       <Section title="طلبات سحب مستنية">
         <div className="surface flex flex-col divide-y divide-border rounded-[20px] px-3">

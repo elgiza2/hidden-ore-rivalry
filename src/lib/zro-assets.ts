@@ -1,10 +1,11 @@
-// Every picture the GRAM Miner app uses, in one place.
+// Every picture the Bo app uses, in one place.
 import bolt from "@/assets/zro/bolt.png";
 import energyBox from "@/assets/zro/energy-box.png";
 import gift from "@/assets/zro/gift.png";
 import gramCoin from "@/assets/zro/gram-coin.png";
 import season from "@/assets/zro/season.png";
 import wallet from "@/assets/zro/wallet.png";
+import boLogo from "@/assets/bo-logo.png";
 import serverS0 from "@/assets/servers/s0.jpg";
 import serverS1 from "@/assets/servers/s1.jpg";
 import serverS2 from "@/assets/servers/s2.jpg";
@@ -17,6 +18,8 @@ import serverS8 from "@/assets/servers/s8.svg";
 import serverS9 from "@/assets/servers/s9.svg";
 
 export const GRAM_ICON = gramCoin;
+/** Bo logo: white B-swirl mark. */
+export const BO_LOGO = boLogo;
 export const WALLET_ICON = wallet;
 export const GIFT = gift;
 /** One tall gradient image per mining server tier (s0-s6: Hamza's uploads as-is; s7-s9: same style). */
@@ -35,4 +38,4 @@ export const NAV_ITEMS = [
 ] as const;
 
 /** Every app image, so the welcome screen can download and cache them up front. */
-export const ALL_IMAGES: string[] = [gramCoin, wallet, gift, bolt, energyBox, season, serverS0, serverS1, serverS2, serverS3, serverS4, serverS5, serverS6, serverS7, serverS8, serverS9];
+export const ALL_IMAGES: string[] = [boLogo, gramCoin, wallet, gift, bolt, energyBox, season, serverS0, serverS1, serverS2, serverS3, serverS4, serverS5, serverS6, serverS7, serverS8, serverS9];

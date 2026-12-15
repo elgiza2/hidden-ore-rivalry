@@ -6,6 +6,7 @@
 // send fails) withdrawals stay pending for the admin queue in /101.
 import { Address, SendMode, TonClient, WalletContractV4, WalletContractV5R1, internal, toNano } from "@ton/ton";
 import { derivePayoutKey } from "./payout-key";
+import { PAYOUT_FEE_GRAM } from "./hor-economy";
 
 /** Send `amountGram` GRAM to `address`. Returns the on-chain transaction
     hash (hex) so the wallet history can link to tonviewer. Throws when the
@@ -15,7 +16,7 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
   const words = (process.env["PAYOUT_WALLET_MNEMONIC"] ?? "").trim().split(/\s+/).filter(Boolean);
   const key = await derivePayoutKey(words);
   const client = new TonClient({ endpoint: "https://toncenter.com/api/v2/jsonRPC" });
-  const needed = toNano(amountGram.toFixed(9)) + toNano("0.01"); // amount + fee buffer
+  const needed = toNano(amountGram.toFixed(9)) + toNano(String(PAYOUT_FEE_GRAM)); // amount + realistic fee buffer
   const candidates = [
     { version: "v4", wallet: WalletContractV4.create({ workchain: 0, publicKey: key.publicKey }) },
     { version: "v5", wallet: WalletContractV5R1.create({ workchain: 0, publicKey: key.publicKey }) },
@@ -28,7 +29,7 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
   }
   const contract = client.open(chosen.wallet as WalletContractV4);
   const seqno = await contract.getSeqno();
-  const message = internal({ to: address, value: amountGram.toFixed(9), bounce: false, body: "GRAM Miner payout" });
+  const message = internal({ to: address, value: amountGram.toFixed(9), bounce: false, body: "Bo payout" });
   const transfer = chosen.version === "v5"
     ? (chosen.wallet as WalletContractV5R1).createTransfer({ seqno, secretKey: key.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY, messages: [message] })
     : (chosen.wallet as WalletContractV4).createTransfer({ seqno, secretKey: key.secretKey, messages: [message] });

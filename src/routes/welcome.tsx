@@ -8,9 +8,9 @@ export const Route = createFileRoute("/welcome")({
   component: WelcomePage,
   head: () => ({
     meta: [
-      { title: "أهلاً بيك في GRAM Miner" },
+      { title: "أهلاً بيك في Bo" },
       { name: "description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
-      { property: "og:title", content: "أهلاً بيك في GRAM Miner" },
+      { property: "og:title", content: "أهلاً بيك في Bo" },
       { property: "og:description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

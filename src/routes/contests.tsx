@@ -12,7 +12,7 @@ export const Route = createFileRoute("/contests")({
   component: ContestsPage,
   head: () => ({
     meta: [
-      { title: "المسابقات — GRAM Miner" },
+      { title: "المسابقات — Bo" },
       { name: "description", content: "مسابقتين كل أسبوعين بجوائز لحد 10,000 GRAM: أفضل الداعين وأكتر مشاهدين إعلانات." },
     ],
   }),

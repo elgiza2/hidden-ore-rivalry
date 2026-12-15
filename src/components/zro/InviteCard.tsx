@@ -11,7 +11,7 @@ export default function InviteCard({ link, count }: { link: string; count: numbe
     try { await navigator.clipboard.writeText(link); toast("اتنسخ الرابط"); } catch { toast("مقدرناش ننسخ الرابط"); }
   };
   const share = () => {
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("عدّن GRAM معايا في GRAM Miner")}`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("عدّن GRAM معايا في Bo")}`;
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
   };

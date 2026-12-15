@@ -16,9 +16,9 @@ export const Route = createFileRoute("/rewards")({
   component: FriendsPage,
   head: () => ({
     meta: [
-      { title: "الأصدقاء — GRAM Miner" },
+      { title: "الأصدقاء — Bo" },
       { name: "description", content: "ادعُ أصدقاءك وكمّل المهام واجمع GRAM." },
-      { property: "og:title", content: "الأصدقاء — GRAM Miner" },
+      { property: "og:title", content: "الأصدقاء — Bo" },
       { property: "og:description", content: "ادعُ أصدقاءك وكمّل المهام واجمع GRAM." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

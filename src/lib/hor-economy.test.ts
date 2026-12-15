@@ -1,11 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, CHEST_ADS, CONTEST_SPLIT, SERVERS, chestProgress, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, CHEST_ADS, CONTEST_SPLIT, PAYOUT_FEE_GRAM, SERVERS, chestProgress, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
     expect(poolState(100, 0, 0)).toMatchObject({ poolTotal: 10, available: 10 });
     expect(poolState(100, 4, 1).available).toBe(5);
     expect(poolState(10, 5, 0).available).toBe(0);
+  });
+});
+
+describe("payout gate (fee headroom)", () => {
+  it("sends Hamza's stuck withdrawals: profit 0.08, pool 0.008, reserved 0.000361", () => {
+    // Regression: the old 0.01 fee reserve exceeded headroom 0.007639 and
+    // silently skipped every send. Realistic fee is 0.002.
+    expect(PAYOUT_FEE_GRAM).toBe(0.002);
+    const pool = poolState(0.08, 0, 0.000361);
+    expect(pool).toMatchObject({ poolTotal: 0.008, available: 0.007639 });
+    expect(payoutGate(pool)).toMatchObject({ covered: true, headroom: 0.007639, feeNeeded: 0.002, shortfall: 0 });
+  });
+  it("fee is consumed once per actual send, shrinking the pool", () => {
+    // After one send of 0.000106 + 0.002 fee: paid moves out of reserved.
+    const pool = poolState(0.08, 0.000106, 0.000255, 0.002);
+    expect(pool.poolTotal).toBe(0.006);
+    expect(payoutGate(pool).covered).toBe(true); // headroom 0.005639
+    // Pool exhausted by amounts+fees: gate closes with a logged shortfall.
+    const dry = poolState(0.08, 0.005, 0.001, 0.002);
+    expect(payoutGate(dry)).toMatchObject({ covered: false, shortfall: 0.002 });
+  });
+  it("stuck processing detection by claim marker", () => {
+    const now = Date.parse("2026-12-15T08:30:00Z");
+    expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:29:00.000Z" }, now)).toBe(false);
+    expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:10:00.000Z" }, now)).toBe(true);
+    expect(isStuckProcessing({ payout_error: null, created_at: "2026-12-15T08:00:00Z" }, now)).toBe(false);
+    expect(isStuckProcessing({ payout_error: null, created_at: "2026-12-15T07:00:00Z" }, now)).toBe(true);
   });
 });
 

@@ -29,7 +29,7 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 
-- GRAM Miner is GRAM mining ONLY: activation (0.08 GRAM), mining servers, claim, unlimited clicked ads + repeating chest (every 10 clicked ads), invites, tasks (flat 0.005 GRAM), biweekly contests, GRAM withdrawals. No dice/board, spin, games, season, lucky draw, bundles, premium pass, energy/XP, or second coin — do not re-add them. Old routes /games, /spin, /season redirect to /; /store redirects to /servers.
+- Bo (renamed from GRAM Miner 2026-12-15) is GRAM mining ONLY: activation (0.08 GRAM), mining servers, claim, unlimited clicked ads + repeating chest (every 10 clicked ads), invites, tasks (flat 0.005 GRAM), biweekly contests, GRAM withdrawals. No dice/board, spin, games, season, lucky draw, bundles, premium pass, energy/XP, or second coin — do not re-add them. Old routes /games, /spin, /season redirect to /; /store redirects to /servers.
 - Economy constants (activation fee, min withdraw, task/invite rewards, servers, pool, contests) live only in src/lib/hor-economy.ts as pure functions with tests, shared by UI and server.
 - The payout pool is internal data: pool/profit numbers appear only in server code and admin /101, never in user-facing UI, and contest prizes are shown only as "up to 10,000 GRAM" (no profit-derived estimates).
 - Payments are memo kinds V (activation) / S (server) / T (task listing) only, memo `GRAM-<kind>-<ref>-<tg>-<nonce>`, verified on-chain in zroPayConfirm.

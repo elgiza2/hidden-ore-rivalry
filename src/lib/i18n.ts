@@ -11,7 +11,8 @@ export function pickLang(code?: string | null): Lang {
   return c === "ar" || c === "ru" || c === "fa" ? c : "en";
 }
 
-let lang: Lang = "ar";
+/** Default language is English; only an explicit saved choice overrides it. */
+let lang: Lang = "en";
 export const currentLang = () => lang;
 
 /** Translates one Arabic string (exact match after trimming); unknown text is returned unchanged. */
@@ -65,7 +66,8 @@ function translateNode(n: Node) {
 export function startI18n() {
   const tg = (window as any).Telegram?.WebApp;
   const saved = localStorage.getItem("zro_lang") as Lang | null;
-  lang = saved ?? pickLang(tg?.initDataUnsafe?.user?.language_code ?? navigator.language);
+  void tg;
+  lang = saved && ["ar", "en", "ru", "fa"].includes(saved) ? saved : "en";
   const root = document.documentElement;
   root.lang = lang;
   root.dir = lang === "ar" || lang === "fa" ? "rtl" : "ltr";

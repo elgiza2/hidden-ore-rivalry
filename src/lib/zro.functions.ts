@@ -4,10 +4,11 @@
 // initData, checked with the bot token. (File/function names keep the legacy
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
+import { tgButton } from "./tg-buttons";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CHEST_ADS, CHEST_GRAM, CONTEST_DAYS, chestProgress, milestoneProgress, SERVERS,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  minedGram, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -119,15 +120,22 @@ export async function recordProfit(sb: Sb, source: string, amount: number, tg: n
   if (error && !/duplicate|unique/i.test(error.message)) console.error("profit ledger", error.message);
 }
 
+/** Ledger source for network fees spent on payout sends (charged to the
+    pool once per actual send, memo `payout-fee:<withdrawal id>`). */
+export const PAYOUT_FEE_SOURCE = "payout_fee";
+
 export async function loadPool(sb: Sb): Promise<PoolState> {
   const [{ data: profit }, { data: outs }] = await Promise.all([
-    tbl(sb, "hor_profit_ledger").select("amount_gram"),
+    tbl(sb, "hor_profit_ledger").select("source,amount_gram"),
     sb.from("hor_withdrawals").select("amount,status,coin"),
   ]);
-  const total = (profit ?? []).reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
+  const total = (profit ?? []).filter((r: Row) => r.source !== PAYOUT_FEE_SOURCE)
+    .reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
+  const fees = (profit ?? []).filter((r: Row) => r.source === PAYOUT_FEE_SOURCE)
+    .reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
   const sum = (st: string) => (outs ?? []).filter((w: Row) => w.status === st && w.coin === "gram")
     .reduce((a: number, w: Row) => a + Number(w.amount), 0);
-  return poolState(total, sum("paid"), sum("pending") + sum("processing"));
+  return poolState(total, sum("paid"), sum("pending") + sum("processing"), fees);
 }
 
 export type ContestKind = "invites" | "ads";
@@ -145,7 +153,7 @@ async function contestScores(sb: Sb, kind: ContestKind, starts: string, ends: st
 }
 
 async function periodProfit(sb: Sb, starts: string, ends: string) {
-  const { data } = await tbl(sb, "hor_profit_ledger").select("amount_gram").gte("created_at", starts).lt("created_at", ends);
+  const { data } = await tbl(sb, "hor_profit_ledger").select("amount_gram").neq("source", PAYOUT_FEE_SOURCE).gte("created_at", starts).lt("created_at", ends);
   return (data ?? []).reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
 }
 
@@ -298,7 +306,6 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     const amount = round(Number(data.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("اكتب مبلغ صحيح");
     if (Number(row.gram) < amount) throw new Error("رصيدك مش كفاية");
-    const pool = await loadPool(sb);
     const saved = await save(sb, row, { gram: round(Number(row.gram) - amount) });
     const w = await sb.from("hor_withdrawals")
       .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending" })
@@ -309,33 +316,61 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     await sb.from("hor_withdrawals").update({
       risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null, review_verdict: review.verdict,
     } as any).eq("id", w.data.id);
-    // Re-check after reserving: parallel withdrawals can't overcommit the
-    // pool, and the network fee is charged against the pool too (dust
-    // withdrawals must not burn the payout wallet on fees).
-    const poolAfter = await loadPool(sb);
-    const covered = poolAfter.poolTotal - poolAfter.paidOut - poolAfter.reserved >= PAYOUT_FEE_GRAM;
-    const paid = review.verdict === "approve" && covered && amount + PAYOUT_FEE_GRAM <= pool.available + PAYOUT_FEE_GRAM
-      ? await attemptAutoPayout(sb, w.data.id, row.wallet_address, amount)
-      : false;
+    // Gate + send (pool re-checked after reserving, so parallel withdrawals
+    // can't overcommit it). Every skip reason is logged to payout_error.
+    const { paid } = await tryAutoPayout(sb, {
+      id: w.data.id, tg_id: row.tg_id, address: row.wallet_address, amount,
+      review_verdict: review.verdict, risk_score: review.score,
+    });
     return {
       ...dto(saved), withdrawPaid: paid,
       withdrawStatus: paid ? "paid" : review.verdict !== "approve" ? "review" : "processing",
     };
   });
 
+/** Record why a payout was NOT sent (admin-only payout_error, never UI). */
+export async function logPayoutSkip(sb: Sb, id: string, reason: string) {
+  const { error } = await sb.from("hor_withdrawals")
+    .update({ payout_error: reason.slice(0, 500) } as any).eq("id", id).eq("status", "pending");
+  if (error) console.error("payout skip log failed", error.message);
+}
+
+/** Reset a stuck processing row to pending so retry can send it. The
+    conditional update means a live sender's row is never stolen. */
+export async function recoverStuckPayout(sb: Sb, w: Row): Promise<boolean> {
+  if (!isStuckProcessing(w)) return false;
+  const { data } = await sb.from("hor_withdrawals")
+    .update({ status: "pending", payout_error: `recovered stuck processing (was: ${w.payout_error ?? "no marker"})` } as any)
+    .eq("id", w.id).eq("status", "processing").select("id");
+  return !!data?.length;
+}
+
 /** Claim + send one pending withdrawal on-chain. On failure it returns to
     pending with payout_error recorded (visible in /101) so the cause is
     never silent. Returns true only when actually paid. */
-export async function attemptAutoPayout(sb: Sb, id: string, address: string, amount: number): Promise<boolean> {
-  const claim = await sb.from("hor_withdrawals").update({ status: "processing" })
+export async function attemptAutoPayout(sb: Sb, id: string, address: string, amount: number, tg?: number | null): Promise<boolean> {
+  // Claim carries a timestamp marker so a crashed send can be detected and
+  // recovered later instead of sticking in processing forever.
+  let claim = await sb.from("hor_withdrawals")
+    .update({ status: "processing", payout_error: `sending since ${new Date().toISOString()}` } as any)
     .eq("id", id).eq("status", "pending").select("id");
-  if (!claim.data?.length) return false;
+  if (claim.error) { // payout_error column missing: plain claim still works
+    claim = await sb.from("hor_withdrawals").update({ status: "processing" })
+      .eq("id", id).eq("status", "pending").select("id");
+  }
+  if (!claim.data?.length) return false; // parallel attempt owns it, or already settled
   try {
     const { sendGramPayout } = await import("./payout.server");
     const txHash = await sendGramPayout(address, amount);
     const done = await sb.from("hor_withdrawals")
       .update({ status: "paid", tx_hash: txHash, payout_error: null } as any).eq("id", id).eq("status", "processing");
     if (done.error) await sb.from("hor_withdrawals").update({ status: "paid" }).eq("id", id).eq("status", "processing");
+    // Charge this send's network fee to the pool, once (unique memo).
+    const fee = await tbl(sb, "hor_profit_ledger").insert({
+      source: PAYOUT_FEE_SOURCE, amount_gram: PAYOUT_FEE_GRAM, tg_id: tg ?? null, memo: `payout-fee:${id}`,
+    });
+    if (fee.error && !/duplicate|unique/i.test(fee.error.message)) console.error("payout fee ledger", fee.error.message);
+    await postWithdrawalProof(sb, tg ?? null, amount, txHash);
     return true;
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -347,22 +382,80 @@ export async function attemptAutoPayout(sb: Sb, id: string, address: string, amo
   }
 }
 
+/** Post a public proof of a paid withdrawal to the withdrawals channel
+    (WITHDRAWALS_CHANNEL_ID secret: @channel or -100… id; bot must be a
+    channel admin). Skips silently when unset; never fails the payout and
+    never includes internal pool data. */
+export async function postWithdrawalProof(sb: Sb, tg: number | null, amount: number, txHash: string) {
+  const channel = process.env["WITHDRAWALS_CHANNEL_ID"] || "@bogramio";
+  const token = process.env["ZRO_BOT_TOKEN"];
+  if (!channel || !token) return;
+  try {
+    let who = "User";
+    if (tg) {
+      const { data: u } = await sb.from("hor_users").select("first_name").eq("tg_id", tg).maybeSingle();
+      const name = String(u?.first_name ?? "").trim();
+      who = `${name || "User"} (…${String(tg).slice(-3)})`;
+    }
+    const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
+    const date = new Date().toISOString().slice(0, 10);
+    const text = `<b>New withdrawal paid</b>\n\nAmount: <b>${amount} GRAM</b>\nUser: ${esc(who)}\nDate: ${date}\n<a href="https://tonviewer.com/transaction/${txHash}">Transaction proof</a>\n\nMine and withdraw with Bo.`;
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: channel, parse_mode: "HTML", text, disable_web_page_preview: true,
+        reply_markup: { inline_keyboard: [[tgButton("[Mine now #g]", { url: "https://t.me/Ceyominibot" })]] },
+      }),
+    });
+    if (!r.ok) console.error("withdrawal proof post failed", r.status, await r.text());
+  } catch (e) {
+    console.error("withdrawal proof post failed", e instanceof Error ? e.message : e);
+  }
+}
+
+export type PayoutTry = { paid: boolean; skipped?: string };
+/** Full auto-payout gate for one pending (already pool-reserved) withdrawal:
+    fraud verdict, then pool headroom for this send's fee, then the send.
+    EVERY skip is written to payout_error with admin-only numbers — a pending
+    withdrawal must never sit unexplained. `ownerOverride` (admin retry)
+    bypasses the fraud hold only, never the pool. */
+export async function tryAutoPayout(
+  sb: Sb,
+  w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
+  opts: { ownerOverride?: boolean } = {},
+): Promise<PayoutTry> {
+  if (!opts.ownerOverride && w.review_verdict && w.review_verdict !== "approve") {
+    const reason = `held: fraud review verdict=${w.review_verdict} score=${w.risk_score ?? "?"} (admin retry can override)`;
+    await logPayoutSkip(sb, w.id, reason);
+    return { paid: false, skipped: reason };
+  }
+  const pool = await loadPool(sb);
+  const gate = payoutGate(pool);
+  if (!gate.covered) {
+    const reason = `pool insufficient: poolTotal=${pool.poolTotal} paidOut=${pool.paidOut} reserved=${pool.reserved} feesPaid=${pool.feesPaid} headroom=${gate.headroom} feeNeeded=${gate.feeNeeded} shortfall=${gate.shortfall} amount=${w.amount}`;
+    await logPayoutSkip(sb, w.id, reason);
+    return { paid: false, skipped: reason };
+  }
+  return { paid: await attemptAutoPayout(sb, w.id, w.address, Number(w.amount), w.tg_id ?? null) };
+}
+
 /** Retry own pending approved withdrawals (wallet page load). Pool
-    protection still applies: only sends while the pool covers the amount. */
+    protection still applies; stuck processing rows are recovered first,
+    and every skip reason is logged to payout_error. */
 export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
+    const { data: stuck } = await (sb.from("hor_withdrawals") as any)
+      .select("id,payout_error,created_at").eq("tg_id", tg).eq("coin", "gram").eq("status", "processing").limit(5);
+    for (const w of stuck ?? []) await recoverStuckPayout(sb, w);
     const { data: rows } = await (sb.from("hor_withdrawals") as any)
-      .select("id,amount,address,review_verdict").eq("tg_id", tg).eq("coin", "gram").eq("status", "pending")
+      .select("id,tg_id,amount,address,review_verdict,risk_score").eq("tg_id", tg).eq("coin", "gram").eq("status", "pending")
       .order("created_at").limit(5);
     let paid = 0;
     for (const w of rows ?? []) {
-      if (w.review_verdict && w.review_verdict !== "approve") continue;
-      const pool = await loadPool(sb);
-      // This row is already reserved; covered iff the pool (10% of profit)
-      // covers paid + all reservations including this one.
-      if (pool.poolTotal - pool.paidOut - pool.reserved < PAYOUT_FEE_GRAM) continue;
-      if (await attemptAutoPayout(sb, w.id, w.address, Number(w.amount))) paid++;
+      // Sequential: each send consumes amount+fee from the pool, and the
+      // gate is re-checked against fresh pool numbers every time.
+      if ((await tryAutoPayout(sb, w)).paid) paid++;
     }
     return { paid };
   });

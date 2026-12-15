@@ -11,7 +11,8 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { initialRoute, parseStartParam } from "@/lib/start-param";
 import { InlineNotices } from "@/lib/notify";
 import { startI18n } from "@/lib/i18n";
 import BottomNav from "@/components/zro/BottomNav";
@@ -68,8 +69,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         content: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
       },
       { name: "theme-color", content: "#0b0c1a" },
-      { title: "GRAM Miner" },
-      { name: "description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
+      { title: "Bo" },
+      { name: "description", content: "Mine GRAM with mining servers and withdraw to your wallet." },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -95,7 +96,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="ar" dir="rtl" suppressHydrationWarning>
+    <html lang="en" dir="ltr" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -145,20 +146,35 @@ function TelegramChrome() {
     try { if (tg?.isVersionAtLeast?.("8.0")) tg.requestFullscreen?.(); } catch { /* older client */ }
     if (tg?.platform && tg.platform !== "unknown") document.documentElement.classList.add("tg-app");
   }, []);
+  // App-open routing: startapp=101/admin (or a direct /101 web_app link)
+  // lands on the admin panel; first visit otherwise goes to welcome.
+  // The start_param is polled briefly because the Telegram SDK can populate
+  // it after mount, and URL sources are checked too. `adminHandled` is
+  // in-memory per app open — reopening with startapp=101 works every time
+  // (the old sessionStorage flag blocked every open after the first).
+  const adminHandled = useRef(false);
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   useEffect(() => {
-    // First visit goes through the welcome screen, which also caches every image.
-    // The admin panel (/101) skips it so owners land straight on it.
-    const sp = String((window as any).Telegram?.WebApp?.initDataUnsafe?.start_param ?? "");
-    const toAdmin = pathname === "/101" || sp === "101" || sp === "admin";
-    if (pathname !== "/welcome" && !toAdmin && !localStorage.getItem("zro_welcomed")) router.navigate({ to: "/welcome" });
-  }, [pathname, router]);
-  useEffect(() => {
-    // Inside Telegram there is no address bar: t.me/<bot>?startapp=101 opens the admin panel.
-    const sp = String((window as any).Telegram?.WebApp?.initDataUnsafe?.start_param ?? "");
-    if ((sp === "101" || sp === "admin") && !sessionStorage.getItem("zro_admin_opened")) {
-      sessionStorage.setItem("zro_admin_opened", "1");
-      router.navigate({ to: "/101" });
-    }
+    let stop = false;
+    const check = () => {
+      if (stop) return true;
+      const sp = parseStartParam({
+        sdkStartParam: (window as any).Telegram?.WebApp?.initDataUnsafe?.start_param,
+        search: window.location.search, hash: window.location.hash,
+      });
+      const to = initialRoute({
+        pathname: pathnameRef.current, startParam: sp,
+        welcomed: !!localStorage.getItem("zro_welcomed"), adminHandled: adminHandled.current,
+      });
+      if (to === "/101" || pathnameRef.current === "/101") adminHandled.current = true;
+      if (to) router.navigate({ to });
+      return !!sp; // keep polling only while the SDK may still deliver it
+    };
+    if (check()) return;
+    const id = setInterval(() => { if (check()) clearInterval(id); }, 150);
+    const timeout = setTimeout(() => clearInterval(id), 3000);
+    return () => { stop = true; clearInterval(id); clearTimeout(timeout); };
   }, [router]);
   useEffect(() => {
     const bb = (window as any).Telegram?.WebApp?.BackButton;

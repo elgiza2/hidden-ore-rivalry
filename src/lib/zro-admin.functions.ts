@@ -1,9 +1,9 @@
 // Admin panel (/101). Owners (by verified Telegram username) see everything;
 // task admins (hor_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
-import { OWNER_TG_IDS, OWNER_USERNAMES, PREVIEW_PLAYER_ID, attemptAutoPayout, db, loadPool, recordProfit, verifyUser } from "./zro.functions";
+import { OWNER_TG_IDS, OWNER_USERNAMES, PREVIEW_PLAYER_ID, db, loadPool, recordProfit, recoverStuckPayout, tryAutoPayout, verifyUser } from "./zro.functions";
 import { APP_VERSION } from "./zro-brand";
-import { PAYOUT_FEE_GRAM, liabilitiesState, round } from "./hor-economy";
+import { liabilitiesState, round } from "./hor-economy";
 
 type Input = { initData: string };
 type Role = "owner" | "tasks" | null;
@@ -109,11 +109,11 @@ export const adminPool = createServerFn({ method: "POST" }).inputValidator((i: I
     const pool = await loadPool(sb);
     let { data: pending, error } = await (sb.from("hor_withdrawals") as any)
       .select("id,tg_id,coin,amount,address,created_at,risk_score,risk_reasons,review_verdict,payout_error")
-      .eq("status", "pending").order("created_at");
+      .in("status", ["pending", "processing"]).order("created_at");
     if (error) { // payout_error column not migrated yet
       ({ data: pending } = await (sb.from("hor_withdrawals") as any)
         .select("id,tg_id,coin,amount,address,created_at,risk_score,risk_reasons,review_verdict")
-        .eq("status", "pending").order("created_at"));
+        .in("status", ["pending", "processing"]).order("created_at"));
     }
     const [{ data: balances }, { data: outs }] = await Promise.all([
       sb.from("hor_users").select("gram"),
@@ -123,7 +123,7 @@ export const adminPool = createServerFn({ method: "POST" }).inputValidator((i: I
       (balances ?? []).reduce((a: number, r: any) => a + Number(r.gram), 0),
       (outs ?? []).reduce((a: number, r: any) => a + Number(r.amount), 0),
       pool.poolTotal, pool.paidOut);
-    return { pool, pending: pending ?? [], liabilities };
+    return { pool, pending: pending ?? [], liabilities, withdrawalsChannel: process.env["WITHDRAWALS_CHANNEL_ID"] || "@bogramio" };
   });
 
 /** Owners log ad-network revenue (or any off-chain profit) into the ledger. */
@@ -160,10 +160,28 @@ export const adminRetryPayout = createServerFn({ method: "POST" }).inputValidato
   .handler(async ({ data }) => {
     await need(data.initData, "owner");
     const sb = await db();
-    const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", data.id).eq("status", "pending").maybeSingle();
-    if (!w) throw new Error("الطلب ده اتعالج قبل كده");
-    const pool = await loadPool(sb);
-    if (pool.poolTotal - pool.paidOut - pool.reserved < PAYOUT_FEE_GRAM) throw new Error("الصندوق مش مكفي المبلغ ده");
-    const paid = await attemptAutoPayout(sb, w.id, w.address, Number(w.amount));
-    return { paid };
+    const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", data.id).maybeSingle();
+    if (!w || (w.status !== "pending" && w.status !== "processing")) throw new Error("الطلب ده اتعالج قبل كده");
+    if (w.status === "processing" && !(await recoverStuckPayout(sb, w))) throw new Error("الإرسال شغال دلوقتي، استنى شوية");
+    // Owner override bypasses the fraud hold only; pool gate still applies
+    // and a pool skip is logged to payout_error with the numbers.
+    const r = await tryAutoPayout(sb, w, { ownerOverride: true });
+    if (r.skipped) throw new Error(`الصندوق مش مكفي — ${r.skipped}`);
+    return { paid: r.paid };
+  });
+
+/** Owner test post to the withdrawals proof channel (WITHDRAWALS_CHANNEL_ID
+    Lovable secret; the bot must be a channel admin). */
+export const adminTestChannelPost = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    await need(data.initData, "owner");
+    const channel = process.env["WITHDRAWALS_CHANNEL_ID"] || "@bogramio";
+    const token = process.env["ZRO_BOT_TOKEN"];
+    if (!token) throw new Error("bot token missing");
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: channel, parse_mode: "HTML", text: "<b>Bo withdrawals</b>\n\nEvery paid withdrawal is posted here with its transaction proof." }),
+    });
+    if (!r.ok) throw new Error(`Telegram رفض النشر (${r.status}): ${(await r.text()).slice(0, 200)}`);
+    return { ok: true };
   });

@@ -15,9 +15,9 @@ export const Route = createFileRoute("/servers")({
   component: ServersPage,
   head: () => ({
     meta: [
-      { title: "السيرفرات — GRAM Miner" },
+      { title: "السيرفرات — Bo" },
       { name: "description", content: "سيرفرات تعدين GRAM: رقّي سيرفرك وعدّن أسرع." },
-      { property: "og:title", content: "السيرفرات — GRAM Miner" },
+      { property: "og:title", content: "السيرفرات — Bo" },
       { property: "og:description", content: "سيرفرات تعدين GRAM: رقّي سيرفرك وعدّن أسرع." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
