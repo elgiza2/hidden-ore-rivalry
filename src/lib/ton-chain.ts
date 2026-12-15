@@ -60,7 +60,7 @@ async function tonapi(path: string, init: RequestInit = {}): Promise<any> {
 }
 async function toncenter(path: string, init: RequestInit = {}): Promise<any> {
   const sep = path.includes("?") ? "" : "?";
-  const r = await fetchRetry(`https://toncenter.com/api/v2/${path}${sep}${toncenterKey()}`);
+  const r = await fetchRetry(`https://toncenter.com/api/v2/${path}${sep}${toncenterKey()}`, init);
   if (!r.ok) throw new Error(`toncenter ${path} -> ${r.status}`);
   const j = await r.json();
   if (j?.ok === false) throw new Error(`toncenter ${path}: ${j.error ?? "error"}`);
@@ -84,7 +84,13 @@ export async function chainWalletState(address: string): Promise<{ deployed: boo
   const viaToncenter = async () => {
     const info = await toncenter(`getAddressInformation?address=${encodeURIComponent(address)}`);
     if (info?.state !== "active") return { deployed: false, seqno: 0 };
-    const j = await toncenter(`runGetMethod?address=${encodeURIComponent(address)}&method=seqno&stack=%5B%5D`);
+    // runGetMethod is POST-only on toncenter v2: GET returns 404 for every
+    // address form (UQ/EQ/raw — verified live 2026-12-15, seqno 0x36=54,
+    // matching tonapi /v2/wallet/{addr}/seqno which is the fallback below).
+    const j = await toncenter("runGetMethod", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address, method: "seqno", stack: [] }),
+    });
     if (j?.exit_code != null && j.exit_code !== 0) throw new Error(`toncenter seqno exit_code ${j.exit_code}`);
     const v = j?.stack?.[0]?.[1];
     if (v == null) throw new Error("toncenter seqno: empty stack");
