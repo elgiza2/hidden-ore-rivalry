@@ -22,6 +22,8 @@ import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ApiPublicCommunityFirstRouteImport } from './routes/api/public/community/first'
 import { Route as ApiPublicContestsTickRouteImport } from './routes/api/public/contests/tick'
+import { Route as ApiPublicOfferBroadcastRouteImport } from './routes/api/public/offer/broadcast'
+import { Route as ApiPublicOfferCommunityRouteImport } from './routes/api/public/offer/community'
 import { Route as ApiPublicPayoutRetryRouteImport } from './routes/api/public/payout/retry'
 import { Route as ApiPublicZroBotRouteImport } from './routes/api/public/zro/bot'
 
@@ -90,6 +92,16 @@ const ApiPublicContestsTickRoute = ApiPublicContestsTickRouteImport.update({
   path: '/api/public/contests/tick',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicOfferBroadcastRoute = ApiPublicOfferBroadcastRouteImport.update({
+  id: '/api/public/offer/broadcast',
+  path: '/api/public/offer/broadcast',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicOfferCommunityRoute = ApiPublicOfferCommunityRouteImport.update({
+  id: '/api/public/offer/community',
+  path: '/api/public/offer/community',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicPayoutRetryRoute = ApiPublicPayoutRetryRouteImport.update({
   id: '/api/public/payout/retry',
   path: '/api/public/payout/retry',
@@ -115,6 +127,8 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
+  '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
@@ -132,6 +146,8 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
+  '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
@@ -150,6 +166,8 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
+  '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
   '/api/public/zro/bot': typeof ApiPublicZroBotRoute
 }
@@ -169,6 +187,8 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
+    | '/api/public/offer/broadcast'
+    | '/api/public/offer/community'
     | '/api/public/payout/retry'
     | '/api/public/zro/bot'
   fileRoutesByTo: FileRoutesByTo
@@ -186,6 +206,8 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
+    | '/api/public/offer/broadcast'
+    | '/api/public/offer/community'
     | '/api/public/payout/retry'
     | '/api/public/zro/bot'
   id:
@@ -203,6 +225,8 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
+    | '/api/public/offer/broadcast'
+    | '/api/public/offer/community'
     | '/api/public/payout/retry'
     | '/api/public/zro/bot'
   fileRoutesById: FileRoutesById
@@ -221,6 +245,8 @@ export interface RootRouteChildren {
   WelcomeRoute: typeof WelcomeRoute
   ApiPublicCommunityFirstRoute: typeof ApiPublicCommunityFirstRoute
   ApiPublicContestsTickRoute: typeof ApiPublicContestsTickRoute
+  ApiPublicOfferBroadcastRoute: typeof ApiPublicOfferBroadcastRoute
+  ApiPublicOfferCommunityRoute: typeof ApiPublicOfferCommunityRoute
   ApiPublicPayoutRetryRoute: typeof ApiPublicPayoutRetryRoute
   ApiPublicZroBotRoute: typeof ApiPublicZroBotRoute
 }
@@ -318,6 +344,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicContestsTickRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/offer/broadcast': {
+      id: '/api/public/offer/broadcast'
+      path: '/api/public/offer/broadcast'
+      fullPath: '/api/public/offer/broadcast'
+      preLoaderRoute: typeof ApiPublicOfferBroadcastRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/offer/community': {
+      id: '/api/public/offer/community'
+      path: '/api/public/offer/community'
+      fullPath: '/api/public/offer/community'
+      preLoaderRoute: typeof ApiPublicOfferCommunityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/payout/retry': {
       id: '/api/public/payout/retry'
       path: '/api/public/payout/retry'
@@ -349,6 +389,8 @@ const rootRouteChildren: RootRouteChildren = {
   WelcomeRoute: WelcomeRoute,
   ApiPublicCommunityFirstRoute: ApiPublicCommunityFirstRoute,
   ApiPublicContestsTickRoute: ApiPublicContestsTickRoute,
+  ApiPublicOfferBroadcastRoute: ApiPublicOfferBroadcastRoute,
+  ApiPublicOfferCommunityRoute: ApiPublicOfferCommunityRoute,
   ApiPublicPayoutRetryRoute: ApiPublicPayoutRetryRoute,
   ApiPublicZroBotRoute: ApiPublicZroBotRoute,
 }

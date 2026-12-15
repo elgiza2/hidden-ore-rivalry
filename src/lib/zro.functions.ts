@@ -7,7 +7,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS,
-  AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
+  AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
@@ -531,11 +531,40 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
     return dto(await save(sb, row, { gram: round(Number(row.gram) + TASK_REWARD_GRAM) }));
   });
 
+/** Offer progress: verified referrals in window minus counts already claimed
+ *  (claim rows in hor_payments kind 'O', ref = count reset by that claim). */
+async function offerProgress(sb: Sb, tg: number): Promise<number> {
+  const { count } = await sb.from("hor_users").select("tg_id", { count: "exact", head: true })
+    .eq("ref_by", tg).gte("verified_at" as any, OFFER_START).lt("verified_at" as any, OFFER_END);
+  const { data: claims } = await sb.from("hor_payments").select("ref")
+    .eq("tg_id", tg).eq("kind", "O").gte("created_at", OFFER_START);
+  const claimed = (claims ?? []).reduce((a: number, c: any) => a + (Number(c.ref) || 0), 0);
+  return Math.max(0, (count ?? 0) - claimed);
+}
+
+/** Claim ONE offer tier (no stacking): credits that tier only and resets
+ *  the offer referral count to 0. Waiting instead keeps counting up. */
+export const zroClaimOffer = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb, row, tg } = await loadUser(data.initData);
+    if (!offerActive()) throw new Error("العرض خلص");
+    const progress = await offerProgress(sb, tg);
+    const tier = offerClaimTier(progress);
+    if (!tier) throw new Error("لسه موصلتش لأول مستوى (10 إحالات موثقة)");
+    const ins = await sb.from("hor_payments").insert({
+      memo: `OFFER-CLAIM-${tg}-${Date.now()}`, tg_id: tg, kind: "O",
+      ref: String(progress), amount: -tier.gram,
+    });
+    if (ins.error) throw new Error("حاول تاني");
+    const saved = await save(sb, row, { gram: round(Number(row.gram) + tier.gram) } as Row);
+    return { me: dto(saved), claimed: tier.gram, at: tier.at };
+  });
+
 export const zroInvites = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
     const { count } = await sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("ref_by", tg);
-    return { count: count ?? 0, tg };
+    return { count: count ?? 0, tg, offerVerified: await offerProgress(sb, tg), offerEndsAt: OFFER_END, offerActive: offerActive() };
   });
 
 /** Receiving wallet for activation/server/task-listing payments. */

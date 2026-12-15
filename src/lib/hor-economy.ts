@@ -13,6 +13,31 @@ export const VERIFY_FEE_GRAM = 0.05;
 export const TASK_REWARD_GRAM = 0.001;
 /** Flat GRAM reward paid to the inviter for each invited friend. */
 export const INVITE_REWARD_GRAM = 0.001;
+
+/** 7-day referral offer (Hamza 2026-12-15 21:18 Cairo -> Dec 22 21:18 Cairo).
+ *  Cumulative milestones per 100 verified referrals (invitee paid the
+ *  verification fee inside the window): 10 -> 0.10, 20 -> 0.25, 50 -> 0.6,
+ *  100 -> 1.5. NO stacking («مفيش تجميع»): the user claims ONE tier with the
+ *  claim button (or waits for a higher tier); claiming credits that tier
+ *  only and resets the offer referral count to 0 for a new cycle. */
+export const OFFER_START = "2026-12-15T19:18:00.000Z";
+export const OFFER_END = "2026-12-22T19:18:00.000Z";
+export const OFFER_TIERS = [
+  { at: 10, total: 0.1 },
+  { at: 20, total: 0.25 },
+  { at: 50, total: 0.6 },
+  { at: 100, total: 1.5 },
+] as const;
+export const offerActive = (now = Date.now()) =>
+  now >= Date.parse(OFFER_START) && now < Date.parse(OFFER_END);
+/** Highest tier claimable at n verified referrals since last claim, or null. */
+export function offerClaimTier(n: number): { at: number; gram: number } | null {
+  if (n >= 100) return { at: 100, gram: 1.5 };
+  if (n >= 50) return { at: 50, gram: 0.6 };
+  if (n >= 20) return { at: 20, gram: 0.25 };
+  if (n >= 10) return { at: 10, gram: 0.1 };
+  return null;
+}
 /** Price of listing your own task for 24 hours, in GRAM. */
 export const TASK_LISTING_GRAM = 1;
 

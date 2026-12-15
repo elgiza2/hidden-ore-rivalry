@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Trophy } from "lucide-react";
 import { toast } from "@/lib/notify";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
@@ -9,7 +9,7 @@ import InviteCard from "@/components/zro/InviteCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { TASK_LISTING_GRAM, TASK_REWARD_GRAM } from "@/lib/hor-economy";
-import { zroAddTask, zroClaimTask, zroInvites, zroTasks } from "@/lib/zro.functions";
+import { zroAddTask, zroClaimOffer, zroClaimTask, zroInvites, zroTasks } from "@/lib/zro.functions";
 import SponsoredTask from "@/components/zro/SponsoredTask";
 
 export const Route = createFileRoute("/rewards")({
@@ -57,6 +57,7 @@ function FriendsPage() {
 
   return (
     <ZroPage>
+      {inv.data?.offerActive && <OfferBanner verified={inv.data.offerVerified ?? 0} endsAt={inv.data.offerEndsAt} />}
       <InviteCard link={`https://t.me/Ceyominibot?startapp=ref_${inv.data?.tg ?? (typeof window !== "undefined" ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "" : "")}`} count={inv.data?.count ?? 0} />
 
       <Link to="/contests" className="bg-hero pressable flex items-center gap-3 rounded-[24px] p-4">
@@ -133,5 +134,53 @@ function AddTask() {
       <span className="flex-1 text-start font-display text-sm font-bold">أضف مهمتك</span>
       <Amount value={String(TASK_LISTING_GRAM)} />
     </button>
+  );
+}
+
+/** 7-day referral offer banner: spaced tiers, progress, countdown. */
+function OfferBanner({ verified, endsAt }: { verified: number; endsAt: string }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60_000); return () => clearInterval(t); }, []);
+  const left = Math.max(0, Date.parse(endsAt) - Date.now());
+  const days = Math.floor(left / 86_400_000), hours = Math.floor((left % 86_400_000) / 3_600_000);
+  const tiers = [
+    { at: 10, total: "0.10" }, { at: 20, total: "0.25" },
+    { at: 50, total: "0.6" }, { at: 100, total: "1.5" },
+  ];
+  const inCycle = verified;
+  const qc = useQueryClient();
+  const { set } = useZro();
+  const claimable = verified >= 100 ? "1.5" : verified >= 50 ? "0.6" : verified >= 20 ? "0.25" : verified >= 10 ? "0.10" : null;
+  const claim = async () => {
+    const r = await act(() => zroClaimOffer({ data: { initData: initData() } }));
+    if (r) { set(r.me); qc.invalidateQueries({ queryKey: ["zro-invites"] }); toast.success(`Claimed ${r.claimed} GRAM`); }
+  };
+  return (
+    <div className="bg-hero flex flex-col gap-4 rounded-[24px] p-5">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-display text-lg font-extrabold">7-Day Referral Offer</p>
+        <span className="surface-strong shrink-0 rounded-full px-3 py-1 font-display text-sm font-bold">{days}d {hours}h left</span>
+      </div>
+      <div className="flex flex-col gap-2.5">
+        {tiers.map((t) => (
+          <div key={t.at} className="flex items-center justify-between gap-3">
+            <span className="text-sm">{t.at} verified referrals</span>
+            <span className="flex items-center gap-2">
+              {inCycle >= t.at && <Check className="h-4 w-4 text-success" />}
+              <Amount value={`${t.total} GRAM`} />
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="text-sm">Your verified referrals in this offer: <b>{verified}</b></p>
+      <div className="h-2 overflow-hidden rounded-full bg-black/30">
+        <div className="h-full rounded-full bg-success" style={{ width: `${Math.min(100, inCycle)}%` }} />
+      </div>
+      <p className="text-xs opacity-80">Claim one tier, or wait for a higher one. Claiming resets your offer count to zero.</p>
+      <button type="button" disabled={!claimable} onClick={claim}
+        className="btn-glossy btn-success pressable rounded-full py-2.5 font-display text-sm font-bold disabled:opacity-40">
+        {claimable ? `Claim ${claimable} GRAM` : "Claim (reach 10 verified referrals)"}
+      </button>
+    </div>
   );
 }
