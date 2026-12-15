@@ -67,6 +67,7 @@ create table if not exists public.hor_withdrawals (
   risk_score int,
   risk_reasons text,
   review_verdict text,
+  payout_error text,
   created_at timestamptz not null default now()
 );
 

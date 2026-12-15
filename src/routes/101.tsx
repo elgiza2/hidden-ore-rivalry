@@ -5,7 +5,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
 import { act, initData } from "@/hooks/use-zro";
 import { toast } from "@/lib/notify";
-import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks } from "@/lib/zro-admin.functions";
+import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks } from "@/lib/zro-admin.functions";
 
 export const Route = createFileRoute("/101")({
   component: AdminPage,
@@ -136,6 +136,11 @@ function Pool() {
     const r = await act(() => adminAddProfit({ data: { initData: initData(), amount: Number(amount), source: "ads" } }));
     if (r) { setAmount(""); refresh(); toast.success("اتسجل الربح"); }
   };
+  const retry = async (id: string) => {
+    const r = await act(() => adminRetryPayout({ data: { initData: initData(), id } }));
+    refresh();
+    if (r) toast[r.paid ? "success" : "error"](r.paid ? "اتبعت على المحفظة" : "الإرسال فشل، شوف سبب الخطأ تحت الطلب");
+  };
   const decide = async (id: string, paid: boolean) => {
     const r = await act(() => adminPayoutDecision({ data: { initData: initData(), id, paid } }));
     if (r) { refresh(); toast.success(paid ? "اتعلم مدفوع" : "اترفض ورجع الرصيد"); }
@@ -164,7 +169,15 @@ function Pool() {
                 <p dir="ltr" className="text-start font-display text-sm font-extrabold">{Number(w.amount)} {String(w.coin).toUpperCase()}</p>
                 <p dir="ltr" className="truncate text-start text-[11px] text-muted-foreground">{w.tg_id} · {w.address}</p>
                 {w.risk_reasons && <p className="text-[11px] font-bold text-destructive">مراجعة ({w.risk_score}): {w.risk_reasons}</p>}
+                {!w.risk_reasons && Number(w.amount) > (pool?.available ?? 0) && (
+                  <p className="text-[11px] font-bold text-destructive">مستني: الصندوق المتاح ({pool?.available ?? 0} GRAM) مش مكفي المبلغ — سجّل أرباح أو ادفع يدويًا</p>
+                )}
+                {!w.risk_reasons && Number(w.amount) <= (pool?.available ?? 0) && (
+                  <p className="text-[11px] font-bold text-destructive">مستني: الإرسال التلقائي فشل (محفظة الدفع/الرصيد) — راجع الأسرار واشحن المحفظة</p>
+                )}
+                {w.payout_error && <p dir="ltr" className="text-start text-[11px] font-bold text-destructive">payout_error: {w.payout_error}</p>}
               </div>
+              <button type="button" onClick={() => retry(w.id)} className="btn-glossy btn-invite pressable rounded-full px-3 py-1.5 font-display text-xs font-bold">إعادة إرسال</button>
               <button type="button" onClick={() => decide(w.id, true)} className="btn-glossy btn-success pressable rounded-full px-3 py-1.5 font-display text-xs font-bold">اتدفع</button>
               <button type="button" onClick={() => decide(w.id, false)} className="surface pressable rounded-full px-3 py-1.5 font-display text-xs font-bold text-destructive">رفض</button>
             </div>

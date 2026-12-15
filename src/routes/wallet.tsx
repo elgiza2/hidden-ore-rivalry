@@ -8,7 +8,7 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
 import { CHEST_ADS, CHEST_GRAM } from "@/lib/hor-economy";
-import { zroSetWallet, zroWithdraw } from "@/lib/zro.functions";
+import { zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
 export const Route = createFileRoute("/wallet")({
@@ -31,6 +31,16 @@ function WalletPage() {
   const [sheet, setSheet] = useState(false);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
+  const [history, setHistory] = useState<Array<{ id: string; amount: number; status: string; reason: string | null; createdAt: string; txHash: string | null }>>([]);
+
+  const loadHistory = () => {
+    act(() => zroWithdrawals({ data: { initData: initData() } })).then((rows) => rows && setHistory(rows));
+  };
+  useEffect(() => {
+    loadHistory();
+    // Auto-retry pending approved withdrawals, then refresh the history.
+    act(() => zroRetryWithdrawals({ data: { initData: initData() } })).then((r) => { if (r?.paid) loadHistory(); });
+  }, []);
 
   // Save the connected wallet address on the player's account.
   useEffect(() => {
@@ -42,7 +52,12 @@ function WalletPage() {
   const withdraw = async () => {
     setBusy(true);
     const m = await act(() => zroWithdraw({ data: { initData: initData(), amount: Number(amount) } }));
-    if (m) { set(m); setSheet(false); setAmount(""); toast(m.withdrawPaid ? "السحب اتبعت على محفظتك" : "طلب السحب اتسجل وهيتنفذ تلقائيًا"); }
+    if (m) {
+      set(m); setSheet(false); setAmount(""); loadHistory();
+      toast(m.withdrawPaid ? "السحب اتبعت على محفظتك"
+        : m.withdrawStatus === "review" ? "طلب السحب قيد المراجعة، تابع حالته في سجل السحب"
+        : "طلب السحب قيد المعالجة، تابع حالته في سجل السحب");
+    }
     setBusy(false);
   };
 
@@ -96,6 +111,41 @@ function WalletPage() {
               style={{ width: `${Math.min(100, ((me?.adsToday ?? 0) / CHEST_ADS) * 100)}%` }}
             />
           </div>
+        </div>
+      </Section>
+
+      <Section title="سجل السحب">
+        <div className="surface flex flex-col divide-y divide-border rounded-[24px] px-4">
+          {history.length === 0 && <p className="py-4 text-center text-xs text-muted-foreground">لسه ما سحبتش حاجة</p>}
+          {history.map((w) => {
+            const label = w.status === "paid" ? "وصل ✓"
+              : w.status === "rejected" ? "اترفض ورجع الرصيد"
+              : w.status === "processing" ? "بيتبعت دلوقتي"
+              : w.reason === "review" ? "قيد المراجعة"
+              : "قيد المعالجة";
+            return (
+              <div key={w.id} className="flex items-center gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p dir="ltr" className="text-right font-display text-base font-extrabold tabular-nums">
+                    {formatGram(w.amount)} <span className="text-xs text-accent">GRAM</span>
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {new Date(w.createdAt).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <span className={`rounded-full px-2.5 py-1 font-display text-[11px] font-bold ${w.status === "paid" ? "bg-accent/15 text-accent" : w.status === "rejected" ? "bg-destructive/15 text-destructive" : "bg-foreground/10 text-muted-foreground"}`}>
+                    {label}
+                  </span>
+                  {w.status === "paid" && w.txHash && (
+                    <a href={`https://tonviewer.com/transaction/${w.txHash}`} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-accent underline">
+                      رابط المعاملة
+                    </a>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </Section>
 

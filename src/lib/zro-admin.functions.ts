@@ -1,7 +1,7 @@
 // Admin panel (/101). Owners (by verified Telegram username) see everything;
 // task admins (hor_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
-import { OWNER_USERNAMES, PREVIEW_PLAYER_ID, db, loadPool, recordProfit, verifyUser } from "./zro.functions";
+import { OWNER_USERNAMES, PREVIEW_PLAYER_ID, attemptAutoPayout, db, loadPool, recordProfit, verifyUser } from "./zro.functions";
 import { round } from "./hor-economy";
 
 type Input = { initData: string };
@@ -98,10 +98,15 @@ export const adminPool = createServerFn({ method: "POST" }).inputValidator((i: I
   .handler(async ({ data }) => {
     await need(data.initData, "owner");
     const sb = await db();
-    const [pool, { data: pending }] = await Promise.all([
-      loadPool(sb),
-      (sb.from("hor_withdrawals") as any).select("id,tg_id,coin,amount,address,created_at,risk_score,risk_reasons,review_verdict").eq("status", "pending").order("created_at"),
-    ]);
+    const pool = await loadPool(sb);
+    let { data: pending, error } = await (sb.from("hor_withdrawals") as any)
+      .select("id,tg_id,coin,amount,address,created_at,risk_score,risk_reasons,review_verdict,payout_error")
+      .eq("status", "pending").order("created_at");
+    if (error) { // payout_error column not migrated yet
+      ({ data: pending } = await (sb.from("hor_withdrawals") as any)
+        .select("id,tg_id,coin,amount,address,created_at,risk_score,risk_reasons,review_verdict")
+        .eq("status", "pending").order("created_at"));
+    }
     return { pool, pending: pending ?? [] };
   });
 
@@ -131,4 +136,18 @@ export const adminPayoutDecision = createServerFn({ method: "POST" }).inputValid
       if (u) await sb.from("hor_users").update({ [w.coin]: round(Number((u as any)[w.coin]) + Number(w.amount)) } as any).eq("tg_id", w.tg_id);
     }
     return { ok: true };
+  });
+
+/** Owner retry: re-attempt the on-chain auto-send for one pending payout.
+    Pool protection still applies; failure reason lands in payout_error. */
+export const adminRetryPayout = createServerFn({ method: "POST" }).inputValidator((i: Input & { id: string }) => i)
+  .handler(async ({ data }) => {
+    await need(data.initData, "owner");
+    const sb = await db();
+    const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", data.id).eq("status", "pending").maybeSingle();
+    if (!w) throw new Error("الطلب ده اتعالج قبل كده");
+    const pool = await loadPool(sb);
+    if (pool.poolTotal - pool.paidOut - pool.reserved < 0) throw new Error("الصندوق مش مكفي المبلغ ده");
+    const paid = await attemptAutoPayout(sb, w.id, w.address, Number(w.amount));
+    return { paid };
   });

@@ -288,27 +288,77 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     await sb.from("hor_withdrawals").update({
       risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null, review_verdict: review.verdict,
     } as any).eq("id", w.data.id);
-    let paid = false;
-    if (review.verdict === "approve" && amount <= pool.available) {
-      // Claim pending -> processing so parallel requests can't double-send.
-      const claim = await sb.from("hor_withdrawals").update({ status: "processing" })
-        .eq("id", w.data.id).eq("status", "pending").select("id");
-      if (claim.data?.length) {
-        try {
-          const { sendGramPayout } = await import("./payout.server");
-          const txHash = await sendGramPayout(row.wallet_address, amount);
-          const done = await sb.from("hor_withdrawals")
-            .update({ status: "paid", tx_hash: txHash } as any).eq("id", w.data.id).eq("status", "processing");
-          // tx_hash column may not exist until auto-payout.sql runs; retry without it.
-          if (done.error) await sb.from("hor_withdrawals").update({ status: "paid" }).eq("id", w.data.id).eq("status", "processing");
-          paid = true;
-        } catch (e) {
-          console.error("auto payout failed, back to pending", e);
-          await sb.from("hor_withdrawals").update({ status: "pending" }).eq("id", w.data.id).eq("status", "processing");
-        }
-      }
+    const paid = review.verdict === "approve" && amount <= pool.available
+      ? await attemptAutoPayout(sb, w.data.id, row.wallet_address, amount)
+      : false;
+    return {
+      ...dto(saved), withdrawPaid: paid,
+      withdrawStatus: paid ? "paid" : review.verdict !== "approve" ? "review" : "processing",
+    };
+  });
+
+/** Claim + send one pending withdrawal on-chain. On failure it returns to
+    pending with payout_error recorded (visible in /101) so the cause is
+    never silent. Returns true only when actually paid. */
+export async function attemptAutoPayout(sb: Sb, id: string, address: string, amount: number): Promise<boolean> {
+  const claim = await sb.from("hor_withdrawals").update({ status: "processing" })
+    .eq("id", id).eq("status", "pending").select("id");
+  if (!claim.data?.length) return false;
+  try {
+    const { sendGramPayout } = await import("./payout.server");
+    const txHash = await sendGramPayout(address, amount);
+    const done = await sb.from("hor_withdrawals")
+      .update({ status: "paid", tx_hash: txHash, payout_error: null } as any).eq("id", id).eq("status", "processing");
+    if (done.error) await sb.from("hor_withdrawals").update({ status: "paid" }).eq("id", id).eq("status", "processing");
+    return true;
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("auto payout failed, back to pending", msg);
+    const back = await sb.from("hor_withdrawals")
+      .update({ status: "pending", payout_error: msg.slice(0, 500) } as any).eq("id", id).eq("status", "processing");
+    if (back.error) await sb.from("hor_withdrawals").update({ status: "pending" }).eq("id", id).eq("status", "processing");
+    return false;
+  }
+}
+
+/** Retry own pending approved withdrawals (wallet page load). Pool
+    protection still applies: only sends while the pool covers the amount. */
+export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb, tg } = await loadUser(data.initData);
+    const { data: rows } = await (sb.from("hor_withdrawals") as any)
+      .select("id,amount,address,review_verdict").eq("tg_id", tg).eq("coin", "gram").eq("status", "pending")
+      .order("created_at").limit(5);
+    let paid = 0;
+    for (const w of rows ?? []) {
+      if (w.review_verdict && w.review_verdict !== "approve") continue;
+      const pool = await loadPool(sb);
+      // This row is already reserved; covered iff the pool (10% of profit)
+      // covers paid + all reservations including this one.
+      if (pool.poolTotal - pool.paidOut - pool.reserved < 0) continue;
+      if (await attemptAutoPayout(sb, w.id, w.address, Number(w.amount))) paid++;
     }
-    return { ...dto(saved), withdrawPaid: paid };
+    return { paid };
+  });
+
+/** Own withdrawal history for the wallet page: amount, status, date, and
+    the explorer tx hash once paid. Pending rows say why they wait (review
+    vs processing) without leaking internal pool numbers. */
+export const zroWithdrawals = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb, tg } = await loadUser(data.initData);
+    const { data: rows } = await (sb.from("hor_withdrawals") as any)
+      .select("id,amount,status,created_at,tx_hash,review_verdict")
+      .eq("tg_id", tg).eq("coin", "gram")
+      .order("created_at", { ascending: false }).limit(50);
+    return (rows ?? []).map((w: Row) => ({
+      id: w.id as string,
+      amount: Number(w.amount),
+      status: w.status as string,
+      reason: w.status === "pending" && w.review_verdict && w.review_verdict !== "approve" ? "review" : null,
+      createdAt: w.created_at as string,
+      txHash: (w.tx_hash as string | null) ?? null,
+    }));
   });
 
 export const zroTasks = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
