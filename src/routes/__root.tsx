@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { initData } from "@/hooks/use-zro";
-import { zroDraw, zroInvites, zroMe, zroSeason, zroTasks } from "@/lib/zro.functions";
+import { zroContests, zroInvites, zroMe, zroTasks } from "@/lib/zro.functions";
 import {
   Outlet,
   Link,
@@ -27,8 +27,8 @@ function NotFoundComponent() {
       <div className="max-w-md text-center">
         <h1 className="font-display text-7xl font-extrabold">404</h1>
         <p className="mt-2 text-sm text-muted-foreground">الصفحة دي مش موجودة.</p>
-        <Link to="/" className="roll-button mt-6 inline-flex rounded-full px-6 py-2.5 font-display font-bold">
-          ارجع للوحة
+        <Link to="/" className="btn-glossy btn-accent mt-6 inline-flex rounded-full px-6 py-2.5 font-display font-bold">
+          ارجع للتعدين
         </Link>
       </div>
     </div>
@@ -50,7 +50,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             router.invalidate();
             reset();
           }}
-          className="roll-button mt-6 inline-flex rounded-full px-6 py-2.5 font-display font-bold"
+          className="btn-glossy btn-accent mt-6 inline-flex rounded-full px-6 py-2.5 font-display font-bold"
         >
           حاول تاني
         </button>
@@ -67,9 +67,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "viewport",
         content: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
       },
-      { name: "theme-color", content: "#0b0c1a" },
-      { title: "ZRO" },
-      { name: "description", content: "ارمي النرد، حرك قطعتك، واجمع ZRO." },
+      { name: "theme-color", content: "#0a0a08" },
+      { title: "GRAM Miner" },
+      { name: "description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
@@ -130,10 +130,10 @@ function TelegramChrome() {
     const d = { data: { initData: initData() } };
     const pre = [
       ["zro-me", () => zroMe(d)], ["zro-tasks", () => zroTasks(d)], ["zro-invites", () => zroInvites(d)],
-      ["zro-draw", () => zroDraw(d)], ["zro-season", () => zroSeason(d)],
+      ["hor-contests", () => zroContests(d)],
     ] as const;
     for (const [k, fn] of pre) qc.prefetchQuery({ queryKey: [k], queryFn: fn as () => Promise<unknown> });
-    for (const r of ["/", "/rewards", "/wallet", "/season", "/games", "/spin", "/store"]) router.preloadRoute({ to: r as any }).catch(() => {});
+    for (const r of ["/", "/servers", "/contests", "/rewards", "/wallet"]) router.preloadRoute({ to: r as any }).catch(() => {});
   }, [qc, router]);
   // Start after hydration settles so translated text never clashes with server HTML.
   useEffect(() => { const id = setTimeout(startI18n, 400); return () => clearTimeout(id); }, []);

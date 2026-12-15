@@ -1,1 +1,1 @@
-export const APP_NAME = "ZRO";
+export const APP_NAME = "GRAM Miner";

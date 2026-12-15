@@ -1,10 +1,10 @@
-import { ENERGY_ICON, ZRO_ICON } from "@/lib/zro-assets";
-import { formatZro } from "@/lib/zro-format";
+import { GRAM_ICON } from "@/lib/zro-assets";
+import { formatGram } from "@/lib/zro-format";
 import type { TelegramUserInfo } from "@/lib/telegram-user";
 
-type Props = { user: TelegramUserInfo | null; energy: number; zro: number };
+type Props = { user: TelegramUserInfo | null; gram: number };
 
-export default function ProfileHeader({ user, energy, zro }: Props) {
+export default function ProfileHeader({ user, gram }: Props) {
   const name = user ? [user.first_name, user.last_name].filter(Boolean).join(" ") : "";
   const initial = (name || "?").trim().charAt(0).toUpperCase();
 
@@ -28,15 +28,9 @@ export default function ProfileHeader({ user, energy, zro }: Props) {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
-        <div className="surface-strong flex h-8 items-center gap-1 rounded-full px-2.5">
-          <img src={ENERGY_ICON} alt="طاقة" className="h-4 w-4" />
-          <span className="font-display text-sm font-bold tabular-nums">{energy}</span>
-        </div>
-        <div className="surface-strong flex h-8 items-center gap-1 rounded-full pl-1 pr-2.5">
-          <img src={ZRO_ICON} alt="ZRO" className="h-6 w-6 rounded-full" />
-          <span className="font-display text-sm font-bold tabular-nums">{formatZro(zro)}</span>
-        </div>
+      <div className="surface-strong flex h-8 shrink-0 items-center gap-1 rounded-full pl-1 pr-2.5">
+        <img src={GRAM_ICON} alt="GRAM" className="h-6 w-6 rounded-full" />
+        <span className="font-display text-sm font-bold tabular-nums">{formatGram(gram)}</span>
       </div>
     </div>
   );

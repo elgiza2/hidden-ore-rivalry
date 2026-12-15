@@ -29,11 +29,12 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 
-- ZRO game rules (energy, roll cost, regen, tile rewards, path layout) live only in src/lib/zro-board.ts as pure functions with tests, so UI and a future server can share them.
-- All ZRO images are imported through src/lib/zro-assets.ts so pages never reference image files directly.
-- Board tiles are CSS-transformed squares (rotateX/rotateZ) drawn by the `tile*` utilities in styles.css; z-order is by tile index so nearer tiles overlap farther ones.
-- TON wallet connect is loaded lazily via src/hooks/use-ton-wallet.ts (browser-only lib); games come from the public GameMonetize feed fetched client-side.
-- Browser and server Supabase clients both use the project-linked backend from env; the app now uses fresh hor_* tables (hor-schema.sql in repo root) in the shared Supabase project; never drop or rename other apps' tables. Real GRAM payouts are funded by 10% of profit (hor_profit_ledger); contests run on a 14-day auto cycle (src/lib/hor-economy.ts).
-- Game play-time rewards live only in src/lib/zro-play.ts (pure, tested); the server measures play time from zro_users.game_started_at so clients can't fake minutes.
+- GRAM Miner is GRAM mining ONLY: activation (0.08 GRAM), mining servers, claim, clicked ads + daily chest, invites, tasks (flat 0.005 GRAM), biweekly contests, GRAM withdrawals. No dice/board, spin, games, season, lucky draw, bundles, premium pass, energy/XP, or second coin — do not re-add them. Old routes /games, /spin, /season redirect to /; /store redirects to /servers.
+- Economy constants (activation fee, min withdraw, ad gap, task/invite rewards, servers, pool, contests) live only in src/lib/hor-economy.ts as pure functions with tests, shared by UI and server.
+- The payout pool is internal data: pool/profit numbers appear only in server code and admin /101, never in user-facing UI, and contest prizes are shown only as "up to 10,000 GRAM" (no profit-derived estimates).
+- Payments are memo kinds V (activation) / S (server) / T (task listing) only, memo `GRAM-<kind>-<ref>-<tg>-<nonce>`, verified on-chain in zroPayConfirm.
+- All app images are imported through src/lib/zro-assets.ts so pages never reference image files directly. Internal file/function names keep the legacy zro prefix; nothing user-facing may say ZRO.
+- TON wallet connect is loaded lazily via src/hooks/use-ton-wallet.ts (browser-only lib).
+- Browser and server Supabase clients both use the project-linked backend from env; the app uses hor_* tables (hor-schema.sql in repo root) in the shared Supabase project; never drop or rename other apps' tables. Real GRAM payouts are funded by 10% of profit (hor_profit_ledger); contests run on a 14-day auto cycle (src/lib/hor-economy.ts). Legacy columns/tables (zro/energy/xp/spins/premium/game_*, season/draw tables, reward_energy) are unused — leave them in the DB.
 - Full-screen views take over Telegram's Back button through src/lib/tg-back.ts (setBackOverride); the root back handler checks it before navigating.
 - Arabic is the i18n key language; Persian output shares the Arabic script, so never detect "untranslated" by script alone — track dictionary misses.

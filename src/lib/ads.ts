@@ -1,7 +1,7 @@
 /* AdsGram ads (SDK sad.min.js loaded in the root head) with the existing
    Monetag zone as fallback. Three AdsGram blocks, one per placement:
-   reward (main watch button), interstitial (spin/energy/store), task
-   (sponsored-task web component on the rewards page — never init/show).
+   reward (main watch button), interstitial (navigation), task
+   (sponsored-task web component on the friends page — never init/show).
    Click condition: a reward only counts if the player tapped the ad itself.
    Neither network exposes a click event, so a tap is detected by the app
    losing visibility/focus while the ad is showing (the ad link opens). */

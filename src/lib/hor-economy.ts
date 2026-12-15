@@ -1,8 +1,25 @@
-// Pure economy rules for the real-payout layer (hor_* tables): mining servers,
-// the 10% payout pool and the two biweekly contests. Shared by UI and server.
-import { round } from "./zro-board";
+// Pure economy rules for the GRAM mining app (hor_* tables): mining servers,
+// activation, ads/tasks, the internal payout pool and the two biweekly
+// contests. Shared by UI and server. GRAM is the only coin.
 
-/** Share of every profit GRAM that funds real payouts: 10 profit -> 1 payout. */
+/** Round a GRAM amount to 6 decimal places (the balance precision). */
+export const round = (n: number) => Math.round(n * 1e6) / 1e6;
+
+/** One-time GRAM activation fee; mining/earning starts after it is paid. */
+export const VERIFY_FEE_GRAM = 0.08;
+/** Smallest GRAM amount a player can withdraw. */
+export const MIN_WITHDRAW = 2;
+/** Seconds a player must wait between two rewarded ads. */
+export const AD_GAP_SECONDS = 15;
+/** Flat GRAM reward for completing one task (hor_tasks.reward_energy is legacy, unused). */
+export const TASK_REWARD_GRAM = 0.005;
+/** Flat GRAM reward paid to the inviter for each invited friend. */
+export const INVITE_REWARD_GRAM = 0.001;
+/** Price of listing your own task for 24 hours, in GRAM. */
+export const TASK_LISTING_GRAM = 1;
+
+/** Share of every profit GRAM that funds real payouts: 10 profit -> 1 payout.
+ *  Internal only — never shown in the user-facing UI (admin /101 only). */
 export const POOL_SHARE = 0.1;
 /** Contest prize cap per contest per 14-day cycle, in GRAM. */
 export const CONTEST_PRIZE_CAP_GRAM = 10_000;

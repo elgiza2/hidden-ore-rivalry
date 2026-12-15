@@ -1,14 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import BoardPage from "@/components/zro/BoardPage";
+import MinePage from "@/components/zro/MinePage";
 
 export const Route = createFileRoute("/")({
-  component: BoardPage,
+  component: MinePage,
   head: () => ({
     meta: [
-      { title: "ZRO — ارمي النرد واجمع ZRO" },
-      { name: "description", content: "لوحة تعدين ZRO: ارمي النرد، حرك قطعتك، واجمع ZRO وطاقة وXP." },
-      { property: "og:title", content: "ZRO — ارمي النرد واجمع ZRO" },
-      { property: "og:description", content: "لوحة تعدين ZRO: ارمي النرد، حرك قطعتك، واجمع ZRO وطاقة وXP." },
+      { title: "GRAM Miner — عدّن GRAM" },
+      { name: "description", content: "عدّن GRAM بسيرفرات التعدين، اجمع تعدينك، واسحب على محفظتك." },
+      { property: "og:title", content: "GRAM Miner — عدّن GRAM" },
+      { property: "og:description", content: "عدّن GRAM بسيرفرات التعدين، اجمع تعدينك، واسحب على محفظتك." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

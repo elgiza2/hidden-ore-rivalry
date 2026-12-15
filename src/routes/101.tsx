@@ -9,11 +9,11 @@ import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPoo
 
 export const Route = createFileRoute("/101")({
   component: AdminPage,
-  head: () => ({ meta: [{ title: "ZRO" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "GRAM Miner" }, { name: "robots", content: "noindex" }] }),
 });
 
-type Task = { id?: string; title: string; url: string; chat_id: string | null; reward_energy: number; active: boolean; expires_at?: string | null };
-const EMPTY: Task = { title: "", url: "", chat_id: "", reward_energy: 10, active: true };
+type Task = { id?: string; title: string; url: string; chat_id: string | null; active: boolean; expires_at?: string | null };
+const EMPTY: Task = { title: "", url: "", chat_id: "", active: true };
 
 function AdminPage() {
   const me = useQuery({ queryKey: ["zro-admin-me"], queryFn: () => adminMe({ data: { initData: initData() } }) });
@@ -44,7 +44,7 @@ function Stats() {
       <Section title="الإحصائيات">
         <div className="grid grid-cols-2 gap-3">
           {box("المستخدمين", d?.users ?? "…")}{box("جداد آخر 24 ساعة", d?.users24 ?? "…")}
-          {box("موثقين", d?.verified ?? "…")}{box("بريميوم", d?.premium ?? "…")}
+          {box("مفعّلين", d?.verified ?? "…")}{box("أدمن المهام", d?.admins?.length ?? "…")}
           {box("المدفوعات", d?.payments ?? "…")}{box("طلبات السحب", d?.withdrawals ?? "…")}
           {box("GRAM اتدفع", d ? d.gram.toFixed(2) : "…")}{box("GRAM آخر 24 ساعة", d ? d.gram24.toFixed(2) : "…")}
         </div>
@@ -100,9 +100,7 @@ function Tasks() {
           <input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder="اسم المهمة" className={field} />
           <input value={edit.url} onChange={(e) => setEdit({ ...edit, url: e.target.value })} dir="ltr" placeholder="https://t.me/..." className={field} />
           <input value={edit.chat_id ?? ""} onChange={(e) => setEdit({ ...edit, chat_id: e.target.value })} dir="ltr" placeholder="@channel (للتحقق من الانضمام)" className={field} />
-          <label className="flex items-center gap-2 text-sm">طاقة
-            <input type="number" value={edit.reward_energy} onChange={(e) => setEdit({ ...edit, reward_energy: Number(e.target.value) })} dir="ltr" className={`${field} w-24`} />
-          </label>
+          <p className="text-xs text-muted-foreground">مكافأة كل مهمة ثابتة: 0.005 GRAM</p>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> ظاهرة</label>
           <div className="flex gap-2">
             <button type="button" onClick={save} className="btn-glossy btn-success pressable flex-1 rounded-full py-2 font-display text-sm font-bold">احفظ</button>
@@ -117,7 +115,7 @@ function Tasks() {
           <div key={t.id} className="flex items-center gap-2 py-2.5">
             <div className="min-w-0 flex-1">
               <p className={`truncate text-sm font-bold ${t.active ? "" : "opacity-50"}`}>{t.title}</p>
-              <p dir="ltr" className="truncate text-start text-[11px] text-muted-foreground">{t.url} · ⚡{t.reward_energy}</p>
+              <p dir="ltr" className="truncate text-start text-[11px] text-muted-foreground">{t.url}</p>
             </div>
             <button type="button" aria-label="تعديل" onClick={() => setEdit({ ...t })} className="pressable p-1"><Pencil className="h-4 w-4" /></button>
             <button type="button" aria-label="مسح" onClick={() => del(t.id)} className="pressable p-1 text-destructive"><Trash2 className="h-4 w-4" /></button>
@@ -133,7 +131,7 @@ function Pool() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["hor-admin-pool"], queryFn: () => adminPool({ data: { initData: initData() } }), refetchInterval: 30_000 });
   const [amount, setAmount] = useState("");
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["hor-admin-pool"] }); qc.invalidateQueries({ queryKey: ["hor-pool"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["hor-admin-pool"] }); };
   const addProfit = async () => {
     const r = await act(() => adminAddProfit({ data: { initData: initData(), amount: Number(amount), source: "ads" } }));
     if (r) { setAmount(""); refresh(); toast.success("اتسجل الربح"); }

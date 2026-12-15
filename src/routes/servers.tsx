@@ -1,0 +1,111 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { Check, Server } from "lucide-react";
+import { toast } from "@/lib/notify";
+import ZroPage, { Section } from "@/components/zro/ZroPage";
+import ActivationCard from "@/components/zro/ActivationCard";
+import { act, initData, useZro } from "@/hooks/use-zro";
+import { usePay } from "@/hooks/use-pay";
+import { usePendingMined } from "@/hooks/use-pending-mined";
+import { GRAM_ICON } from "@/lib/zro-assets";
+import { SERVERS, serverTier } from "@/lib/hor-economy";
+import { zroMiningClaim } from "@/lib/zro.functions";
+
+export const Route = createFileRoute("/servers")({
+  component: ServersPage,
+  head: () => ({
+    meta: [
+      { title: "السيرفرات — GRAM Miner" },
+      { name: "description", content: "سيرفرات تعدين GRAM: رقّي سيرفرك وعدّن أسرع." },
+      { property: "og:title", content: "السيرفرات — GRAM Miner" },
+      { property: "og:description", content: "سيرفرات تعدين GRAM: رقّي سيرفرك وعدّن أسرع." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+});
+
+function ServersPage() {
+  const { me, set } = useZro();
+  const [busy, setBusy] = useState(false);
+  const payer = usePay();
+  const tier = serverTier(me?.server);
+  const pending = usePendingMined(me);
+
+  const claim = async () => {
+    setBusy(true);
+    const r = await act(() => zroMiningClaim({ data: { initData: initData() } }));
+    if (r) { set(r.me); toast(`جمعت ${r.mined} GRAM من التعدين`); }
+    setBusy(false);
+  };
+  const buyServer = async (id: string, price: number) => {
+    if (await payer.pay("S", price, id)) toast("السيرفر الجديد اشتغل");
+  };
+
+  return (
+    <ZroPage>
+      {me && !me.verified && <ActivationCard />}
+
+      <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
+        <div className="flex items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-foreground/5">
+            <Server className="h-5 w-5 text-accent" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted-foreground">سيرفرك الحالي</p>
+            <p className="font-display text-lg font-extrabold">{tier.name}</p>
+            <p className="text-xs text-muted-foreground">
+              بيعدّن <span dir="ltr">{tier.ratePerHour}</span> GRAM في الساعة · تخزين {tier.storageHours} ساعة
+            </p>
+          </div>
+          <div className="text-left">
+            <p dir="ltr" className="font-display text-xl font-extrabold tabular-nums text-accent">{pending.toFixed(6)}</p>
+            <p className="text-[11px] text-muted-foreground">GRAM جاهز للجمع</p>
+          </div>
+        </div>
+        <button type="button" disabled={busy || !me?.verified || pending <= 0} onClick={claim} className="btn-glossy btn-accent pressable flex h-12 items-center justify-center rounded-full font-display text-base font-extrabold disabled:opacity-60">
+          {me?.verified ? "اجمع التعدين" : "فعّل حسابك الأول عشان تعدّن"}
+        </button>
+      </div>
+
+      <Section title="السيرفرات">
+        <div className="flex flex-col gap-3">
+          {SERVERS.map((sv) => {
+            const current = me?.server === sv.id;
+            return (
+              <div key={sv.id} className="surface flex items-center gap-3 rounded-[24px] p-4">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-foreground/5">
+                  <Server className="h-5 w-5 text-accent" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-base font-extrabold">{sv.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    <span dir="ltr">{sv.ratePerHour}</span> GRAM في الساعة · تخزين {sv.storageHours} ساعة
+                  </p>
+                </div>
+                {current ? (
+                  <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-3 py-1.5 font-display text-sm font-bold text-accent">
+                    <Check className="h-4 w-4" /> شغال
+                  </span>
+                ) : sv.priceGram > 0 ? (
+                  <button
+                    type="button"
+                    disabled={busy || payer.busy}
+                    onClick={() => buyServer(sv.id, sv.priceGram)}
+                    className="btn-glossy btn-accent pressable flex shrink-0 items-center gap-1 rounded-full px-4 py-2 font-display text-sm font-extrabold disabled:opacity-60"
+                  >
+                    <span dir="ltr">{sv.priceGram}</span>
+                    <img src={GRAM_ICON} alt="GRAM" className="h-4 w-4 rounded-full" />
+                  </button>
+                ) : (
+                  <span className="shrink-0 rounded-full border border-border px-3 py-1.5 font-display text-sm font-bold text-muted-foreground">مجاني</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-center text-xs text-muted-foreground">لما ترقّي، التعدين اللي اتجمع بيتحول لرصيدك على طول.</p>
+      </Section>
+    </ZroPage>
+  );
+}

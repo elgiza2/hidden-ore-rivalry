@@ -3,60 +3,50 @@
 @source "../src";
 @custom-variant dark (&:is(.dark *));
 
-/* ZRO — night board game. Deep navy sky, glossy blue tiles,
-   dark glass controls, magenta roll button, lime energy. */
+/* GRAM Miner — black + yellow. Near-black background, yellow accent,
+   dark glass surfaces. */
 :root {
-  --background: oklch(0.13 0.035 274);
-  --foreground: oklch(0.98 0.005 270);
-  --card: oklch(0.2 0.02 272);
-  --card-foreground: oklch(0.98 0.005 270);
-  --popover: oklch(0.2 0.02 272);
-  --popover-foreground: oklch(0.98 0.005 270);
-  --primary: oklch(0.63 0.27 334);
-  --primary-foreground: oklch(0.99 0 0);
-  --primary-glow: oklch(0.74 0.22 330);
-  --secondary: oklch(0.24 0.03 272);
-  --secondary-foreground: oklch(0.98 0.005 270);
-  --muted: oklch(0.24 0.03 272);
-  --muted-foreground: oklch(0.78 0.02 270);
+  --background: oklch(0.1 0.008 95);
+  --foreground: oklch(0.98 0.01 95);
+  --card: oklch(0.16 0.01 95);
+  --card-foreground: oklch(0.98 0.01 95);
+  --popover: oklch(0.16 0.01 95);
+  --popover-foreground: oklch(0.98 0.01 95);
+  --primary: oklch(0.85 0.17 92);
+  --primary-foreground: oklch(0.16 0.03 95);
+  --primary-glow: oklch(0.9 0.15 95);
+  --secondary: oklch(0.2 0.012 95);
+  --secondary-foreground: oklch(0.98 0.01 95);
+  --muted: oklch(0.2 0.012 95);
+  --muted-foreground: oklch(0.76 0.02 95);
   --accent: oklch(0.86 0.17 92);
-  --accent-foreground: oklch(0.2 0.02 272);
+  --accent-foreground: oklch(0.16 0.03 95);
   --destructive: oklch(0.64 0.23 25);
   --destructive-foreground: oklch(0.99 0 0);
   --border: oklch(1 0 0 / 0.12);
   --input: oklch(1 0 0 / 0.14);
-  --ring: oklch(0.63 0.27 334);
+  --ring: oklch(0.85 0.17 92);
   --radius: 1.25rem;
 
-  /* Game-specific */
-  --energy: oklch(0.86 0.23 136);
+  /* App-specific */
   --success: oklch(0.72 0.2 150);
-  --invite: oklch(0.5 0.27 266);
-  --gradient-premium: linear-gradient(160deg, oklch(0.72 0.25 330) 0%, oklch(0.55 0.26 326) 100%);
+  --invite: oklch(0.78 0.16 88);
+  --gradient-hero: linear-gradient(160deg, oklch(0.32 0.06 92) 0%, oklch(0.2 0.04 92) 100%);
   --gradient-success: linear-gradient(180deg, oklch(0.76 0.21 148) 0%, oklch(0.6 0.2 150) 100%);
-  --gradient-invite: linear-gradient(180deg, oklch(0.56 0.27 266) 0%, oklch(0.44 0.28 266) 100%);
+  --gradient-invite: linear-gradient(180deg, oklch(0.86 0.16 92) 0%, oklch(0.74 0.16 88) 100%);
   --gradient-claimed: linear-gradient(160deg, oklch(0.36 0.07 175 / 0.9) 0%, oklch(0.24 0.04 220 / 0.9) 100%);
-  --ring-avatar: oklch(0.62 0.2 278);
+  --ring-avatar: oklch(0.85 0.17 92);
   --online: oklch(0.58 0.22 262);
-  --tile-top: oklch(0.43 0.28 266);
-  --tile-top-hi: oklch(0.5 0.27 266);
-  --tile-edge: oklch(0.6 0.22 266 / 0.85);
-  --tile-side: oklch(0.31 0.22 268);
-  --tile-special-top: oklch(0.66 0.19 150);
-  --tile-special-hi: oklch(0.72 0.18 148);
-  --tile-special-edge: oklch(0.8 0.15 148 / 0.9);
-  --tile-special-side: oklch(0.45 0.15 152);
-  --surface: oklch(0.17 0.012 272 / 0.78);
-  --surface-strong: oklch(0.12 0.01 272 / 0.88);
+  --surface: oklch(0.15 0.01 95 / 0.78);
+  --surface-strong: oklch(0.11 0.008 95 / 0.9);
   --surface-border: oklch(1 0 0 / 0.14);
   --surface-sheen: oklch(1 0 0 / 0.1);
 
-  --gradient-sky: radial-gradient(120% 60% at 50% 0%, oklch(0.1 0.02 274) 0%, transparent 60%),
-    linear-gradient(180deg, oklch(0.09 0.02 274) 0%, oklch(0.2 0.14 270) 38%, oklch(0.24 0.2 267) 70%, oklch(0.2 0.17 268) 100%);
-  --gradient-roll: linear-gradient(180deg, oklch(0.72 0.25 330) 0%, oklch(0.6 0.28 334) 55%, oklch(0.52 0.27 336) 100%);
-  --shadow-roll: 0 10px 30px -8px oklch(0.63 0.27 334 / 0.65), inset 0 2px 0 oklch(1 0 0 / 0.35), inset 0 -3px 0 oklch(0.4 0.2 336 / 0.6);
+  --gradient-sky: radial-gradient(120% 60% at 50% 0%, oklch(0.22 0.05 92 / 0.55) 0%, transparent 60%),
+    linear-gradient(180deg, oklch(0.08 0.008 95) 0%, oklch(0.11 0.012 95) 45%, oklch(0.09 0.01 95) 100%);
+  --gradient-roll: linear-gradient(180deg, oklch(0.9 0.16 95) 0%, oklch(0.82 0.17 92) 55%, oklch(0.72 0.16 88) 100%);
+  --shadow-roll: 0 10px 30px -8px oklch(0.85 0.17 92 / 0.45), inset 0 2px 0 oklch(1 0 0 / 0.35), inset 0 -3px 0 oklch(0.55 0.12 88 / 0.6);
   --shadow-surface: 0 12px 30px -14px oklch(0 0 0 / 0.8), inset 0 1px 0 var(--surface-sheen);
-  --shadow-tile: drop-shadow(0 10px 10px oklch(0.08 0.08 270 / 0.55));
 
   --font-display: "Baloo Bhaijaan 2", "Rubik", system-ui, sans-serif;
   --font-body: "Rubik", system-ui, sans-serif;
@@ -83,7 +73,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-energy: var(--energy);
   --color-success: var(--success);
   --color-invite: var(--invite);
   --color-online: var(--online);
@@ -164,93 +153,6 @@
   &:active { transform: scale(0.94); }
 }
 
-/* ---------- Roll button ---------- */
-@utility roll-button {
-  background: var(--gradient-roll);
-  color: var(--primary-foreground);
-  box-shadow: var(--shadow-roll);
-  border: 2px solid oklch(0.82 0.18 330 / 0.9);
-  transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1), filter 0.2s ease;
-  &:active { transform: scale(0.95); }
-  &:disabled {
-    background: oklch(0.35 0.01 272);
-    border-color: oklch(0.45 0.01 272);
-    box-shadow: none;
-    color: oklch(0.6 0.01 272);
-  }
-}
-
-/* ---------- Isometric tiles ---------- */
-@utility tile {
-  position: absolute;
-  width: 66px;
-  height: 38px;
-  filter: var(--shadow-tile);
-  pointer-events: none;
-}
-@utility tile-face {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 47px;
-  height: 47px;
-  margin-left: -23.5px;
-  margin-top: -23.5px;
-  border-radius: 10px;
-}
-@utility tile-top {
-  transform: rotateX(56deg) rotateZ(45deg);
-  background: linear-gradient(135deg, var(--tile-top-hi) 0%, var(--tile-top) 60%);
-  box-shadow: inset 0 0 0 1.5px var(--tile-edge);
-}
-@utility tile-side {
-  transform: translateY(6px) rotateX(56deg) rotateZ(45deg);
-  background: var(--tile-side);
-}
-@utility tile-special {
-  --tile-top: var(--tile-special-top);
-  --tile-top-hi: var(--tile-special-hi);
-  --tile-edge: var(--tile-special-edge);
-  --tile-side: var(--tile-special-side);
-}
-
-/* ---------- Motion ---------- */
-@keyframes reward-rise {
-  0% { opacity: 0; transform: translate(-50%, 0) scale(0.7); }
-  20% { opacity: 1; transform: translate(-50%, -14px) scale(1.05); }
-  80% { opacity: 1; transform: translate(-50%, -40px) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -56px) scale(0.95); }
-}
-/* Item standing on a tile: its bottom-centre sits on the given point. */
-@utility tile-item { transform: translate(-50%, -100%); }
-@utility animate-reward-rise { animation: reward-rise 1.4s ease-out forwards; }
-
-/* ---------- Real 3D dice ---------- */
-@utility dice-stage { perspective: 700px; }
-@utility dice-cube {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transform-style: preserve-3d;
-}
-@utility dice-face {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-template-rows: repeat(3, 1fr);
-  border-radius: 14px;
-  background: linear-gradient(150deg, oklch(0.99 0.008 270) 0%, oklch(0.92 0.02 270) 55%, oklch(0.83 0.03 270) 100%);
-  box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.55), inset 0 -7px 14px oklch(0.62 0.06 270 / 0.35);
-}
-@utility dice-pip {
-  width: 9px;
-  height: 9px;
-  border-radius: 9999px;
-  background: radial-gradient(circle at 35% 30%, oklch(0.4 0.2 274), oklch(0.16 0.12 274));
-  box-shadow: 0 1px 1px oklch(1 0 0 / 0.45);
-}
-
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
@@ -263,7 +165,7 @@
   padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
 }
 
-@utility bg-premium { background: var(--gradient-premium); }
+@utility bg-hero { background: var(--gradient-hero); }
 @utility bg-claimed { background: var(--gradient-claimed); }
 @utility btn-glossy {
   position: relative;
@@ -271,9 +173,9 @@
   box-shadow: inset 0 2px 0 oklch(1 0 0 / 0.3), 0 8px 20px -10px oklch(0 0 0 / 0.7);
   &:disabled { opacity: 0.5; }
 }
-@utility btn-premium { background: var(--gradient-roll); }
+@utility btn-accent { background: var(--gradient-roll); color: var(--accent-foreground); }
 @utility btn-success { background: var(--gradient-success); }
-@utility btn-invite { background: var(--gradient-invite); }
+@utility btn-invite { background: var(--gradient-invite); color: var(--accent-foreground); }
 
 /* Inside Telegram full screen: always leave room for Telegram's close/back buttons. */
 .tg-app { --zro-top-min: 76px; }
@@ -281,7 +183,3 @@
 /* TON Connect wallet picker must sit above the bottom tab bar. */
 #tc-widget-root, #tc-widget-root > * { position: relative; z-index: 2147483000 !important; }
 
-/* Full-screen game: only leave room for Telegram's own top controls. */
-@utility pt-tg-game {
-  padding-top: max(calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px)), env(safe-area-inset-top, 0px));
-}

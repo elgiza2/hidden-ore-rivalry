@@ -15,6 +15,7 @@ import { Route as ContestsRouteImport } from './routes/contests'
 import { Route as GamesRouteImport } from './routes/games'
 import { Route as RewardsRouteImport } from './routes/rewards'
 import { Route as SeasonRouteImport } from './routes/season'
+import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SpinRouteImport } from './routes/spin'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as WalletRouteImport } from './routes/wallet'
@@ -50,6 +51,11 @@ const RewardsRoute = RewardsRouteImport.update({
 const SeasonRoute = SeasonRouteImport.update({
   id: '/season',
   path: '/season',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ServersRoute = ServersRouteImport.update({
+  id: '/servers',
+  path: '/servers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SpinRoute = SpinRouteImport.update({
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/games': typeof GamesRoute
   '/rewards': typeof RewardsRoute
   '/season': typeof SeasonRoute
+  '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
@@ -104,6 +111,7 @@ export interface FileRoutesByTo {
   '/games': typeof GamesRoute
   '/rewards': typeof RewardsRoute
   '/season': typeof SeasonRoute
+  '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
@@ -119,6 +127,7 @@ export interface FileRoutesById {
   '/games': typeof GamesRoute
   '/rewards': typeof RewardsRoute
   '/season': typeof SeasonRoute
+  '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
@@ -135,6 +144,7 @@ export interface FileRouteTypes {
     | '/games'
     | '/rewards'
     | '/season'
+    | '/servers'
     | '/spin'
     | '/store'
     | '/wallet'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/games'
     | '/rewards'
     | '/season'
+    | '/servers'
     | '/spin'
     | '/store'
     | '/wallet'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/games'
     | '/rewards'
     | '/season'
+    | '/servers'
     | '/spin'
     | '/store'
     | '/wallet'
@@ -178,6 +190,7 @@ export interface RootRouteChildren {
   GamesRoute: typeof GamesRoute
   RewardsRoute: typeof RewardsRoute
   SeasonRoute: typeof SeasonRoute
+  ServersRoute: typeof ServersRoute
   SpinRoute: typeof SpinRoute
   StoreRoute: typeof StoreRoute
   WalletRoute: typeof WalletRoute
@@ -228,6 +241,13 @@ declare module '@tanstack/react-router' {
       path: '/season'
       fullPath: '/season'
       preLoaderRoute: typeof SeasonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/servers': {
+      id: '/servers'
+      path: '/servers'
+      fullPath: '/servers'
+      preLoaderRoute: typeof ServersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/spin': {
@@ -282,6 +302,7 @@ const rootRouteChildren: RootRouteChildren = {
   GamesRoute: GamesRoute,
   RewardsRoute: RewardsRoute,
   SeasonRoute: SeasonRoute,
+  ServersRoute: ServersRoute,
   SpinRoute: SpinRoute,
   StoreRoute: StoreRoute,
   WalletRoute: WalletRoute,

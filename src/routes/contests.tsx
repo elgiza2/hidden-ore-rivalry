@@ -12,7 +12,7 @@ export const Route = createFileRoute("/contests")({
   component: ContestsPage,
   head: () => ({
     meta: [
-      { title: "المسابقات — ZRO" },
+      { title: "المسابقات — GRAM Miner" },
       { name: "description", content: "مسابقتين كل أسبوعين بجوائز لحد 10,000 GRAM: أفضل الداعين وأكتر مشاهدين إعلانات." },
     ],
   }),
@@ -39,10 +39,10 @@ function ContestsPage() {
 
   return (
     <ZroPage>
-      <div className="bg-premium flex flex-col items-center gap-1 rounded-[28px] p-5 text-center">
+      <div className="bg-hero flex flex-col items-center gap-1 rounded-[28px] p-5 text-center">
         <Trophy className="h-10 w-10" />
         <p className="font-display text-2xl font-extrabold">مسابقتين كل أسبوعين</p>
-        <p className="text-xs">جوائز لحد <b dir="ltr">10,000</b> GRAM من صندوق الدفع (10% من أرباح الفترة)، تتوزع تلقائيًا على أول 10.</p>
+        <p className="text-xs">جوائز لحد <b dir="ltr">10,000</b> GRAM، تتوزع تلقائيًا على أول 10.</p>
         {left && <p className="mt-1 rounded-full bg-background/60 px-3 py-1 font-display text-sm font-bold">فاضل {left}</p>}
       </div>
 
@@ -57,7 +57,7 @@ function ContestsPage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-muted-foreground">{m.rule}</p>
                   <p className="font-display text-sm font-bold">
-                    الجائزة المتوقعة دلوقتي: <span dir="ltr">{c.prizeEstimate}</span>
+                    الجائزة لحد <span dir="ltr">10,000</span>
                     <img src={GRAM_ICON} alt="GRAM" className="mx-1 inline h-4 w-4 rounded-full" /> GRAM
                   </p>
                 </div>

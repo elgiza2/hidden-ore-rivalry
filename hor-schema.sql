@@ -1,4 +1,7 @@
--- Hidden Ore Rivalry / ZRO — fresh-install schema (hor_* tables).
+-- GRAM Miner (Hidden Ore Rivalry) — fresh-install schema (hor_* tables).
+-- GRAM mining only; legacy columns (zro/energy/xp/spins/premium/game_*) and
+-- hor_season_claims/hor_draw_entries are unused by the app and kept only so
+-- existing installs do not break.
 -- Run once in the shared Supabase project (Apps 1) SQL editor. Zero users
 -- assumed; this creates NEW tables only and touches nothing else.
 -- Server-only access: RLS on, no policies, service_role bypasses RLS.
@@ -102,8 +105,8 @@ create table if not exists public.hor_draw_entries (
 
 -- Real-payout layer -------------------------------------------------------
 
--- Every real GRAM earned (activation, servers, pass, store, draw, task
--- listing, ad revenue logged in /101). 10% of the total funds payouts.
+-- Every real GRAM earned (activation, servers, task listing, ad revenue
+-- logged in /101). 10% of the total funds payouts. Internal only.
 create table if not exists public.hor_profit_ledger (
   id uuid primary key default gen_random_uuid(),
   source text not null,
@@ -149,13 +152,16 @@ create table if not exists public.hor_contest_winners (
   unique (contest_id, rank)
 );
 
--- Invite reward paid by the bot when a referred friend first opens the app.
+-- Invite reward (GRAM) when a referred friend first opens the app. The bot
+-- credits the gram column directly in code; this RPC is kept in sync for
+-- fresh installs / manual use. NOTE: on the live DB the old version credits
+-- the legacy zro column until this file is re-run — the bot no longer calls it.
 create or replace function public.hor_invite_reward(_tg bigint, _amount numeric)
 returns numeric language plpgsql security definer set search_path = public as $$
 declare bal numeric;
 begin
-  update public.hor_users set zro = zro + _amount, updated_at = now()
-   where tg_id = _tg returning zro into bal;
+  update public.hor_users set gram = gram + _amount, updated_at = now()
+   where tg_id = _tg returning gram into bal;
   return coalesce(bal, 0);
 end $$;
 

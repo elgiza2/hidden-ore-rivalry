@@ -1,27 +1,24 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowDownToLine, ArrowUpFromLine, ShieldCheck, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, X } from "lucide-react";
 import { toast } from "@/lib/notify";
 import { useEffect, useState } from "react";
-import { usePrices } from "@/hooks/use-prices";
-import { usePay } from "@/hooks/use-pay";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
+import ActivationCard from "@/components/zro/ActivationCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
-import { GRAM_ICON, WALLET_ICON, ZRO_ICON } from "@/lib/zro-assets";
-import { MIN_WITHDRAW, VERIFY_FEE_GRAM } from "@/lib/zro-board";
-import { formatZro } from "@/lib/zro-format";
-import { zroPool, zroSetWallet, zroWithdraw } from "@/lib/zro.functions";
-import { useQuery } from "@tanstack/react-query";
-import { DAILY_CHEST_ADS, DAILY_CHEST_GRAM } from "@/lib/hor-economy";
+import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
+import { formatGram } from "@/lib/zro-format";
+import { DAILY_CHEST_ADS, DAILY_CHEST_GRAM, MIN_WITHDRAW } from "@/lib/hor-economy";
+import { zroSetWallet, zroWithdraw } from "@/lib/zro.functions";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
 export const Route = createFileRoute("/wallet")({
   component: WalletPage,
   head: () => ({
     meta: [
-      { title: "المحفظة — ZRO" },
-      { name: "description", content: "رصيدك من ZRO وGRAM، وسحب وإيداع وتوثيق المحفظة." },
-      { property: "og:title", content: "المحفظة — ZRO" },
-      { property: "og:description", content: "رصيدك من ZRO وGRAM، وسحب وإيداع وتوثيق المحفظة." },
+      { title: "المحفظة — GRAM Miner" },
+      { name: "description", content: "رصيدك من GRAM، وسحب على محفظتك." },
+      { property: "og:title", content: "المحفظة — GRAM Miner" },
+      { property: "og:description", content: "رصيدك من GRAM، وسحب على محفظتك." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -32,7 +29,6 @@ function WalletPage() {
   const { me, set } = useZro();
   const wallet = useTonWallet();
   const [sheet, setSheet] = useState(false);
-  const [coin, setCoin] = useState<"zro" | "gram">("zro");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -43,35 +39,24 @@ function WalletPage() {
     }
   }, [wallet.address, me?.wallet]);
 
-  const pool = useQuery({ queryKey: ["hor-pool"], queryFn: () => zroPool({ data: { initData: initData() } }) }).data;
-  const prices = usePrices();
-  const payer = usePay();
-  const usd = (me?.zro ?? 0) * prices.zro + (me?.gram ?? 0) * prices.gram;
-  const verify = () => payer.pay("V", VERIFY_FEE_GRAM).then((ok) => ok && toast("اتوثقت محفظتك، تقدر تلعب دلوقتي"));
   const withdraw = async () => {
     setBusy(true);
-    const m = await act(() => zroWithdraw({ data: { initData: initData(), coin, amount: Number(amount) } }));
+    const m = await act(() => zroWithdraw({ data: { initData: initData(), amount: Number(amount) } }));
     if (m) { set(m); setSheet(false); setAmount(""); toast("طلب السحب اتسجل"); }
     setBusy(false);
   };
-  const coins = [
-    { key: "zro" as const, name: "ZRO", icon: ZRO_ICON, value: me?.zro ?? 0 },
-    { key: "gram" as const, name: "GRAM", icon: GRAM_ICON, value: me?.gram ?? 0 },
-  ];
 
   return (
     <ZroPage profile={false}>
-      <div className="surface flex flex-col items-center gap-1 rounded-[28px] p-5">
-        <p className="text-xs text-muted-foreground">رصيدك</p>
-        <p dir="ltr" className="font-display text-4xl font-extrabold tabular-nums">
-          ${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: usd < 1 ? 4 : 2 })}
+      <div className="flex flex-col items-center gap-1 py-6 text-center">
+        <img src={GRAM_ICON} alt="GRAM" className="h-20 w-20 rounded-full" />
+        <p className="mt-2 text-xs text-muted-foreground">رصيدك</p>
+        <p dir="ltr" className="font-display text-5xl font-extrabold tabular-nums">
+          {formatGram(me?.gram ?? 0)} <span className="text-2xl text-accent">GRAM</span>
         </p>
       </div>
 
-      <button type="button" onClick={() => { const u = "https://www.binance.com/en/trade/ZRO_USDT"; const tg = (window as any).Telegram?.WebApp; if (tg?.openLink) tg.openLink(u); else window.open(u, "_blank"); }}
-        className="surface pressable flex h-12 items-center justify-center gap-2 rounded-[20px] font-display text-sm font-bold">
-        <img src={ZRO_ICON} alt="" className="h-5 w-5 rounded-full" /> ZRO على Binance
-      </button>
+      {me && !me.verified && <ActivationCard />}
 
       {!wallet.address && (
         <button type="button" onClick={wallet.connect} className="btn-glossy btn-invite pressable flex h-14 items-center justify-center rounded-[20px] font-display text-base font-bold">
@@ -88,21 +73,6 @@ function WalletPage() {
         </button>
       </div>
 
-      {me && !me.verified && (
-        <div className="bg-premium flex flex-col gap-3 rounded-[26px] p-4">
-          <div className="flex items-center gap-3">
-            <ShieldCheck className="h-10 w-10 shrink-0" />
-            <div>
-              <p className="font-display text-lg font-extrabold">وثّق محفظتك عشان تلعب</p>
-              <p className="text-xs">مرة واحدة بس، وبعدها تقدر ترمي النرد.</p>
-            </div>
-          </div>
-          <button type="button" disabled={payer.busy} onClick={verify} className="btn-glossy btn-premium pressable flex h-12 items-center justify-center gap-2 rounded-full font-display text-lg font-extrabold">
-            ادفع <span dir="ltr">{VERIFY_FEE_GRAM}</span> <img src={GRAM_ICON} alt="GRAM" className="h-6 w-6 rounded-full" /> GRAM
-          </button>
-        </div>
-      )}
-
       <div className="surface flex items-center gap-3 rounded-[26px] p-4">
         <img src={WALLET_ICON} alt="" className="h-12 w-12 object-contain" />
         <div className="min-w-0 flex-1">
@@ -114,46 +84,18 @@ function WalletPage() {
         </button>
       </div>
 
-      <Section title="صندوق الدفع الحقيقي">
+      <Section title="صندوق اليوم">
         <div className="surface flex flex-col gap-2 rounded-[24px] p-4">
           <p className="text-xs text-muted-foreground">
-            مقابل كل <b dir="ltr">10</b> GRAM أرباح، <b dir="ltr">1</b> GRAM يدخل صندوق السحب الحقيقي.
-            السحب بيتنفذ من الصندوق بس، فمفيش دفع أكتر من اللي اتكسب فعلًا.
-          </p>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            {[
-              { label: "متاح للسحب", value: pool?.available ?? 0 },
-              { label: "إجمالي الأرباح", value: pool?.totalProfit ?? 0 },
-              { label: "اتدفع فعلًا", value: pool?.paidOut ?? 0 },
-            ].map((x) => (
-              <div key={x.label} className="rounded-2xl bg-foreground/5 p-2">
-                <p dir="ltr" className="font-display text-base font-extrabold tabular-nums">{x.value}</p>
-                <p className="text-[11px] text-muted-foreground">{x.label} GRAM</p>
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            صندوق اليوم: شاهدت <b className="text-foreground">{me?.adsToday ?? 0}/{DAILY_CHEST_ADS}</b> إعلان مضغوط
+            شاهدت <b className="text-foreground">{me?.adsToday ?? 0}/{DAILY_CHEST_ADS}</b> إعلان مضغوط
             {me?.chestClaimed ? " · خدت مكافأة النهارده" : <> · كمّلهم وخد <b dir="ltr" className="text-foreground">{DAILY_CHEST_GRAM}</b> GRAM</>}
           </p>
-        </div>
-      </Section>
-
-      <Section title="العملات">
-        <div className="surface flex flex-col divide-y divide-border rounded-[24px] px-4">
-          {coins.map((c) => (
-            <div key={c.name} className="flex items-center gap-3 py-3">
-              <img src={c.icon} alt={c.name} className="h-10 w-10 rounded-full" />
-              <div className="flex-1">
-                <p dir="ltr" className="text-right font-display text-base font-bold">{c.name}</p>
-                <p dir="ltr" className="text-right text-xs text-muted-foreground">${prices[c.key].toFixed(c.key === "zro" ? 4 : 3)}</p>
-              </div>
-              <div className="text-left">
-                <p dir="ltr" className="font-display text-lg font-extrabold tabular-nums">{formatZro(c.value)}</p>
-                <p dir="ltr" className="text-xs text-muted-foreground">${(c.value * prices[c.key]).toFixed(2)}</p>
-              </div>
-            </div>
-          ))}
+          <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
+            <div
+              className="h-full rounded-full bg-accent transition-all"
+              style={{ width: `${Math.min(100, ((me?.adsToday ?? 0) / DAILY_CHEST_ADS) * 100)}%` }}
+            />
+          </div>
         </div>
       </Section>
 
@@ -161,19 +103,12 @@ function WalletPage() {
         <div className="fixed inset-0 z-[500000] flex items-end bg-background/70" onClick={() => setSheet(false)}>
           <div className="pb-tg-safe mx-auto flex w-full max-w-[430px] flex-col gap-3 rounded-t-[30px] border-t border-border bg-background p-4" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <p className="font-display text-xl font-extrabold">سحب</p>
+              <p className="font-display text-xl font-extrabold">سحب GRAM</p>
               <button type="button" aria-label="إغلاق" onClick={() => setSheet(false)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              {coins.map((c) => (
-                <button key={c.key} type="button" onClick={() => setCoin(c.key)} className={`pressable flex h-12 items-center justify-center gap-2 rounded-2xl font-display font-bold ${coin === c.key ? "bg-foreground text-background" : "surface"}`}>
-                  <img src={c.icon} alt="" className="h-6 w-6 rounded-full" /> {c.name}
-                </button>
-              ))}
-            </div>
             <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`${MIN_WITHDRAW}`} className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
-            <p className="text-xs text-muted-foreground">أقل سحب <b dir="ltr">{MIN_WITHDRAW}</b> عملة. بيوصل على المحفظة المربوطة.</p>
-            <button type="button" disabled={busy} onClick={withdraw} className="btn-glossy btn-premium pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>
+            <p className="text-xs text-muted-foreground">أقل سحب <b dir="ltr">{MIN_WITHDRAW}</b> GRAM. بيوصل على المحفظة المربوطة، والسحوبات بتتنفذ على دفعات.</p>
+            <button type="button" disabled={busy} onClick={withdraw} className="btn-glossy btn-accent pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>
           </div>
         </div>
       )}

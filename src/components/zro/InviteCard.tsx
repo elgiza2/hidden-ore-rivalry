@@ -1,18 +1,17 @@
 import { Check, Copy, Send } from "lucide-react";
 import { toast } from "@/lib/notify";
-import { ENERGY_ICON, GIFT, ZRO_ICON } from "@/lib/zro-assets";
+import { GIFT, GRAM_ICON } from "@/lib/zro-assets";
+import { INVITE_REWARD_GRAM } from "@/lib/hor-economy";
 
-export const INVITE_REWARD_ZRO = 0.005;
-export const INVITE_REWARD_ENERGY = 10;
 const FRIENDS = [1, 2, 3, 4, 5];
 
-/** Invite friends block: link, share, and a 0.005 ZRO reward per friend. No daily limit. */
+/** Invite friends block: link, share, and a 0.001 GRAM reward per friend. No daily limit. */
 export default function InviteCard({ link, count }: { link: string; count: number }) {
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); toast("اتنسخ الرابط"); } catch { toast("مقدرناش ننسخ الرابط"); }
   };
   const share = () => {
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("العب ZRO واكسب معايا")}`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("عدّن GRAM معايا في GRAM Miner")}`;
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
   };
@@ -38,21 +37,20 @@ export default function InviteCard({ link, count }: { link: string; count: numbe
             <span className="flex items-center gap-1.5 text-sm font-semibold">
               {count >= n && <Check className="h-4 w-4 text-success" />} ادعُ الصديق {n}
             </span>
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="flex items-center gap-0.5"><img src={ZRO_ICON} alt="" className="h-3.5 w-3.5 rounded-full" /><span dir="ltr">+{INVITE_REWARD_ZRO}</span></span>
-              <span className="flex items-center gap-0.5"><img src={ENERGY_ICON} alt="" className="h-3.5 w-3.5" /><span dir="ltr">+{INVITE_REWARD_ENERGY}</span></span>
+            <span className="flex items-center gap-0.5 text-xs text-muted-foreground">
+              <img src={GRAM_ICON} alt="" className="h-3.5 w-3.5 rounded-full" /><span dir="ltr">+{INVITE_REWARD_GRAM} GRAM</span>
             </span>
           </li>
         ))}
         <li className="flex items-center justify-between py-2.5">
           <span className="text-sm font-semibold">ادعُ المزيد من الأصدقاء</span>
           <span className="surface-strong flex items-center gap-1 rounded-full px-2.5 py-1 font-display text-sm font-bold">
-            <span dir="ltr">{INVITE_REWARD_ZRO}</span> <img src={ZRO_ICON} alt="" className="h-4 w-4 rounded-full" />
+            <span dir="ltr">+{INVITE_REWARD_GRAM}</span> <img src={GRAM_ICON} alt="" className="h-4 w-4 rounded-full" />
           </span>
         </li>
       </ul>
       <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
-        دعوت <b className="text-foreground">{count}</b> صديق · كل صديق = <b dir="ltr" className="text-foreground">{INVITE_REWARD_ZRO}</b> ZRO + <b className="text-foreground">{INVITE_REWARD_ENERGY}</b> طاقة
+        دعوت <b className="text-foreground">{count}</b> صديق · كل صديق = <b dir="ltr" className="text-foreground">{INVITE_REWARD_GRAM}</b> GRAM
       </p>
     </div>
   );

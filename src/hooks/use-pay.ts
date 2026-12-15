@@ -4,7 +4,8 @@ import { initData, useZro } from "@/hooks/use-zro";
 import { useTonWallet } from "@/hooks/use-ton-wallet";
 import { zroPayConfirm } from "@/lib/zro.functions";
 
-export type PayKind = "V" | "P" | "D" | "B" | "T" | "S";
+/** V = activation, S = mining server, T = task listing. Nothing else is sold. */
+export type PayKind = "V" | "S" | "T";
 
 /**
  * Pays straight from the player's TON wallet and applies the purchase automatically
@@ -18,7 +19,7 @@ export function usePay() {
     if (busy) return false;
     if (!me) { toast("افتح التطبيق من تيليجرام"); return false; }
     setBusy(true);
-    const memo = `ZRO-${kind}-${ref}-${me.tgId}-${Math.random().toString(36).slice(2, 10)}`;
+    const memo = `GRAM-${kind}-${ref}-${me.tgId}-${Math.random().toString(36).slice(2, 10)}`;
     onMemo?.(memo);
     try {
       await wallet.pay(amount, memo);
