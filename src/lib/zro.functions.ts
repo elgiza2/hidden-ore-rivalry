@@ -348,7 +348,28 @@ export async function recoverStuckPayout(sb: Sb, w: Row): Promise<boolean> {
 /** Claim + send one pending withdrawal on-chain. On failure it returns to
     pending with payout_error recorded (visible in /101) so the cause is
     never silent. Returns true only when actually paid. */
-export async function attemptAutoPayout(sb: Sb, id: string, address: string, amount: number, tg?: number | null): Promise<boolean> {
+// Strictly sequential payout queue (2026-12-15: 7 rows processing in
+// parallel, each grinding providers for minutes). One send at a time per
+// instance via this promise chain; across instances the DB guard in
+// attemptAutoPayoutInner skips while another fresh send is in flight.
+let payoutQueue: Promise<unknown> = Promise.resolve();
+export function attemptAutoPayout(sb: Sb, id: string, address: string, amount: number, tg?: number | null): Promise<boolean> {
+  const run = payoutQueue.then(() => attemptAutoPayoutInner(sb, id, address, amount, tg));
+  payoutQueue = run.catch(() => undefined);
+  return run;
+}
+
+async function attemptAutoPayoutInner(sb: Sb, id: string, address: string, amount: number, tg?: number | null): Promise<boolean> {
+  // Cross-instance guard: another withdrawal already sending (<90s marker)
+  // means wait — this row stays pending for the next retry, no parallel
+  // broadcasts competing for the same wallet seqno.
+  const { data: busy } = await (sb.from("hor_withdrawals") as any)
+    .select("id,payout_error").eq("status", "processing").neq("id", id).limit(1);
+  if (busy?.length) {
+    const m = /sending since (.+)$/.exec(busy[0].payout_error ?? "");
+    const age = m ? Date.now() - new Date(m[1]).getTime() : 0;
+    if (!m || age < 90_000) return false;
+  }
   // Claim carries a timestamp marker so a crashed send can be detected and
   // recovered later instead of sticking in processing forever.
   let claim = await sb.from("hor_withdrawals")
@@ -453,12 +474,11 @@ export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValid
     for (const w of stuck ?? []) await recoverStuckPayout(sb, w);
     const { data: rows } = await (sb.from("hor_withdrawals") as any)
       .select("id,tg_id,amount,address,review_verdict,risk_score").eq("tg_id", tg).eq("coin", "gram").eq("status", "pending")
-      .order("created_at").limit(5);
+      .order("created_at").limit(10);
     let paid = 0;
     for (const [i, w] of (rows ?? []).entries()) {
-      // Sequential queue with spacing: shared server IP gets 429s from
-      // tonapi/toncenter when broadcasts burst; 7s between sends.
-      if (i > 0) await new Promise((r) => setTimeout(r, 7_000));
+      // Sequential queue (lock in attemptAutoPayout); tiny spacing only.
+      if (i > 0) await new Promise((r) => setTimeout(r, 500));
       if ((await tryAutoPayout(sb, w)).paid) paid++;
     }
     return { paid };

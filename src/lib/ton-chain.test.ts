@@ -3,11 +3,11 @@ import { backoffMs, fetchRetry } from "./ton-chain";
 
 describe("backoffMs", () => {
   it("grows exponentially and honors Retry-After", () => {
-    expect(backoffMs(0, null, () => 0)).toBe(2_000);
-    expect(backoffMs(2, null, () => 0)).toBe(8_000);
-    expect(backoffMs(9, null, () => 0)).toBe(30_000);
-    expect(backoffMs(0, 5)).toBe(5000);
-    expect(backoffMs(0, 999)).toBe(60_000);
+    expect(backoffMs(0, null, () => 0)).toBe(400);
+    expect(backoffMs(2, null, () => 0)).toBe(1_500);
+    expect(backoffMs(9, null, () => 0)).toBe(1_500);
+    expect(backoffMs(0, 1)).toBe(1000);
+    expect(backoffMs(0, 999)).toBe(2_000);
   });
 });
 

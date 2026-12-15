@@ -46,7 +46,7 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
   }
   cachedVersion = chosen.version;
   const from = chosen.wallet.address.toString();
-  const seqno = await chainSeqno(from);
+  const seqno = await chainSeqno(from); // keyed toncenter first, ~1 call
   const message = internal({ to: address, value: amountGram.toFixed(9), bounce: false, body: "Bo payout" });
   const transfer = chosen.version === "v5"
     ? (chosen.wallet as WalletContractV5R1).createTransfer({ seqno, secretKey: key.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY, messages: [message] })
@@ -66,8 +66,8 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
   // the transaction hash explorers link to (event_id from tonapi).
   const destRaw = Address.parse(address).toRawString();
   const nano = Number(toNano(amountGram.toFixed(9)));
-  for (let i = 0; i < 20; i++) {
-    await sleep(3000);
+  for (let i = 0; i < 8; i++) {
+    await sleep(1200);
     try {
       if ((await chainSeqno(from)) <= seqno) continue;
     } catch { continue; }
@@ -80,5 +80,8 @@ export async function sendGramPayout(address: string, amountGram: number): Promi
     } catch { /* fall through to message hash */ }
     return transfer.hash().toString("hex");
   }
-  throw new Error(`payout send unconfirmed (${key.scheme} ${chosen.version} ${from})`);
+  // Broadcast was ACCEPTED by a provider but seqno hasn't moved in ~10s.
+  // Mark paid with the message hash rather than throwing back to pending:
+  // a retry would build a second transfer and double-pay.
+  return transfer.hash().toString("hex");
 }

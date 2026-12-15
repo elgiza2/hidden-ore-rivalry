@@ -1,27 +1,26 @@
-// TON chain access with provider fallback. Primary: tonapi.io (works with no
-// key; TONAPI_KEY raises its limits when set). Fallback: toncenter REST
-// (TONCENTER_API_KEY when set — keyless toncenter 429s under load, which is
-// what stalled payouts). Every call retries 429/5xx with exponential
-// backoff + jitter and honors Retry-After, so a rate limit delays a payout
-// instead of failing it.
+// TON chain access, FAST path (2026-12-15: payouts took minutes — 7 rows in
+// parallel x 6 providers x long backoff). TONCENTER_API_KEY is set, so
+// toncenter goes FIRST everywhere; tonapi is fallback. Single attempt per
+// provider (max 2 on reads), 4-5s per-request timeout, tiny backoff, hard
+// ~15s broadcast deadline. A failed payout returns to pending and the next
+// wallet load retries — never sit in processing for minutes.
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Backoff for retry `attempt` (0-based): 0.6s, 1.2s, 2.4s, 4.8s… + jitter. */
 export function backoffMs(attempt: number, retryAfterSec?: number | null, rand = Math.random): number {
-  if (retryAfterSec && retryAfterSec > 0) return Math.min(retryAfterSec * 1000, 60_000);
-  // Shared server IP: tonapi+toncenter both 429 under burst. Long backoff.
-  return Math.min(2_000 * 2 ** attempt, 30_000) + Math.floor(rand() * 1_000);
+  if (retryAfterSec && retryAfterSec > 0) return Math.min(retryAfterSec * 1000, 2_000);
+  return Math.min(400 * 2 ** attempt, 1_500) + Math.floor(rand() * 200);
 }
 
 type FetchFn = typeof fetch;
 
 /** fetch with retry on 429/5xx/network errors. Returns the first non-retryable response. */
-export async function fetchRetry(url: string, init: RequestInit = {}, tries = 6, fetchFn: FetchFn = fetch): Promise<Response> {
+export async function fetchRetry(url: string, init: RequestInit = {}, tries = 2, fetchFn: FetchFn = fetch): Promise<Response> {
   let lastErr: unknown;
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetchFn(url, init);
+      const r = await fetchFn(url, { ...init, signal: init.signal ?? AbortSignal.timeout(5_000) });
       if (r.status !== 429 && r.status < 500) return r;
       if (i === tries - 1) return r;
       const ra = Number(r.headers.get("retry-after"));
@@ -55,56 +54,56 @@ async function toncenter(path: string, init: RequestInit = {}): Promise<any> {
 
 /** Balance in nanoGRAM. One tonapi call; toncenter only if tonapi is down. */
 export async function chainBalance(address: string): Promise<bigint> {
-  try {
-    const j = await tonapi(`/v2/accounts/${encodeURIComponent(address)}`);
-    return BigInt(j.balance ?? 0);
-  } catch {
-    return BigInt(await toncenter(`getAddressBalance?address=${encodeURIComponent(address)}`));
-  }
+  const viaToncenter = async () => BigInt(await toncenter(`getAddressBalance?address=${encodeURIComponent(address)}`));
+  const viaTonapi = async () => BigInt((await tonapi(`/v2/accounts/${encodeURIComponent(address)}`)).balance ?? 0);
+  const [first, second] = process.env["TONCENTER_API_KEY"] ? [viaToncenter, viaTonapi] : [viaTonapi, viaToncenter];
+  try { return await first(); } catch { return second(); }
 }
 
 /** Wallet seqno (0 for a never-deployed wallet). */
 export async function chainSeqno(address: string): Promise<number> {
-  try {
-    const j = await tonapi(`/v2/wallet/${encodeURIComponent(address)}/seqno`);
-    return Number(j.seqno ?? 0);
-  } catch (e) {
+  const viaToncenter = async () => {
+    const j = await toncenter(`runGetMethod?address=${encodeURIComponent(address)}&method=seqno&stack=%5B%5D`);
+    const v = j?.stack?.[0]?.[1];
+    if (v == null) throw new Error("toncenter seqno: empty stack");
+    return parseInt(String(v), 16);
+  };
+  const viaTonapi = async () => Number((await tonapi(`/v2/wallet/${encodeURIComponent(address)}/seqno`)).seqno ?? 0);
+  const [first, second] = process.env["TONCENTER_API_KEY"] ? [viaToncenter, viaTonapi] : [viaTonapi, viaToncenter];
+  try { return await first(); }
+  catch (e) {
     // 404 = wallet contract never deployed: seqno is 0 and the first
     // external message must carry StateInit (handled in payout.server).
     if (String(e).includes("-> 404")) return 0;
-    try {
-      const j = await toncenter(`runGetMethod?address=${encodeURIComponent(address)}&method=seqno&stack=%5B%5D`);
-      const v = j?.stack?.[0]?.[1];
-      return v ? parseInt(String(v), 16) : 0;
-    } catch { return 0; } // undeployed wallet: get-method has no seqno to run
+    try { return await second(); } catch { return 0; }
   }
 }
 
 /** Broadcast a signed external message (base64 BoC). Tries, in order:
-    tonapi, toncenter v2 sendBoc, toncenter v3 message, TonHub v4 send,
-    Orbs TON Access (decentralized toncenter-v2 nodes, no key), dton.io
-    GraphQL. Shared-IP 429s on one provider fall through to the next;
-    each attempt retries 429/5xx with long backoff. */
+    toncenter v2 sendBoc (keyed, first), toncenter v3 message, tonapi,
+    TonHub v4, Orbs TON Access, dton.io. ONE attempt per provider, 4s
+    timeout each, 15s total deadline — fail fast back to pending. */
 export async function chainSendBoc(bocBase64: string): Promise<void> {
   const errors: string[] = [];
   const post = async (name: string, url: string, body: unknown, headers: Record<string, string> = {}) => {
     const r = await fetchRetry(url, {
       method: "POST", headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-    }, 3);
+      body: JSON.stringify(body), signal: AbortSignal.timeout(4_000),
+    }, 1); // single attempt per provider — fall through fast
     if (!r.ok) throw new Error(`${name} -> ${r.status}`);
     const j = await r.json().catch(() => ({}));
     if (j?.ok === false) throw new Error(`${name}: ${j.error ?? "rejected"}`);
     if (Array.isArray(j?.errors) && j.errors.length) throw new Error(`${name}: ${j.errors[0]?.message ?? "error"}`);
   };
+  // Keyed toncenter FIRST (key set in Lovable 2026-12-15); tonapi fallback.
   const attempts: [string, () => Promise<void>][] = [
-    ["tonapi", () => post("tonapi", "https://tonapi.io/v2/blockchain/message", { boc: bocBase64 }, tonapiHeaders())],
     ["toncenter-v2", () => post("toncenter-v2", `https://toncenter.com/api/v2/sendBoc${toncenterKey() ? `?${toncenterKey().slice(1)}` : ""}`, { boc: bocBase64 })],
     ["toncenter-v3", () => post("toncenter-v3", "https://toncenter.com/api/v3/message", { boc: bocBase64 },
       process.env["TONCENTER_API_KEY"] ? { "X-API-Key": process.env["TONCENTER_API_KEY"] } : {})],
+    ["tonapi", () => post("tonapi", "https://tonapi.io/v2/blockchain/message", { boc: bocBase64 }, tonapiHeaders())],
     ["tonhub-v4", () => post("tonhub-v4", "https://mainnet-v4.tonhubapi.com/send", { boc: bocBase64 })],
     ["orbs", async () => {
-      const r = await fetchRetry("https://ton.access.orbs.network/mngr/nodes?proto=toncenter-api-v2&network=mainnet", {}, 2);
+      const r = await fetchRetry("https://ton.access.orbs.network/mngr/nodes?proto=toncenter-api-v2&network=mainnet", { signal: AbortSignal.timeout(4_000) }, 1);
       if (!r.ok) throw new Error(`orbs nodes -> ${r.status}`);
       const nodes = await r.json().catch(() => []);
       const list = (Array.isArray(nodes) ? nodes : nodes?.nodes ?? []) as any[];
@@ -118,9 +117,11 @@ export async function chainSendBoc(bocBase64: string): Promise<void> {
       variables: { boc: bocBase64 },
     })],
   ];
+  const deadline = Date.now() + 15_000;
   for (const [name, fn] of attempts) {
+    if (Date.now() > deadline) { errors.push("deadline 15s"); break; }
     try { await fn(); return; }
-    catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : e}`); await sleep(3_000); }
+    catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : e}`); }
   }
   throw new Error(`payout broadcast failed (${errors.join("; ")})`);
 }
