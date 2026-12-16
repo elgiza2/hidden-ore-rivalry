@@ -22,6 +22,8 @@ import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ApiPublicCommunityFirstRouteImport } from './routes/api/public/community/first'
 import { Route as ApiPublicContestsTickRouteImport } from './routes/api/public/contests/tick'
+import { Route as ApiPublicOfferBoostBroadcastRouteImport } from './routes/api/public/offer/boost-broadcast'
+import { Route as ApiPublicOfferBoostCommunityRouteImport } from './routes/api/public/offer/boost-community'
 import { Route as ApiPublicOfferBroadcastRouteImport } from './routes/api/public/offer/broadcast'
 import { Route as ApiPublicOfferCommunityRouteImport } from './routes/api/public/offer/community'
 import { Route as ApiPublicOfferMegaBroadcastRouteImport } from './routes/api/public/offer/mega-broadcast'
@@ -94,6 +96,18 @@ const ApiPublicContestsTickRoute = ApiPublicContestsTickRouteImport.update({
   path: '/api/public/contests/tick',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicOfferBoostBroadcastRoute =
+  ApiPublicOfferBoostBroadcastRouteImport.update({
+    id: '/api/public/offer/boost-broadcast',
+    path: '/api/public/offer/boost-broadcast',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicOfferBoostCommunityRoute =
+  ApiPublicOfferBoostCommunityRouteImport.update({
+    id: '/api/public/offer/boost-community',
+    path: '/api/public/offer/boost-community',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicOfferBroadcastRoute = ApiPublicOfferBroadcastRouteImport.update({
   id: '/api/public/offer/broadcast',
   path: '/api/public/offer/broadcast',
@@ -141,6 +155,8 @@ export interface FileRoutesByFullPath {
   '/welcome': typeof WelcomeRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
+  '/api/public/offer/boost-community': typeof ApiPublicOfferBoostCommunityRoute
   '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
   '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
@@ -162,6 +178,8 @@ export interface FileRoutesByTo {
   '/welcome': typeof WelcomeRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
+  '/api/public/offer/boost-community': typeof ApiPublicOfferBoostCommunityRoute
   '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
   '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
@@ -184,6 +202,8 @@ export interface FileRoutesById {
   '/welcome': typeof WelcomeRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
+  '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
+  '/api/public/offer/boost-community': typeof ApiPublicOfferBoostCommunityRoute
   '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
   '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
@@ -207,6 +227,8 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
+    | '/api/public/offer/boost-broadcast'
+    | '/api/public/offer/boost-community'
     | '/api/public/offer/broadcast'
     | '/api/public/offer/community'
     | '/api/public/offer/mega-broadcast'
@@ -228,6 +250,8 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
+    | '/api/public/offer/boost-broadcast'
+    | '/api/public/offer/boost-community'
     | '/api/public/offer/broadcast'
     | '/api/public/offer/community'
     | '/api/public/offer/mega-broadcast'
@@ -249,6 +273,8 @@ export interface FileRouteTypes {
     | '/welcome'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
+    | '/api/public/offer/boost-broadcast'
+    | '/api/public/offer/boost-community'
     | '/api/public/offer/broadcast'
     | '/api/public/offer/community'
     | '/api/public/offer/mega-broadcast'
@@ -271,6 +297,8 @@ export interface RootRouteChildren {
   WelcomeRoute: typeof WelcomeRoute
   ApiPublicCommunityFirstRoute: typeof ApiPublicCommunityFirstRoute
   ApiPublicContestsTickRoute: typeof ApiPublicContestsTickRoute
+  ApiPublicOfferBoostBroadcastRoute: typeof ApiPublicOfferBoostBroadcastRoute
+  ApiPublicOfferBoostCommunityRoute: typeof ApiPublicOfferBoostCommunityRoute
   ApiPublicOfferBroadcastRoute: typeof ApiPublicOfferBroadcastRoute
   ApiPublicOfferCommunityRoute: typeof ApiPublicOfferCommunityRoute
   ApiPublicOfferMegaBroadcastRoute: typeof ApiPublicOfferMegaBroadcastRoute
@@ -372,6 +400,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicContestsTickRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/offer/boost-broadcast': {
+      id: '/api/public/offer/boost-broadcast'
+      path: '/api/public/offer/boost-broadcast'
+      fullPath: '/api/public/offer/boost-broadcast'
+      preLoaderRoute: typeof ApiPublicOfferBoostBroadcastRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/offer/boost-community': {
+      id: '/api/public/offer/boost-community'
+      path: '/api/public/offer/boost-community'
+      fullPath: '/api/public/offer/boost-community'
+      preLoaderRoute: typeof ApiPublicOfferBoostCommunityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/offer/broadcast': {
       id: '/api/public/offer/broadcast'
       path: '/api/public/offer/broadcast'
@@ -431,6 +473,8 @@ const rootRouteChildren: RootRouteChildren = {
   WelcomeRoute: WelcomeRoute,
   ApiPublicCommunityFirstRoute: ApiPublicCommunityFirstRoute,
   ApiPublicContestsTickRoute: ApiPublicContestsTickRoute,
+  ApiPublicOfferBoostBroadcastRoute: ApiPublicOfferBoostBroadcastRoute,
+  ApiPublicOfferBoostCommunityRoute: ApiPublicOfferBoostCommunityRoute,
   ApiPublicOfferBroadcastRoute: ApiPublicOfferBroadcastRoute,
   ApiPublicOfferCommunityRoute: ApiPublicOfferCommunityRoute,
   ApiPublicOfferMegaBroadcastRoute: ApiPublicOfferMegaBroadcastRoute,

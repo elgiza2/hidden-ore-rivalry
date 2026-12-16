@@ -71,6 +71,19 @@ export const MEGA_PRICE_GRAM = 5;
 export const megaActive = (now = Date.now()) =>
   now >= Date.parse(MEGA_START) && now < Date.parse(MEGA_END);
 
+/** BOOST/TURBO offers (Hamza 2026-12-16 19:35 Cairo, approved): two cheap
+ *  servers that mine for 7 DAYS ONLY from purchase, then revert to free s0.
+ *  BOOST 1 GRAM at 0.02/h = 3.36 total; TURBO 2 GRAM at 0.05/h = 8.4 total.
+ *  Buyable for 7 days; expiry enforced server-side from the payment time. */
+export const BOOST_START = "2026-12-16T17:35:00.000Z";
+export const BOOST_END = "2026-12-23T17:35:00.000Z";
+export const boostActive = (now = Date.now()) =>
+  now >= Date.parse(BOOST_START) && now < Date.parse(BOOST_END);
+export const TIMED_SERVER_DAYS = 7;
+export const isTimedServer = (id: string | null | undefined) => id === "boost" || id === "turbo";
+/** Mining end (ms) for a timed server bought at `boughtMs`. */
+export const timedServerEndsAt = (boughtMs: number) => boughtMs + TIMED_SERVER_DAYS * 86_400_000;
+
 export type ServerTier = { id: string; name: string; priceGram: number; ratePerHour: number; storageHours: number };
 /** Mining servers. Tier 0 is free once the 0.05 GRAM activation is paid.
  *  Rates rebalanced 2026-12-15 (economics recalculation): every paid tier
@@ -89,6 +102,8 @@ export const SERVERS: ServerTier[] = [
   { id: "s8", name: "سيرفر إنفينيتي", priceGram: 1100, ratePerHour: 2.18, storageHours: 144 },
   { id: "s9", name: "سيرفر جينيسيس", priceGram: 2800, ratePerHour: 5.56, storageHours: 168 },
   { id: "mega", name: "سيرفر ميجا", priceGram: MEGA_PRICE_GRAM, ratePerHour: 0.15, storageHours: 72 },
+  { id: "boost", name: "سيرفر بوست", priceGram: 1, ratePerHour: 0.02, storageHours: 168 },
+  { id: "turbo", name: "سيرفر تيربو", priceGram: 2, ratePerHour: 0.05, storageHours: 168 },
 ];
 /** Real power spec, tied to the mining rate: 0.0001 GRAM/h = 0.5 GH/s. */
 export const serverPowerGh = (t: ServerTier): number => t.ratePerHour * 5000;
@@ -102,8 +117,9 @@ export const serverTier = (id: string | null | undefined): ServerTier =>
   SERVERS.find((s) => s.id === id) ?? SERVERS[0]!;
 
 /** GRAM mined since `fromMs`, capped by the server's storage. */
-export function minedGram(tier: ServerTier, fromMs: number, nowMs: number): number {
-  const hours = Math.min(Math.max(0, (nowMs - fromMs) / 3_600_000), tier.storageHours);
+export function minedGram(tier: ServerTier, fromMs: number, nowMs: number, endsAtMs?: number | null): number {
+  const until = endsAtMs ? Math.min(nowMs, endsAtMs) : nowMs;
+  const hours = Math.min(Math.max(0, (until - fromMs) / 3_600_000), tier.storageHours);
   return round(tier.ratePerHour * hours);
 }
 

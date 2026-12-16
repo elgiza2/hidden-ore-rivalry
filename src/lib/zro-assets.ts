@@ -25,7 +25,7 @@ export const GIFT = gift;
 /** One tall gradient image per mining server tier (s0-s6: Hamza's uploads as-is; s7-s9: same style). */
 export const SERVER_IMAGES: Record<string, string> = {
   s0: serverS0, s1: serverS1, s2: serverS2, s3: serverS3, s4: serverS4,
-  s5: serverS5, mega: serverS5, s6: serverS6, s7: serverS7, s8: serverS8, s9: serverS9,
+  s5: serverS5, mega: serverS5, boost: serverS3, turbo: serverS4, s6: serverS6, s7: serverS7, s8: serverS8, s9: serverS9,
 };
 
 /** Bottom-nav icons: the original glossy 3D pictures. */

@@ -6,7 +6,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
-  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive,
+  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, needsOwnerApproval, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
@@ -80,6 +80,14 @@ async function loadUser(initData: string) {
     await sb.from("hor_users").update(profile as any).eq("tg_id", user.id);
     Object.assign(row, profile);
   }
+  // Timed BOOST/TURBO servers mine 7 days from purchase only: the end is
+  // derived from the latest server payment (no schema change needed).
+  if (isTimedServer((row as Row).mining_server)) {
+    const { data: pay } = await sb.from("hor_payments").select("created_at")
+      .eq("tg_id", user.id).eq("kind", "S").eq("ref", (row as Row).mining_server)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    (row as Row)._serverEndsAt = pay ? timedServerEndsAt(new Date(pay.created_at).getTime()) : null;
+  }
   return { sb, row: row as Row, tg: user.id };
 }
 
@@ -101,7 +109,8 @@ function dto(r: Row) {
     wallet: (r.wallet_address as string | null) ?? null,
     tgId: Number(r.tg_id),
     server: tier.id,
-    mined: r.verified && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now()) : 0,
+    mined: r.verified && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null) : 0,
+    serverEndsAt: (r._serverEndsAt as number | null) ?? null,
     adMilestone: milestoneProgress(Number(r.ads_watched ?? 0)),
   };
 }
@@ -214,9 +223,16 @@ export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator(
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
     needVerified(row);
-    const mined = row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now()) : 0;
-    if (!(mined > 0)) throw new Error("لسه مفيش تعدين يتجمع");
-    const saved = await save(sb, row, { gram: round(Number(row.gram) + mined), mining_from: new Date().toISOString() } as Row);
+    const endsAt = (row._serverEndsAt as number | null) ?? null;
+    const mined = row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), endsAt) : 0;
+    const expired = isTimedServer((row as Row).mining_server) && !!endsAt && Date.now() >= endsAt;
+    if (!(mined > 0) && !expired) throw new Error("لسه مفيش تعدين يتجمع");
+    // After its 7 days a timed server reverts to the free starter server.
+    const patch = expired
+      ? { gram: round(Number(row.gram) + mined), mining_server: "s0", mining_from: new Date().toISOString() }
+      : { gram: round(Number(row.gram) + mined), mining_from: new Date().toISOString() };
+    const saved = await save(sb, row, patch as Row);
+    if (expired) saved._serverEndsAt = null;
     return { me: dto(saved), mined };
   });
 
@@ -606,6 +622,7 @@ function payPrice(kind: string, ref: string): number {
   if (kind === "T") return TASK_LISTING_GRAM;
   if (kind === "S") {
     if (ref === "mega" && !megaActive()) throw new Error("عرض سيرفر ميجا خلص");
+    if (isTimedServer(ref) && !boostActive()) throw new Error("عرض بوست وتيربو خلص");
     const t = SERVERS.find((x) => x.id === ref); if (t && t.priceGram > 0) return t.priceGram;
   }
   throw new Error("دفع غير معروف");
@@ -717,10 +734,11 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     }
     if (kind === "S") {
       // Buying a server first claims whatever the old one mined.
-      const mined = row.verified && row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now()) : 0;
+      const mined = row.verified && row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null) : 0;
       patch = { mining_server: ref, mining_from: row.verified ? new Date().toISOString() : null, gram: round(Number(row.gram) + mined) };
     }
     const saved = Object.keys(patch).length ? await save(sb, row, patch as Row) : row;
+    if (kind === "S") saved._serverEndsAt = isTimedServer(ref) ? timedServerEndsAt(Date.now()) : null;
     return { paid: true, me: dto(saved) };
   });
 

@@ -17,6 +17,7 @@ export function usePendingMined(me: ZroMe | null): number {
   }
   const tier = serverTier(me.server);
   const cap = tier.ratePerHour * tier.storageHours;
-  const extra = tier.ratePerHour * Math.max(0, now - base.current.at) / 3_600_000;
+  const until = me.serverEndsAt ? Math.min(now, me.serverEndsAt) : now;
+  const extra = tier.ratePerHour * Math.max(0, until - base.current.at) / 3_600_000;
   return Math.min(cap, base.current.mined + extra);
 }

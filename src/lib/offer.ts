@@ -64,3 +64,35 @@ export const MEGA_TEXT = [
 
 export const MEGA_BUTTON = "[Get MEGA Server #g]";
 export const MEGA_URL = "https://t.me/Ceyominibot?startapp=servers";
+
+// BOOST/TURBO offer copy: spaced, bold, no emoji, no bot username in text.
+export const BOOST_TEXT = [
+  "<b>BOOST &amp; TURBO Servers</b>",
+  "",
+  "Two cheap servers.",
+  "Each one mines for 7 days.",
+  "",
+  "<b>BOOST Server</b>",
+  "0.02 GRAM per hour",
+  "",
+  "<b>3.36 GRAM in 7 days</b>",
+  "",
+  "<b>Only 1 GRAM</b>",
+  "",
+  "<b>TURBO Server</b>",
+  "0.05 GRAM per hour",
+  "",
+  "<b>8.4 GRAM in 7 days</b>",
+  "",
+  "<b>Only 2 GRAM</b>",
+  "",
+  "Mining runs for 7 days from purchase,",
+  "then returns to the free server.",
+  "",
+  "The offer ends on 23 December.",
+  "",
+  "Get yours with the button below.",
+].join("\n");
+
+export const BOOST_BUTTON = "[Get BOOST or TURBO #g]";
+export const BOOST_URL = "https://t.me/Ceyominibot?startapp=servers";

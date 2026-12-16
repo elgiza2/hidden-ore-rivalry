@@ -8,7 +8,7 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { usePay } from "@/hooks/use-pay";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON, SERVER_IMAGES } from "@/lib/zro-assets";
-import { MEGA_END, MEGA_PRICE_GRAM, SERVERS, formatPower, megaActive, serverDailyGram, serverTier } from "@/lib/hor-economy";
+import { BOOST_END, MEGA_END, MEGA_PRICE_GRAM, SERVERS, boostActive, formatPower, isTimedServer, megaActive, serverDailyGram, serverTier } from "@/lib/hor-economy";
 import { zroMiningClaim } from "@/lib/zro.functions";
 
 export const Route = createFileRoute("/servers")({
@@ -64,6 +64,32 @@ function ServersPage() {
         </div>
       )}
 
+      {boostActive() && !isTimedServer(me?.server) && (
+        <div className="bg-hero flex flex-col gap-3 rounded-[28px] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-display text-xl font-extrabold">BOOST &amp; TURBO Servers</p>
+            <span className="surface-strong shrink-0 rounded-full px-3 py-1 font-display text-sm font-bold">
+              {Math.max(0, Math.floor((Date.parse(BOOST_END) - Date.now()) / 86_400_000))}d left
+            </span>
+          </div>
+          <p className="text-sm"><b>BOOST</b> — <b dir="ltr">0.02 GRAM/h</b> for 7 days = <b dir="ltr">3.36 GRAM</b>, only <b dir="ltr">1 GRAM</b>.</p>
+          <p className="text-sm"><b>TURBO</b> — <b dir="ltr">0.05 GRAM/h</b> for 7 days = <b dir="ltr">8.4 GRAM</b>, only <b dir="ltr">2 GRAM</b>.</p>
+          <p className="text-sm">Each server mines for 7 days from purchase, then returns to the free server.</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy || payer.busy} onClick={() => buyServer("boost", 1)}
+              className="btn-glossy btn-accent pressable flex h-12 flex-1 items-center justify-center gap-2 rounded-full font-display text-base font-extrabold disabled:opacity-60">
+              Get BOOST — <span dir="ltr">1</span>
+              <img src={GRAM_ICON} alt="GRAM" className="h-5 w-5 rounded-full" />
+            </button>
+            <button type="button" disabled={busy || payer.busy} onClick={() => buyServer("turbo", 2)}
+              className="btn-glossy btn-accent pressable flex h-12 flex-1 items-center justify-center gap-2 rounded-full font-display text-base font-extrabold disabled:opacity-60">
+              Get TURBO — <span dir="ltr">2</span>
+              <img src={GRAM_ICON} alt="GRAM" className="h-5 w-5 rounded-full" />
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
         <div className="flex items-center gap-3">
           <img src={SERVER_IMAGES[tier.id]} alt={tier.name} className="h-16 w-12 shrink-0 rounded-2xl object-cover" />
@@ -88,7 +114,7 @@ function ServersPage() {
 
       <Section title="السيرفرات">
         <div className="flex flex-col gap-3">
-          {SERVERS.filter((sv) => sv.id !== "mega" || megaActive() || me?.server === "mega").sort((a, b) => (a.id === "mega" ? -1 : b.id === "mega" ? 1 : 0)).map((sv) => {
+          {SERVERS.filter((sv) => (sv.id !== "mega" || megaActive() || me?.server === "mega") && (!isTimedServer(sv.id) || boostActive() || me?.server === sv.id)).sort((a, b) => (["boost","turbo","mega"].indexOf(a.id) + 1 || 99) - (["boost","turbo","mega"].indexOf(b.id) + 1 || 99)).map((sv) => {
             const current = me?.server === sv.id;
             return (
               <div key={sv.id} className={`surface flex items-stretch gap-4 overflow-hidden rounded-[26px] p-3 ${current ? "ring-2 ring-accent/70" : ""}`}>
@@ -102,7 +128,7 @@ function ServersPage() {
                     <span dir="ltr">{sv.ratePerHour}</span> GRAM/ساعة · <span dir="ltr">{serverDailyGram(sv)}</span> GRAM/يوم
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    تخزين {sv.storageHours} ساعة
+                    {isTimedServer(sv.id) ? "يعدّن 7 أيام من الشراء" : `تخزين ${sv.storageHours} ساعة`}
                     {sv.ratePerHour > tier.ratePerHour && (
                       <> · الترقية تزودك <span dir="ltr" className="font-bold text-accent">+{Math.round((sv.ratePerHour - tier.ratePerHour) * 24 * 1e6) / 1e6}</span> GRAM/يوم</>
                     )}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -60,7 +60,7 @@ describe("mining servers", () => {
     expect(serverTier("nope").id).toBe("s0");
   });
   it("has 10 tiers with rising price, rate and power tied to the rate", () => {
-    const tiers = SERVERS.filter((s) => s.id !== "mega");
+    const tiers = SERVERS.filter((s) => !["mega","boost","turbo"].includes(s.id));
     expect(tiers).toHaveLength(10);
     for (let i = 1; i < tiers.length; i++) {
       expect(tiers[i]!.priceGram).toBeGreaterThan(tiers[i - 1]!.priceGram);
@@ -110,5 +110,21 @@ describe("owner approval hold", () => {
     expect(needsOwnerApproval(0.05)).toBe(false);
     expect(needsOwnerApproval(0.050001)).toBe(true);
     expect(needsOwnerApproval(3.6)).toBe(true);
+  });
+});
+
+describe("BOOST/TURBO timed servers", () => {
+  it("BOOST 1 GRAM 0.02/h and TURBO 2 GRAM 0.05/h, 7 days mining only", () => {
+    const boost = serverTier("boost"), turbo = serverTier("turbo");
+    expect([boost.priceGram, boost.ratePerHour]).toEqual([1, 0.02]);
+    expect([turbo.priceGram, turbo.ratePerHour]).toEqual([2, 0.05]);
+    expect(isTimedServer("boost") && isTimedServer("turbo") && !isTimedServer("mega")).toBe(true);
+    const bought = Date.parse(BOOST_START), ends = timedServerEndsAt(bought);
+    expect(ends - bought).toBe(7 * 86_400_000);
+    // Full 7 days, and nothing more after expiry however late the claim is.
+    expect(minedGram(boost, bought, ends, ends)).toBe(3.36);
+    expect(minedGram(turbo, bought, ends + 30 * 86_400_000, ends)).toBe(8.4);
+    expect(boostActive(bought)).toBe(true);
+    expect(boostActive(Date.parse(BOOST_END))).toBe(false);
   });
 });
