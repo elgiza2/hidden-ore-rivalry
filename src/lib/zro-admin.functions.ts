@@ -180,6 +180,6 @@ export const adminTestChannelPost = createServerFn({ method: "POST" }).inputVali
     const { postToWithdrawalsChannel, withdrawalsChannelHealth } = await import("./withdrawal-channel.server");
     const health = await withdrawalsChannelHealth();
     const r = await postToWithdrawalsChannel(withdrawalProofTestText());
-    if (!r.ok) throw new Error(`Telegram رفض النشر: ${r.error} (health: ${JSON.stringify(health)})`);
+    if (!r.ok) throw new Error(`Telegram refused to post: ${r.error} (health: ${JSON.stringify(health)})`);
     return { ok: true, messageId: r.messageId ?? null, health };
   });

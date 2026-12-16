@@ -746,7 +746,8 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     const ins = await sb.from("hor_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
     if (ins.error) return { paid: true, me: dto(row) };
     await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : "task-listing", amount, Number(row.tg_id), data.memo);
-    await notifyOwners(`💎 <b>New payment</b>\n${kind} ${ref} · <b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
+    const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing" };
+    await notifyOwners(`💎 <b>Bo payment</b>\n${LABEL[kind] ?? kind}${ref ? ` ${ref}` : ""} · <b>${amount} GRAM (TON)</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
     let patch: Record<string, unknown> = {};
     if (kind === "V" && !row.verified) {
       patch = { verified: true, verified_at: new Date().toISOString(), mining_from: new Date().toISOString() };
