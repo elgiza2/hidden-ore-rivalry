@@ -18,7 +18,7 @@ async function webhookSecret(token: string) {
 
 // English only: there is no in-bot language selector, so the welcome/buttons
 // never switch to Arabic (or ru/fa) from the Telegram language_code.
-const COPY = { hi: "Welcome", you: "friend", l1: "Mine real GRAM with mining servers", l2: "Two contests every two weeks, up to 10,000 GRAM", l3: "Claim your mined GRAM and withdraw to your wallet", play: "Mine now", invite: "Invite friends", admin: "Admin panel" };
+const COPY = { hi: "Welcome", you: "friend", l1: "Mine real GRAM with mining servers", l2: "Two contests every two weeks, up to 10,000 GRAM", l3: "Claim your mined GRAM and withdraw to your wallet", play: "Mine now", invite: "Invite friends", community: "Community", withdrawals: "Withdrawals", admin: "Admin panel" };
 
 function welcome(name: string, fancy: boolean, tg: number) {
   const c = COPY;
@@ -27,11 +27,14 @@ function welcome(name: string, fancy: boolean, tg: number) {
     `${e("gem", "💎")} <b>${c.hi} ${name || c.you} — ${APP_NAME}</b>\n\n` +
     `<b>${c.l1}</b> ${e("rocket", "🚀")}\n\n` +
     `${e("star", "⭐️")} <b>${c.l2}</b>\n` +
-    `${e("wallet", "👛")} <b>${c.l3}</b>`;
+    `${e("wallet", "👛")} <b>${c.l3}</b>\n\n` +
+    `<b>Community:</b> <a href="https://t.me/oraien">@oraien</a>\n` +
+    `<b>Withdrawals:</b> <a href="https://t.me/bogramio">@bogramio</a>`;
   const share = `https://t.me/share/url?url=${encodeURIComponent(`https://t.me/Ceyominibot?startapp=ref_${tg}`)}`;
   const defs: TgButton[][] = [
     [tgButton(`[${c.play} #g]`, { web_app: { url: APP_URL } }, E.rocket)],
     [tgButton(`[${c.invite} #p]`, { url: share }, E.gem)],
+    [tgButton(`[${c.community} #p]`, { url: "https://t.me/oraien" }, E.star), tgButton(`[${c.withdrawals} #g]`, { url: "https://t.me/bogramio" }, E.wallet)],
   ];
   if (OWNER_TG_IDS.includes(tg)) defs.push([tgButton(`[${c.admin} #p]`, { web_app: { url: `${SITE}/101` } }, E.star)]);
   const rows = fancy ? defs : defs.map((row) => row.map(plainButton));
