@@ -540,6 +540,8 @@ const CEYO_TASKS = [
   { title: "Follow @ceyo_ai on X", url: "https://x.com/ceyo_ai", chat_id: null, sort: 2 },
   { title: "Join Bo Community on Telegram", url: "https://t.me/oraien", chat_id: "@oraien", sort: 3 },
   { title: "Visit Ceyo", url: "https://ceyo.si", chat_id: null, sort: 4 },
+  { title: "Open FIGGO Mine — Mine NOT", url: "https://t.me/micaxabot?startapp=home", chat_id: null, sort: 5 },
+  { title: "Join FIGGO Community on Telegram", url: "https://t.me/adeyiio", chat_id: "@adeyiio", sort: 6 },
 ];
 /** Seed Ceyo tasks once (by URL). Telegram join is really verified via
  *  getChatMember in zroClaimTask; Product Hunt/X/site have no public API
@@ -572,11 +574,16 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
     needVerified(row);
     const { data: t } = await sb.from("hor_tasks").select("*").eq("id", data.taskId).eq("active", true).maybeSingle();
     if (!t || (t.expires_at && new Date(t.expires_at) <= new Date())) throw new Error("المهمة مش موجودة");
+    if (t.url?.includes("t.me/micaxabot")) {
+      // Real check: same Supabase project — user exists in FIGGO (nrg_users).
+      const { data: figgoUser } = await sb.from("nrg_users" as any).select("tg_id").eq("tg_id", row.tg_id).maybeSingle();
+      if (!figgoUser) throw new Error("افتح تطبيق FIGGO الأول وبعدين اضغط تحقق");
+    }
     if (t.chat_id) {
       const token = process.env["ZRO_BOT_TOKEN"];
       const r = await fetch(`https://api.telegram.org/bot${token}/getChatMember?chat_id=${encodeURIComponent(t.chat_id)}&user_id=${row.tg_id}`);
       const j = (await r.json()) as { ok: boolean; result?: { status: string } };
-      if (!j.ok && t.chat_id === "@oraien") throw new Error("مقدرناش نتحقق من الانضمام دلوقتي، جرب كمان شوية");
+      if (!j.ok) throw new Error("مقدرناش نتحقق من الانضمام دلوقتي، جرب كمان شوية");
       if (["left", "kicked"].includes(j.result?.status ?? "")) throw new Error("انضم الأول وبعدين اضغط تحقق");
     }
     const c = await sb.from("hor_task_claims").insert({ tg_id: row.tg_id, task_id: t.id });
