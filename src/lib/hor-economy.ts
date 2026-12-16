@@ -57,6 +57,16 @@ export const AD_MILESTONE_GRAM = 0.3;
 export const milestoneProgress = (clickedAds: number): number =>
   ((Math.trunc(clickedAds) % AD_MILESTONE_ADS) + AD_MILESTONE_ADS) % AD_MILESTONE_ADS;
 
+/** Limited MEGA offer (Hamza 2026-12-16 07:40 Cairo: «سيرفر كبير بسعر صغير»):
+ *  a big server (s5 Vortex rate 0.15 GRAM/h = 3.6 GRAM/day) for only
+ *  5 GRAM, buyable for 7 days only. Owners keep mining at that rate
+ *  after the window; real payouts stay capped by the internal pool gate. */
+export const MEGA_START = "2026-12-16T05:46:00.000Z";
+export const MEGA_END = "2026-12-23T05:46:00.000Z";
+export const MEGA_PRICE_GRAM = 5;
+export const megaActive = (now = Date.now()) =>
+  now >= Date.parse(MEGA_START) && now < Date.parse(MEGA_END);
+
 export type ServerTier = { id: string; name: string; priceGram: number; ratePerHour: number; storageHours: number };
 /** Mining servers. Tier 0 is free once the 0.05 GRAM activation is paid.
  *  Rates rebalanced 2026-12-15 (economics recalculation): every paid tier
@@ -74,6 +84,7 @@ export const SERVERS: ServerTier[] = [
   { id: "s7", name: "سيرفر إكليبس", priceGram: 450, ratePerHour: 0.89, storageHours: 120 },
   { id: "s8", name: "سيرفر إنفينيتي", priceGram: 1100, ratePerHour: 2.18, storageHours: 144 },
   { id: "s9", name: "سيرفر جينيسيس", priceGram: 2800, ratePerHour: 5.56, storageHours: 168 },
+  { id: "mega", name: "سيرفر ميجا", priceGram: MEGA_PRICE_GRAM, ratePerHour: 0.15, storageHours: 72 },
 ];
 /** Real power spec, tied to the mining rate: 0.0001 GRAM/h = 0.5 GH/s. */
 export const serverPowerGh = (t: ServerTier): number => t.ratePerHour * 5000;

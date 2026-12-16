@@ -40,9 +40,10 @@ export function initialRoute(opts: {
   startParam: string;
   welcomed: boolean;
   adminHandled: boolean;
-}): "/101" | "/welcome" | null {
+}): "/101" | "/welcome" | "/servers" | null {
   const admin = isAdminStartParam(opts.startParam) || opts.pathname === "/101";
   if (admin && opts.pathname !== "/101" && !opts.adminHandled) return "/101";
+  if (!admin && opts.startParam === "servers" && opts.welcomed && opts.pathname === "/") return "/servers";
   if (!admin && !opts.welcomed && opts.pathname !== "/welcome") return "/welcome";
   return null;
 }

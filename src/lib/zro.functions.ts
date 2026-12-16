@@ -6,7 +6,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
-  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS,
+  AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
@@ -585,7 +585,10 @@ async function paidOnChain(memo: string, minTon: number) {
 function payPrice(kind: string, ref: string): number {
   if (kind === "V") return VERIFY_FEE_GRAM;
   if (kind === "T") return TASK_LISTING_GRAM;
-  if (kind === "S") { const t = SERVERS.find((x) => x.id === ref); if (t && t.priceGram > 0) return t.priceGram; }
+  if (kind === "S") {
+    if (ref === "mega" && !megaActive()) throw new Error("عرض سيرفر ميجا خلص");
+    const t = SERVERS.find((x) => x.id === ref); if (t && t.priceGram > 0) return t.priceGram;
+  }
   throw new Error("دفع غير معروف");
 }
 

@@ -39,3 +39,28 @@ export function offerKeyOk(request: Request): boolean {
   const given = request.headers.get("x-retry-key") ?? "";
   return !!envKey && given.length === envKey.length && given === envKey;
 }
+
+// Limited MEGA server offer copy: big server, small price. Same rules:
+// spaced, bold, no emoji, no bot username in the text.
+export const MEGA_TEXT = [
+  "<b>MEGA Server Offer</b>",
+  "",
+  "A big server for a small price.",
+  "",
+  "<b>MEGA Server</b>",
+  "0.15 GRAM per hour",
+  "",
+  "<b>3.6 GRAM every day</b>",
+  "",
+  "Normal price: 75 GRAM",
+  "",
+  "<b>Now only 5 GRAM</b>",
+  "",
+  "For 7 days only.",
+  "The offer ends on 23 December.",
+  "",
+  "Get it with the button below.",
+].join("\n");
+
+export const MEGA_BUTTON = "[Get MEGA Server #g]";
+export const MEGA_URL = "https://t.me/Ceyominibot?startapp=servers";

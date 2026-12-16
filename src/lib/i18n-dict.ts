@@ -1063,6 +1063,8 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "سيرفر كوانتم": {"en": "Quantum Server", "ru": "Сервер Quantum", "fa": "سرور Quantum"},
  "سيرفر أوميجا": {"en": "Omega Server", "ru": "Сервер Omega", "fa": "سرور Omega"},
  "سيرفر فورتكس": {"en": "Vortex Server", "ru": "Сервер Vortex", "fa": "سرور Vortex"},
+ "سيرفر ميجا": {"en": "MEGA Server", "ru": "Сервер MEGA", "fa": "سرور MEGA"},
+ "عرض سيرفر ميجا خلص": {"en": "The MEGA server offer has ended", "ru": "Предложение сервера MEGA закончилось", "fa": "پیشنهاد سرور MEGA تمام شد"},
  "سيرفر تيتان": {"en": "Titan Server", "ru": "Сервер Titan", "fa": "سرور Titan"},
  "سيرفر إكليبس": {"en": "Eclipse Server", "ru": "Сервер Eclipse", "fa": "سرور Eclipse"},
  "سيرفر إنفينيتي": {"en": "Infinity Server", "ru": "Сервер Infinity", "fa": "سرور Infinity"},

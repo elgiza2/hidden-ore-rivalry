@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, SERVERS, TASK_REWARD_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, SERVERS, TASK_REWARD_GRAM, megaActive, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -60,10 +60,11 @@ describe("mining servers", () => {
     expect(serverTier("nope").id).toBe("s0");
   });
   it("has 10 tiers with rising price, rate and power tied to the rate", () => {
-    expect(SERVERS).toHaveLength(10);
-    for (let i = 1; i < SERVERS.length; i++) {
-      expect(SERVERS[i]!.priceGram).toBeGreaterThan(SERVERS[i - 1]!.priceGram);
-      expect(SERVERS[i]!.ratePerHour).toBeGreaterThan(SERVERS[i - 1]!.ratePerHour);
+    const tiers = SERVERS.filter((s) => s.id !== "mega");
+    expect(tiers).toHaveLength(10);
+    for (let i = 1; i < tiers.length; i++) {
+      expect(tiers[i]!.priceGram).toBeGreaterThan(tiers[i - 1]!.priceGram);
+      expect(tiers[i]!.ratePerHour).toBeGreaterThan(tiers[i - 1]!.ratePerHour);
     }
     expect(serverPowerGh(serverTier("s0"))).toBe(0.5);
     expect(formatPower(serverTier("s4"))).toBe("300 GH/s");
@@ -88,5 +89,18 @@ describe("liabilities guardrail", () => {
   it("alerts when balances+pending exceed the unpaid pool", () => {
     expect(liabilitiesState(5, 1, 10, 0)).toMatchObject({ liabilities: 6, uncovered: 0, alert: false });
     expect(liabilitiesState(50, 5, 10, 2)).toMatchObject({ liabilities: 55, uncovered: 47, alert: true });
+  });
+});
+
+describe("MEGA server offer", () => {
+  it("big server (0.15 GRAM/h) for 5 GRAM, 7-day window", () => {
+    const mega = serverTier("mega");
+    expect(mega.ratePerHour).toBe(0.15);
+    expect(serverDailyGram(mega)).toBe(3.6);
+    expect(MEGA_PRICE_GRAM).toBe(5);
+    expect(mega.priceGram).toBe(5);
+    expect(Date.parse(MEGA_END) - Date.parse(MEGA_START)).toBe(7 * 86_400_000);
+    expect(megaActive(Date.parse(MEGA_START))).toBe(true);
+    expect(megaActive(Date.parse(MEGA_END))).toBe(false);
   });
 });

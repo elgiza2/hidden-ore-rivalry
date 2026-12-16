@@ -8,7 +8,7 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { usePay } from "@/hooks/use-pay";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON, SERVER_IMAGES } from "@/lib/zro-assets";
-import { SERVERS, formatPower, serverDailyGram, serverTier } from "@/lib/hor-economy";
+import { MEGA_END, MEGA_PRICE_GRAM, SERVERS, formatPower, megaActive, serverDailyGram, serverTier } from "@/lib/hor-economy";
 import { zroMiningClaim } from "@/lib/zro.functions";
 
 export const Route = createFileRoute("/servers")({
@@ -46,6 +46,24 @@ function ServersPage() {
     <ZroPage>
       {me && !me.verified && <ActivationCard />}
 
+      {megaActive() && me?.server !== "mega" && (
+        <div className="bg-hero flex flex-col gap-3 rounded-[28px] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-display text-xl font-extrabold">MEGA Server Offer</p>
+            <span className="surface-strong shrink-0 rounded-full px-3 py-1 font-display text-sm font-bold">
+              {Math.max(0, Math.floor((Date.parse(MEGA_END) - Date.now()) / 86_400_000))}d left
+            </span>
+          </div>
+          <p className="text-sm">A big server for a small price: <b dir="ltr">0.15 GRAM/h</b> = <b dir="ltr">3.6 GRAM/day</b>.</p>
+          <p className="text-sm">Normal price <s dir="ltr">75 GRAM</s> — now only <b dir="ltr">{MEGA_PRICE_GRAM} GRAM</b>, for 7 days only.</p>
+          <button type="button" disabled={busy || payer.busy} onClick={() => buyServer("mega", MEGA_PRICE_GRAM)}
+            className="btn-glossy btn-accent pressable flex h-12 items-center justify-center gap-2 rounded-full font-display text-base font-extrabold disabled:opacity-60">
+            Get MEGA Server — <span dir="ltr">{MEGA_PRICE_GRAM}</span>
+            <img src={GRAM_ICON} alt="GRAM" className="h-5 w-5 rounded-full" />
+          </button>
+        </div>
+      )}
+
       <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
         <div className="flex items-center gap-3">
           <img src={SERVER_IMAGES[tier.id]} alt={tier.name} className="h-16 w-12 shrink-0 rounded-2xl object-cover" />
@@ -70,7 +88,7 @@ function ServersPage() {
 
       <Section title="السيرفرات">
         <div className="flex flex-col gap-3">
-          {SERVERS.map((sv) => {
+          {SERVERS.filter((sv) => sv.id !== "mega" || megaActive() || me?.server === "mega").sort((a, b) => (a.id === "mega" ? -1 : b.id === "mega" ? 1 : 0)).map((sv) => {
             const current = me?.server === sv.id;
             return (
               <div key={sv.id} className={`surface flex items-stretch gap-4 overflow-hidden rounded-[26px] p-3 ${current ? "ring-2 ring-accent/70" : ""}`}>
