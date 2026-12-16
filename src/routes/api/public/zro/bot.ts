@@ -73,6 +73,30 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           return new Response("Unauthorized", { status: 401 });
         }
         const update = (await request.json()) as any;
+        // Owner approve/reject buttons on held (>0.05 GRAM) withdrawals.
+        const cb = update?.callback_query;
+        if (cb) {
+          const m = /^wd:(approve|reject):(.+)$/.exec(cb.data ?? "");
+          const answer = (text: string) => fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ callback_query_id: cb.id, text, show_alert: true }),
+          });
+          if (!m) { await answer("Unknown action"); return Response.json({ ok: true }); }
+          if (!OWNER_TG_IDS.includes(cb.from?.id)) { await answer("Owner only"); return Response.json({ ok: true }); }
+          const { decideWithdrawal } = await import("@/lib/zro.functions");
+          const r = await decideWithdrawal(m[2], m[1] === "approve");
+          await answer(r.ok ? `${r.amount} GRAM — ${r.status}` : `Not done: ${r.status}`);
+          if (cb.message?.chat?.id && cb.message?.message_id) {
+            await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: cb.message.chat.id, message_id: cb.message.message_id, parse_mode: "HTML",
+                text: `${cb.message.text ?? "Withdrawal"}\n\n<b>${r.ok ? r.status : "Not done: " + r.status}</b>`,
+              }),
+            });
+          }
+          return Response.json({ ok: true });
+        }
         const msg = update?.message;
         const text: string = msg?.text ?? "";
         if (!msg?.chat?.id || !text.startsWith("/start")) return Response.json({ ok: true });

@@ -8,7 +8,7 @@ import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, payoutGate, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, needsOwnerApproval, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -313,9 +313,23 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     if (w.error) throw new Error(w.error.message);
     // Anti-scam review before any auto-send; high risk holds for /101.
     const review = await reviewWithdrawal(sb, row, amount);
+    // >0.05 GRAM: held pending until Hamza approves via Telegram buttons;
+    // nothing sends before that, reject refunds (decideWithdrawal below).
+    const held = needsOwnerApproval(amount) && !OWNER_TG_IDS.includes(Number(row.tg_id));
     await sb.from("hor_withdrawals").update({
-      risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null, review_verdict: review.verdict,
+      risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null,
+      review_verdict: held ? "owner_hold" : review.verdict,
     } as any).eq("id", w.data.id);
+    if (held) {
+      await notifyOwners(
+        `⚠️ <b>Withdrawal approval needed</b>\n<b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id} (tg ${row.tg_id})\nStatus: pending — held for your approval`,
+        { inline_keyboard: [[
+          { text: "✅ Approve & send", callback_data: `wd:approve:${w.data.id}` },
+          { text: "❌ Reject & refund", callback_data: `wd:reject:${w.data.id}` },
+        ]] },
+      );
+      return { ...dto(saved), withdrawPaid: false, withdrawStatus: "review" };
+    }
     // Gate + send (pool re-checked after reserving, so parallel withdrawals
     // can't overcommit it). Every skip reason is logged to payout_error.
     const { paid } = await tryAutoPayout(sb, {
@@ -441,6 +455,11 @@ export async function tryAutoPayout(
   w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
   opts: { ownerOverride?: boolean } = {},
 ): Promise<PayoutTry> {
+  if (!opts.ownerOverride && w.review_verdict === "owner_hold") {
+    const reason = "held: waiting for owner approval in Telegram (>0.05 GRAM)";
+    await logPayoutSkip(sb, w.id, reason);
+    return { paid: false, skipped: reason };
+  }
   if (!opts.ownerOverride && w.review_verdict && w.review_verdict !== "approve") {
     const reason = `held: fraud review verdict=${w.review_verdict} score=${w.risk_score ?? "?"} (admin retry can override)`;
     await logPayoutSkip(sb, w.id, reason);
@@ -617,7 +636,42 @@ export const zroAddTask = createServerFn({ method: "POST" })
 export const OWNER_TG_IDS = [6657246146];
 export const OWNER_USERNAMES = ["eigiza", "torker", "torekr"];
 
-async function notifyOwners(html: string) {
+/** Owner decision on a held (>0.05 GRAM) withdrawal, from the Telegram
+ *  approve/reject buttons. Approve: verdict -> approve, then the normal
+ *  gate+send runs (pool still applies; if it can't send now it stays
+ *  pending-approved for retry). Reject: claim pending->rejected once and
+ *  refund the full amount to the user's balance. Idempotent: a row no
+ *  longer pending+owner_hold is reported as already decided. */
+export async function decideWithdrawal(id: string, approve: boolean): Promise<{ ok: boolean; status: string; amount?: number }> {
+  const sb = await db();
+  const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", id).maybeSingle();
+  if (!w) return { ok: false, status: "not found" };
+  if (w.status !== "pending" || w.review_verdict !== "owner_hold")
+    return { ok: false, status: `already ${w.status}`, amount: Number(w.amount) };
+  if (approve) {
+    const { data: claimed } = await (sb.from("hor_withdrawals") as any)
+      .update({ review_verdict: "approve", payout_error: null })
+      .eq("id", id).eq("status", "pending").eq("review_verdict", "owner_hold").select("id");
+    if (!claimed?.length) return { ok: false, status: "already decided", amount: Number(w.amount) };
+    const r = await tryAutoPayout(sb, w, { ownerOverride: true });
+    return { ok: true, status: r.paid ? "paid" : "approved — pending send", amount: Number(w.amount) };
+  }
+  const { data: claimed } = await (sb.from("hor_withdrawals") as any)
+    .update({ status: "rejected", payout_error: "rejected by owner, refunded" })
+    .eq("id", id).eq("status", "pending").eq("review_verdict", "owner_hold").select("id");
+  if (!claimed?.length) return { ok: false, status: "already decided", amount: Number(w.amount) };
+  for (let i = 0; i < 5; i++) {
+    const { data: u } = await sb.from("hor_users").select("gram,updated_at").eq("tg_id", w.tg_id).maybeSingle();
+    if (!u) break;
+    const { data: done } = await sb.from("hor_users")
+      .update({ gram: round(Number(u.gram) + Number(w.amount)) } as any)
+      .eq("tg_id", w.tg_id).eq("updated_at", u.updated_at).select("tg_id");
+    if (done?.length) break;
+  }
+  return { ok: true, status: "rejected & refunded", amount: Number(w.amount) };
+}
+
+async function notifyOwners(html: string, replyMarkup?: unknown) {
   try {
     const token = process.env["ZRO_BOT_TOKEN"];
     const sb = await db();
@@ -626,7 +680,7 @@ async function notifyOwners(html: string) {
       ...(data ?? []).filter((u) => OWNER_USERNAMES.includes(String(u.username).toLowerCase())).map((u) => u.tg_id)])];
     await Promise.all(ids.map((id) => fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: id, text: html, parse_mode: "HTML" }),
+      body: JSON.stringify({ chat_id: id, text: html, parse_mode: "HTML", ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
     })));
   } catch (e) { console.error("notify owners failed", e); }
 }

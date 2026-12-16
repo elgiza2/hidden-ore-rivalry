@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, SERVERS, TASK_REWARD_GRAM, megaActive, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -102,5 +102,13 @@ describe("MEGA server offer", () => {
     expect(Date.parse(MEGA_END) - Date.parse(MEGA_START)).toBe(7 * 86_400_000);
     expect(megaActive(Date.parse(MEGA_START))).toBe(true);
     expect(megaActive(Date.parse(MEGA_END))).toBe(false);
+  });
+});
+
+describe("owner approval hold", () => {
+  it("holds only above 0.05 GRAM", () => {
+    expect(needsOwnerApproval(0.05)).toBe(false);
+    expect(needsOwnerApproval(0.050001)).toBe(true);
+    expect(needsOwnerApproval(3.6)).toBe(true);
   });
 });

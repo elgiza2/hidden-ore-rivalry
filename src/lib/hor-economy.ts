@@ -8,6 +8,10 @@ export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 /** One-time GRAM activation fee; mining/earning starts after it is paid. */
 export const VERIFY_FEE_GRAM = 0.05;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
+/** Withdrawals above this stay pending until the owner approves in Telegram
+ *  (Hamza 2026-12-16); reject refunds the balance. Owner's own exempt. */
+export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.05;
+export const needsOwnerApproval = (amount: number) => amount > OWNER_APPROVAL_THRESHOLD_GRAM;
 /** Ad watching is unlimited: no daily cap and no gap between rewarded ads. */
 /** Flat GRAM reward for completing one task (hor_tasks.reward_energy is legacy, unused). */
 export const TASK_REWARD_GRAM = 0.001;
