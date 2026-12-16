@@ -40,14 +40,15 @@ function FriendsPage() {
   const qc = useQueryClient();
   const tasks = useQuery({ queryKey: ["zro-tasks"], queryFn: () => zroTasks({ data: { initData: initData() } }) });
   const inv = useQuery({ queryKey: ["zro-invites"], queryFn: () => zroInvites({ data: { initData: initData() } }) });
-  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const [opened, setOpened] = useState<Record<string, number>>({});
 
   const open = (id: string, url: string) => {
     const tg = (window as any).Telegram?.WebApp;
     if (url.startsWith("https://t.me/") && tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
-    setOpened((o) => ({ ...o, [id]: true }));
+    setOpened((o) => ({ ...o, [id]: Date.now() }));
   };
-  const claim = async (id: string) => {
+  const claim = async (id: string, url?: string) => {
+    if (url && !url.includes('t.me/') && Date.now() - (opened[id] ?? 0) < 15000) { toast('استنى 15 ثانية بعد الفتح وبعدين تحقق'); return; }
     const m = await act(() => zroClaimTask({ data: { initData: initData(), taskId: id } }));
     if (m) { set(m); qc.invalidateQueries({ queryKey: ["zro-tasks"] }); toast(`اتضاف ${TASK_REWARD_GRAM} GRAM`); }
   };
@@ -77,7 +78,7 @@ function FriendsPage() {
               <p className="min-w-0 flex-1 truncate font-display text-sm font-bold">{t.title}</p>
               <Amount value={`+${t.rewardGram}`} />
               {opened[t.id] ? (
-                <button type="button" onClick={() => claim(t.id)} className="btn-glossy btn-success pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">تحقق</button>
+                <button type="button" onClick={() => claim(t.id, t.url)} className="btn-glossy btn-success pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">تحقق</button>
               ) : (
                 <button type="button" onClick={() => open(t.id, t.url)} className="btn-glossy btn-invite pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">ابدأ</button>
               )}
