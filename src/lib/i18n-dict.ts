@@ -1118,5 +1118,7 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "دفع جديد": {"en": "New payment", "ru": "Новый платёж", "fa": "پرداخت جدید"},
  "عدّن الآن": {"en": "Mine now", "ru": "Майнить", "fa": "همین حالا استخراج کن"},
  "إعلان مضغوط خد": {"en": "clicked ads, get", "ru": "реклам с нажатием — получи", "fa": "تبلیغ کلیک‌شده، بگیر"},
+ "اجمع الشخصيات وعدّن NOT واسحب تلقائيًا": {"en": "Collect figures, mine NOT, withdraw automatically", "ru": "Собирай фигурки, майни NOT, выводи автоматически", "fa": "فیگور جمع کن، NOT استخراج کن، خودکار برداشت کن"},
+ "العب دلوقتي": {"en": "Play now", "ru": "Играть", "fa": "همین حالا بازی کن"},
 };
 export default DICT;

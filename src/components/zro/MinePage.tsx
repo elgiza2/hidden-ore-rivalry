@@ -4,6 +4,7 @@ import { Server, Trophy, Tv } from "lucide-react";
 import { toast } from "@/lib/notify";
 import ZroPage from "./ZroPage";
 import ActivationCard from "./ActivationCard";
+import CrossPromo from "./CrossPromo";
 import { act, initData, showAd, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON } from "@/lib/zro-assets";
@@ -105,6 +106,8 @@ export default function MinePage() {
           <span className="block text-xs">جوائز لحد 10,000 GRAM لأفضل الداعين وأكتر مشاهدين إعلانات</span>
         </span>
       </Link>
+
+      <CrossPromo />
     </ZroPage>
   );
 }
