@@ -205,8 +205,9 @@ export function payoutGate(pool: PoolState) {
  *  profit — both contests together stay inside the 10% payout share. */
 export const contestPrize = (periodProfit: number): number =>
   round(Math.min(CONTEST_PRIZE_CAP_GRAM, Math.max(0, periodProfit) * POOL_SHARE / 2));
-/** Server-side ad credit limits (UI stays unlimited): human-plausible pace. */
-export const AD_MIN_GAP_SEC = 10;
+/** Server-side ad credit cap (UI stays unlimited): no wait/gap between
+ *  ads or ad tasks (Hamza 2026-12-17); the hourly cap + click requirement
+ *  + withdrawal fraud review are the anti-fraud pace. */
 export const AD_MAX_PER_HOUR = 200;
 /** Network fee charged to the pool per actual payout send. A simple TON
     transfer costs ~0.001-0.005 GRAM; 0.002 is the realistic reserve. The old

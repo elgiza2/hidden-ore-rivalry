@@ -8,7 +8,7 @@ import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import { classifyChatMember, isCrossPromoJoinChat } from "./task-verify";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
-  AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
+  AD_MAX_PER_HOUR, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
@@ -295,10 +295,9 @@ export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unkno
     if (data.purpose !== "credit" && data.purpose !== "task") throw new Error("إعلان غير معروف");
     // Click condition: no tap on the ad itself, no reward (client detects the tap).
     if (!data.clicked) throw new Error("اضغط على الإعلان نفسه عشان تاخد المكافأة");
-    // Server-side human pace: credited ads need a real gap and hourly cap,
-    // whatever the client claims. UI watching stays unlimited.
-    if (row.last_ad_at && Date.now() - new Date(row.last_ad_at).getTime() < AD_MIN_GAP_SEC * 1000)
-      throw new Error("استنى ثواني بين كل إعلان والتاني");
+    // No wait between ads/ad tasks (Hamza 2026-12-17): claim is instant
+    // after the click-verified ad. Anti-fraud pace is the hourly cap here
+    // plus the click requirement above and withdrawal fraud review.
     const { count: adsHour } = await tbl(sb, "hor_ad_views")
       .select("id", { count: "exact", head: true }).eq("tg_id", row.tg_id).eq("clicked", true)
       .gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
