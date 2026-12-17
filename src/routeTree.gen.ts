@@ -27,6 +27,7 @@ import { Route as ApiPublicOfferBoostCommunityRouteImport } from './routes/api/p
 import { Route as ApiPublicOfferBroadcastRouteImport } from './routes/api/public/offer/broadcast'
 import { Route as ApiPublicOfferCommunityRouteImport } from './routes/api/public/offer/community'
 import { Route as ApiPublicOfferContestBroadcastRouteImport } from './routes/api/public/offer/contest-broadcast'
+import { Route as ApiPublicOfferContestCommunityRouteImport } from './routes/api/public/offer/contest-community'
 import { Route as ApiPublicOfferMegaBroadcastRouteImport } from './routes/api/public/offer/mega-broadcast'
 import { Route as ApiPublicOfferMegaCommunityRouteImport } from './routes/api/public/offer/mega-community'
 import { Route as ApiPublicPayoutRetryRouteImport } from './routes/api/public/payout/retry'
@@ -125,6 +126,12 @@ const ApiPublicOfferContestBroadcastRoute =
     path: '/api/public/offer/contest-broadcast',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicOfferContestCommunityRoute =
+  ApiPublicOfferContestCommunityRouteImport.update({
+    id: '/api/public/offer/contest-community',
+    path: '/api/public/offer/contest-community',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicOfferMegaBroadcastRoute =
   ApiPublicOfferMegaBroadcastRouteImport.update({
     id: '/api/public/offer/mega-broadcast',
@@ -167,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
   '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/offer/contest-broadcast': typeof ApiPublicOfferContestBroadcastRoute
+  '/api/public/offer/contest-community': typeof ApiPublicOfferContestCommunityRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
   '/api/public/offer/mega-community': typeof ApiPublicOfferMegaCommunityRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
@@ -191,6 +199,7 @@ export interface FileRoutesByTo {
   '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
   '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/offer/contest-broadcast': typeof ApiPublicOfferContestBroadcastRoute
+  '/api/public/offer/contest-community': typeof ApiPublicOfferContestCommunityRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
   '/api/public/offer/mega-community': typeof ApiPublicOfferMegaCommunityRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
@@ -216,6 +225,7 @@ export interface FileRoutesById {
   '/api/public/offer/broadcast': typeof ApiPublicOfferBroadcastRoute
   '/api/public/offer/community': typeof ApiPublicOfferCommunityRoute
   '/api/public/offer/contest-broadcast': typeof ApiPublicOfferContestBroadcastRoute
+  '/api/public/offer/contest-community': typeof ApiPublicOfferContestCommunityRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
   '/api/public/offer/mega-community': typeof ApiPublicOfferMegaCommunityRoute
   '/api/public/payout/retry': typeof ApiPublicPayoutRetryRoute
@@ -242,6 +252,7 @@ export interface FileRouteTypes {
     | '/api/public/offer/broadcast'
     | '/api/public/offer/community'
     | '/api/public/offer/contest-broadcast'
+    | '/api/public/offer/contest-community'
     | '/api/public/offer/mega-broadcast'
     | '/api/public/offer/mega-community'
     | '/api/public/payout/retry'
@@ -266,6 +277,7 @@ export interface FileRouteTypes {
     | '/api/public/offer/broadcast'
     | '/api/public/offer/community'
     | '/api/public/offer/contest-broadcast'
+    | '/api/public/offer/contest-community'
     | '/api/public/offer/mega-broadcast'
     | '/api/public/offer/mega-community'
     | '/api/public/payout/retry'
@@ -290,6 +302,7 @@ export interface FileRouteTypes {
     | '/api/public/offer/broadcast'
     | '/api/public/offer/community'
     | '/api/public/offer/contest-broadcast'
+    | '/api/public/offer/contest-community'
     | '/api/public/offer/mega-broadcast'
     | '/api/public/offer/mega-community'
     | '/api/public/payout/retry'
@@ -315,6 +328,7 @@ export interface RootRouteChildren {
   ApiPublicOfferBroadcastRoute: typeof ApiPublicOfferBroadcastRoute
   ApiPublicOfferCommunityRoute: typeof ApiPublicOfferCommunityRoute
   ApiPublicOfferContestBroadcastRoute: typeof ApiPublicOfferContestBroadcastRoute
+  ApiPublicOfferContestCommunityRoute: typeof ApiPublicOfferContestCommunityRoute
   ApiPublicOfferMegaBroadcastRoute: typeof ApiPublicOfferMegaBroadcastRoute
   ApiPublicOfferMegaCommunityRoute: typeof ApiPublicOfferMegaCommunityRoute
   ApiPublicPayoutRetryRoute: typeof ApiPublicPayoutRetryRoute
@@ -449,6 +463,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicOfferContestBroadcastRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/offer/contest-community': {
+      id: '/api/public/offer/contest-community'
+      path: '/api/public/offer/contest-community'
+      fullPath: '/api/public/offer/contest-community'
+      preLoaderRoute: typeof ApiPublicOfferContestCommunityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/offer/mega-broadcast': {
       id: '/api/public/offer/mega-broadcast'
       path: '/api/public/offer/mega-broadcast'
@@ -499,6 +520,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicOfferBroadcastRoute: ApiPublicOfferBroadcastRoute,
   ApiPublicOfferCommunityRoute: ApiPublicOfferCommunityRoute,
   ApiPublicOfferContestBroadcastRoute: ApiPublicOfferContestBroadcastRoute,
+  ApiPublicOfferContestCommunityRoute: ApiPublicOfferContestCommunityRoute,
   ApiPublicOfferMegaBroadcastRoute: ApiPublicOfferMegaBroadcastRoute,
   ApiPublicOfferMegaCommunityRoute: ApiPublicOfferMegaCommunityRoute,
   ApiPublicPayoutRetryRoute: ApiPublicPayoutRetryRoute,
