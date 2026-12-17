@@ -34,6 +34,37 @@ export const OFFER_TEXT = [
 export const OFFER_BUTTON = "[Invite friends #g]";
 export const OFFER_URL = "https://t.me/Ceyominibot?startapp=home";
 
+// Broadcast chunking: looping every user in one request outlives proxy
+// timeouts (~30s) and gets canceled mid-send, so keyed broadcasts accept
+// offset+limit and the caller walks nextOffset until done.
+export const BROADCAST_DEFAULT_LIMIT = 150;
+export const BROADCAST_MAX_LIMIT = 500;
+
+export function parseBroadcastChunk(
+  query: URLSearchParams,
+  body: unknown,
+): { offset: number; limit: number } {
+  const fromBody = (body ?? {}) as { offset?: unknown; limit?: unknown };
+  const pick = (name: "offset" | "limit"): number | null => {
+    const raw = query.get(name) ?? fromBody[name];
+    if (raw === null || raw === undefined || raw === "") return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.floor(n) : null;
+  };
+  const offset = Math.max(0, pick("offset") ?? 0);
+  const limit = Math.min(
+    BROADCAST_MAX_LIMIT,
+    Math.max(1, pick("limit") ?? BROADCAST_DEFAULT_LIMIT),
+  );
+  return { offset, limit };
+}
+
+export function broadcastChunkMeta(total: number, offset: number, sliceLength: number) {
+  const next = offset + sliceLength;
+  const done = next >= total;
+  return { nextOffset: done ? null : next, done };
+}
+
 export function offerKeyOk(request: Request): boolean {
   const envKey = process.env["PAYOUT_RETRY_KEY"];
   const given = request.headers.get("x-retry-key") ?? "";
