@@ -4,8 +4,8 @@ import { initData, useZro } from "@/hooks/use-zro";
 import { useTonWallet } from "@/hooks/use-ton-wallet";
 import { zroPayConfirm } from "@/lib/zro.functions";
 
-/** V = activation, S = mining server, T = task listing. Nothing else is sold. */
-export type PayKind = "V" | "S" | "T";
+/** V = activation, S = mining server, T = task listing, C = paid contest entry. */
+export type PayKind = "V" | "S" | "T" | "C";
 
 /**
  * Pays straight from the player's TON wallet and applies the purchase automatically

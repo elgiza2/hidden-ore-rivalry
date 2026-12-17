@@ -48,6 +48,36 @@ export function offerClaimTier(n: number): { at: number; gram: number } | null {
   if (n >= 10) return { at: 10, gram: 0.1 };
   return null;
 }
+/** Paid contest (Hamza 2026-12-17: «مسابقه علي 1000 جرام والدخول فيها
+ *  ب 0.5 جرام»): entry 0.5 GRAM, marketed "Win up to 1,000 GRAM".
+ *  CRITICAL economics: the prize is NEVER a fixed 1,000 — pool = 70% of
+ *  entry payments, capped at 1,000 (100 entries = 50 in, pool 35, house
+ *  keeps 15; a fixed 1,000 would be -950). Ranked by click-verified ads
+ *  in the window among entrants; top-10 CONTEST_SPLIT. Window fixed:
+ *  2026-12-17 09:00 Cairo -> 2026-12-24 09:00 Cairo (UTC+2). */
+export const PAID_CONTEST_ENTRY_GRAM = 0.5;
+export const PAID_CONTEST_POOL_SHARE = 0.7;
+export const PAID_CONTEST_CAP_GRAM = 1_000;
+export const PAID_CONTEST_REF = "paid1000";
+export const PAID_CONTEST_START = "2026-12-17T07:00:00.000Z";
+export const PAID_CONTEST_END = "2026-12-24T07:00:00.000Z";
+export const paidContestActive = (now = Date.now()) =>
+  now >= Date.parse(PAID_CONTEST_START) && now < Date.parse(PAID_CONTEST_END);
+/** Prize pool from N distinct entrants: 70% of entries, capped at 1,000. */
+export const paidContestPool = (entrants: number): number =>
+  round(Math.min(PAID_CONTEST_CAP_GRAM, Math.max(0, Math.trunc(entrants)) * PAID_CONTEST_ENTRY_GRAM * PAID_CONTEST_POOL_SHARE));
+/** One entry per user: dedupe entry payment rows by tg_id, earliest first
+ *  (re-paying never double-counts the pool or the leaderboard). */
+export function paidContestEntrants<T extends { tg_id: number | string; created_at?: string }>(rows: T[]): T[] {
+  const seen = new Set<number>(); const out: T[] = [];
+  for (const r of [...rows].sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")))) {
+    const id = Number(r.tg_id);
+    if (!id || seen.has(id)) continue;
+    seen.add(id); out.push(r);
+  }
+  return out;
+}
+
 /** Price of listing your own task for 24 hours, in GRAM. */
 export const TASK_LISTING_GRAM = 1;
 

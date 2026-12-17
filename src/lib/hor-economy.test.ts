@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_CAP_GRAM, paidContestActive, paidContestPool, paidContestEntrants, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -49,6 +49,42 @@ describe("contests", () => {
     expect(total).toBeCloseTo(1000, 6);
     expect(contestShare(1000, 1)).toBe(400);
     expect(contestShare(1000, 11)).toBe(0);
+  });
+});
+
+describe("paid contest (0.5 entry, up to 1,000)", () => {
+  it("pool is 70% of entries, never a fixed 1,000", () => {
+    expect(PAID_CONTEST_ENTRY_GRAM).toBe(0.5);
+    expect(paidContestPool(0)).toBe(0);
+    expect(paidContestPool(100)).toBe(35); // 50 in, 35 prize, house keeps 15
+    expect(paidContestPool(1000)).toBe(350);
+  });
+  it("pool caps at 1,000 GRAM", () => {
+    expect(paidContestPool(2858)).toBe(1000); // 2858*0.35 = 1000.3 -> cap
+    expect(paidContestPool(100000)).toBe(PAID_CONTEST_CAP_GRAM);
+  });
+  it("top-10 split of the pool sums to the pool", () => {
+    const pool = paidContestPool(100);
+    const total = CONTEST_SPLIT.reduce((a, _b, i) => a + contestShare(pool, i + 1), 0);
+    expect(total).toBeCloseTo(pool, 6);
+    expect(contestShare(pool, 1)).toBe(14);
+  });
+  it("one entry per user: re-pay never double-counts", () => {
+    const rows = [
+      { tg_id: 2, created_at: "2026-12-18T00:00:00Z" },
+      { tg_id: 1, created_at: "2026-12-17T08:00:00Z" },
+      { tg_id: 1, created_at: "2026-12-19T00:00:00Z" },
+      { tg_id: 2, created_at: "2026-12-20T00:00:00Z" },
+    ];
+    const entrants = paidContestEntrants(rows);
+    expect(entrants.map((e) => e.tg_id)).toEqual([1, 2]);
+    expect(paidContestPool(entrants.length)).toBe(0.7);
+  });
+  it("window is Dec 17 09:00 Cairo to Dec 24 09:00 Cairo", () => {
+    expect(paidContestActive(Date.parse("2026-12-17T06:59:59Z"))).toBe(false);
+    expect(paidContestActive(Date.parse("2026-12-17T07:00:00Z"))).toBe(true);
+    expect(paidContestActive(Date.parse("2026-12-24T06:59:59Z"))).toBe(true);
+    expect(paidContestActive(Date.parse("2026-12-24T07:00:00Z"))).toBe(false);
   });
 });
 

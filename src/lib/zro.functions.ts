@@ -8,7 +8,7 @@ import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, needsOwnerApproval, isAutoSendWithdrawal, payoutGate, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPool, paidContestEntrants, needsOwnerApproval, isAutoSendWithdrawal, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -168,12 +168,59 @@ async function periodProfit(sb: Sb, starts: string, ends: string) {
   return (data ?? []).reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
 }
 
+/** Paid contest state: entries are verified kind-C payments (ref paid1000),
+ *  one per user. Pool = 70% of distinct entries, capped 1,000 — never fixed. */
+async function paidContestBoard(sb: Sb) {
+  const { data: pays } = await sb.from("hor_payments").select("tg_id,created_at")
+    .eq("kind", "C").eq("ref", PAID_CONTEST_REF).order("created_at", { ascending: true });
+  const entrants = paidContestEntrants(pays ?? []);
+  const ids = new Set(entrants.map((e: Row) => Number(e.tg_id)));
+  const { data: ads } = ids.size
+    ? await tbl(sb, "hor_ad_views").select("tg_id").eq("clicked", true)
+        .gte("created_at", PAID_CONTEST_START).lt("created_at", PAID_CONTEST_END)
+    : { data: [] };
+  const score = new Map<number, number>();
+  for (const r of ads ?? []) { const id = Number(r.tg_id); if (ids.has(id)) score.set(id, (score.get(id) ?? 0) + 1); }
+  const entryAt = new Map(entrants.map((e: Row) => [Number(e.tg_id), String(e.created_at ?? "")]));
+  const board = entrants.map((e: Row) => ({ tg: Number(e.tg_id), score: score.get(Number(e.tg_id)) ?? 0 }))
+    .sort((a, b) => b.score - a.score || String(entryAt.get(a.tg)).localeCompare(String(entryAt.get(b.tg))));
+  return { entrants: entrants.length, pool: paidContestPool(entrants.length), board };
+}
+
+/** Lazy-close the paid contest: after the window, credit top-10 shares of
+ *  the pool to balances. Idempotent via a deterministic marker payment row
+ *  (kind X, memo PAID1000-PRIZE-<tg>) inserted before each credit. */
+export async function paidContestTick(sb: Sb) {
+  if (Date.now() < Date.parse(PAID_CONTEST_END)) return;
+  const { pool, board } = await paidContestBoard(sb);
+  if (!(pool > 0)) return;
+  for (const [i, w] of board.slice(0, 10).entries()) {
+    const amount = contestShare(pool, i + 1);
+    if (!(amount > 0)) continue;
+    const ins = await sb.from("hor_payments").insert({
+      memo: `PAID1000-PRIZE-${w.tg}`, tg_id: w.tg, kind: "X", ref: String(i + 1), amount: -amount,
+    });
+    if (ins.error) continue; // already credited (or user row gone)
+    let credited = false;
+    for (let attempt = 0; attempt < 5 && !credited; attempt++) {
+      const { data: u } = await sb.from("hor_users").select("gram,updated_at").eq("tg_id", w.tg).maybeSingle();
+      if (!u) break;
+      const { data: done } = await sb.from("hor_users")
+        .update({ gram: round(Number(u.gram) + amount) } as any)
+        .eq("tg_id", w.tg).eq("updated_at", u.updated_at).select("tg_id");
+      credited = !!done?.length;
+    }
+    if (!credited) console.error("paid contest prize credit failed", w.tg, amount);
+  }
+}
+
 /**
  * Idempotent contest cycle: closes ended contests (prize = min(10,000, 10% of
  * period profit), top-10 split credited to GRAM balance) and opens the next
  * 14-day pair. Safe to call from the tick endpoint and lazily on page loads.
  */
 export async function contestsTick(sb: Sb) {
+  await paidContestTick(sb).catch((e) => console.error("paid contest tick", e));
   const now = new Date();
   const { data: open } = await tbl(sb, "hor_contests").select("*").eq("status", "open");
   const kinds: ContestKind[] = ["invites", "ads"];
@@ -697,6 +744,13 @@ async function paidOnChain(memo: string, minTon: number) {
 function payPrice(kind: string, ref: string): number {
   if (kind === "V") return VERIFY_FEE_GRAM;
   if (kind === "T") return TASK_LISTING_GRAM;
+  if (kind === "C") {
+    if (ref !== PAID_CONTEST_REF) throw new Error("دفع غير معروف");
+    if (Date.now() < Date.parse(PAID_CONTEST_START)) throw new Error("المسابقة لسه مبدأتش");
+    // 1h confirm grace after close for transfers sent inside the window.
+    if (Date.now() >= Date.parse(PAID_CONTEST_END) + 3_600_000) throw new Error("المسابقة خلصت");
+    return PAID_CONTEST_ENTRY_GRAM;
+  }
   if (kind === "S") {
     if (ref === "mega" && !megaActive()) throw new Error("عرض سيرفر ميجا خلص");
     if (isTimedServer(ref) && !boostActive()) throw new Error("عرض بوست وتيربو خلص");
@@ -782,12 +836,12 @@ async function notifyOwners(html: string, replyMarkup?: unknown) {
 /**
  * Called right after the wallet sends GRAM. Looks for the transfer on the TON chain
  * (comment = memo) and applies it once; returns { paid:false } until it lands.
- * Memo: GRAM-<kind>-<ref>-<tg>-<nonce>, kind V (activation) / S (server) / T (task listing).
+ * Memo: GRAM-<kind>-<ref>-<tg>-<nonce>, kind V/S/T/C (C = paid contest entry).
  */
 export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ memo: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    const m = /^GRAM-([VST])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
+    const m = /^GRAM-([VSTC])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
     if (!m || Number(m[3]) !== Number(row.tg_id)) throw new Error("دفع غير صالح");
     const [, kind, ref] = m as unknown as [string, string, string];
     const amount = payPrice(kind, ref);
@@ -797,8 +851,8 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     // The memo is the primary key, so one transfer can only ever count once.
     const ins = await sb.from("hor_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
     if (ins.error) return { paid: true, me: dto(row) };
-    await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : "task-listing", amount, Number(row.tg_id), data.memo);
-    const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing" };
+    await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "C" ? "contest-entry" : "task-listing", amount, Number(row.tg_id), data.memo);
+    const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing", C:"Contest entry" };
     await notifyOwners(`💎 <b>Bo payment</b>\n${LABEL[kind] ?? kind}${ref ? ` ${ref}` : ""} · <b>${amount} GRAM (TON)</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
     let patch: Record<string, unknown> = {};
     if (kind === "V" && !row.verified) {
@@ -843,4 +897,29 @@ export const zroContests = createServerFn({ method: "POST" }).inputValidator((i:
       });
     }
     return out;
+  });
+
+/** Paid contest card data: real pool/entrants from verified entry payments,
+ *  leaderboard by click-verified ads in the window, my entry/rank/score. */
+export const zroPaidContest = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb, tg } = await loadUser(data.initData);
+    await paidContestTick(sb).catch((e) => console.error("paid contest tick", e));
+    const { entrants, pool, board } = await paidContestBoard(sb);
+    const ids = board.slice(0, 10).map((b) => b.tg);
+    const { data: users } = ids.length
+      ? await sb.from("hor_users").select("tg_id,username,first_name,photo_url").in("tg_id", ids) : { data: [] };
+    const name = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), u.first_name || (u.username ? `@${u.username}` : "لاعب")]));
+    const photo = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), (u.photo_url as string | null) ?? null]));
+    const myIdx = board.findIndex((b) => b.tg === tg);
+    return {
+      entryGram: PAID_CONTEST_ENTRY_GRAM, pool, entrants,
+      startsAt: PAID_CONTEST_START, endsAt: PAID_CONTEST_END, active: paidContestActive(),
+      entered: myIdx >= 0, myScore: myIdx >= 0 ? board[myIdx]!.score : 0,
+      myRank: myIdx >= 0 ? myIdx + 1 : null,
+      board: board.slice(0, 10).map((b, i) => ({
+        rank: i + 1, name: name.get(b.tg) ?? "لاعب", photo: photo.get(b.tg) ?? null,
+        score: b.score, prize: contestShare(pool, i + 1), me: b.tg === tg,
+      })),
+    };
   });

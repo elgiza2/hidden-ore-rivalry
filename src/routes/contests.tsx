@@ -1,12 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Trophy, Users, Tv, Timer } from "lucide-react";
+import { Trophy, Users, Tv, Timer, Ticket, Crown } from "lucide-react";
 import ZroPage from "@/components/zro/ZroPage";
 import { initData } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
-import { CONTEST_SPLIT } from "@/lib/hor-economy";
-import { zroContests } from "@/lib/zro.functions";
+import { CONTEST_SPLIT, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF } from "@/lib/hor-economy";
+import { zroContests, zroPaidContest } from "@/lib/zro.functions";
+import { usePay } from "@/hooks/use-pay";
+import { toast } from "@/lib/notify";
 
 export const Route = createFileRoute("/contests")({
   component: ContestsPage,
@@ -32,6 +34,83 @@ const META = {
   ads: { icon: Tv, title: "مسابقة الإعلانات", rule: "النقطة للإعلان اللي ضغطت عليه بنفسك", unit: "إعلان مضغوط" },
 } as const;
 
+/** Paid contest: entry 0.5 GRAM, prize pool = 70% of entries, up to 1,000
+ *  GRAM. Ranked by click-verified ads among entrants. */
+function PaidContestCard() {
+  const qc = useQueryClient();
+  const payer = usePay();
+  const q = useQuery({ queryKey: ["hor-paid-contest"], queryFn: () => zroPaidContest({ data: { initData: initData() } }) });
+  const c = q.data;
+  const left = useCountdown(c?.endsAt);
+  if (q.isLoading || !c) return null;
+  const enter = async () => {
+    if (await payer.pay("C", PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF)) {
+      toast("دخلت المسابقة، شاهد إعلانات واضغط عليها عشان تطلع في الترتيب");
+      qc.invalidateQueries({ queryKey: ["hor-paid-contest"] });
+    }
+  };
+  return (
+    <section className="surface flex flex-col gap-4 rounded-[28px] p-5">
+      <div className="flex items-center gap-3">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent/15">
+          <Crown className="h-6 w-6 text-accent" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-lg font-extrabold leading-tight">مسابقة الـ1,000 GRAM</h2>
+          <p className="text-xs text-muted-foreground">اكسب لحد 1,000 GRAM — الجائزة 70% من مجموع الدخول، والترتيب بالإعلانات المضغوطة</p>
+        </div>
+        <span className="surface-strong flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-display text-xs font-bold">
+          <Ticket className="h-4 w-4" /> <span dir="ltr">{c.entryGram}</span>
+          <img src={GRAM_ICON} alt="GRAM" className="h-4 w-4 rounded-full" />
+        </span>
+      </div>
+      <div className="grid grid-cols-3 gap-2 text-center">
+        <div className="surface-strong rounded-2xl px-2 py-2.5">
+          <p className="text-[11px] text-muted-foreground">الجائزة دلوقتي</p>
+          <p dir="ltr" className="font-display text-lg font-extrabold tabular-nums">{c.pool}</p>
+        </div>
+        <div className="surface-strong rounded-2xl px-2 py-2.5">
+          <p className="text-[11px] text-muted-foreground">المشاركين</p>
+          <p dir="ltr" className="font-display text-lg font-extrabold tabular-nums">{c.entrants}</p>
+        </div>
+        <div className="surface-strong rounded-2xl px-2 py-2.5">
+          <p className="text-[11px] text-muted-foreground">فاضل</p>
+          <p className="font-display text-sm font-extrabold">{c.active ? left : "خلصت"}</p>
+        </div>
+      </div>
+      {c.entered ? (
+        <p className="rounded-2xl bg-accent/15 px-4 py-3 text-center font-display text-sm font-bold">
+          أنت داخل المسابقة · ترتيبك {c.myRank ? `#${c.myRank}` : "—"} · {c.myScore} إعلان مضغوط
+        </p>
+      ) : c.active ? (
+        <button onClick={enter} disabled={payer.busy}
+          className="rounded-2xl bg-accent px-4 py-3.5 font-display text-base font-extrabold text-accent-foreground disabled:opacity-60">
+          ادخل بـ0.5 GRAM
+        </button>
+      ) : (
+        <p className="text-center text-sm text-muted-foreground">المسابقة خلصت، الجوائز اتوزعت على أول 10</p>
+      )}
+      <div className="flex flex-col">
+        {c.board.length === 0 && <p className="py-3 text-center text-sm text-muted-foreground">لسه مفيش مشاركين، كن أول واحد</p>}
+        {c.board.map((b) => (
+          <div key={b.rank} className={`flex items-center gap-3 rounded-2xl px-2.5 py-2 ${b.me ? "bg-accent/15" : ""}`}>
+            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-sm font-extrabold ${b.rank === 1 ? "bg-accent text-accent-foreground" : "bg-foreground/5"}`}>{b.rank}</span>
+            {b.photo ? <img src={b.photo} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" loading="lazy" />
+              : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/20 font-display text-sm font-extrabold">{(b.name.replace(/^@/, "").trim()[0] ?? "؟").toUpperCase()}</span>}
+            <span className="min-w-0 flex-1 truncate font-display text-sm font-bold">{b.name}{b.me ? " (أنت)" : ""}</span>
+            <span dir="ltr" className="shrink-0 text-xs text-muted-foreground">{b.prize} GRAM</span>
+            <span className="shrink-0 text-end">
+              <span dir="ltr" className="font-display text-sm font-extrabold tabular-nums">{b.score}</span>
+              <span className="block text-[10px] leading-none text-muted-foreground">إعلان مضغوط</span>
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="text-center text-[11px] text-muted-foreground">تنتهي {new Date(c.endsAt).toLocaleDateString()} · أول 10 يتقاسموا الجائزة، والأول ياخد 40%</p>
+    </section>
+  );
+}
+
 function ContestsPage() {
   const q = useQuery({ queryKey: ["hor-contests"], queryFn: () => zroContests({ data: { initData: initData() } }) });
   const contests = q.data ?? [];
@@ -55,6 +134,8 @@ function ContestsPage() {
           </p>
         )}
       </div>
+
+      <PaidContestCard />
 
       {q.isLoading && <p className="py-6 text-center text-sm text-muted-foreground">بنحمّل المسابقات…</p>}
       {q.isError && <p className="py-6 text-center text-sm text-muted-foreground">مش قادرين نحمّل المسابقات دلوقتي، جرب تاني</p>}
