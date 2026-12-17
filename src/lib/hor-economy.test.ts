@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_CAP_GRAM, paidContestActive, paidContestPool, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -52,22 +52,23 @@ describe("contests", () => {
   });
 });
 
-describe("paid contest (0.5 entry, up to 1,000)", () => {
-  it("pool is 70% of entries, never a fixed 1,000", () => {
+describe("paid contest (0.5 entry, fixed 1,000)", () => {
+  it("prize is fixed 1,000 regardless of entries", () => {
     expect(PAID_CONTEST_ENTRY_GRAM).toBe(0.5);
-    expect(paidContestPool(0)).toBe(0);
-    expect(paidContestPool(100)).toBe(35); // 50 in, 35 prize, house keeps 15
-    expect(paidContestPool(1000)).toBe(350);
+    expect(PAID_CONTEST_PRIZE_GRAM).toBe(1000);
+    expect(paidContestPrize(0)).toBe(0);
+    expect(paidContestPrize(1)).toBe(1000);
+    expect(paidContestPrize(100)).toBe(1000);
   });
-  it("pool caps at 1,000 GRAM", () => {
-    expect(paidContestPool(2858)).toBe(1000); // 2858*0.35 = 1000.3 -> cap
-    expect(paidContestPool(100000)).toBe(PAID_CONTEST_CAP_GRAM);
+  it("top-10 split sums to the full 1,000", () => {
+    const total = CONTEST_SPLIT.reduce((a, _b, i) => a + paidContestShare(i + 1, 10), 0);
+    expect(total).toBeCloseTo(1000, 6);
+    expect(paidContestShare(1, 10)).toBe(400);
   });
-  it("top-10 split of the pool sums to the pool", () => {
-    const pool = paidContestPool(100);
-    const total = CONTEST_SPLIT.reduce((a, _b, i) => a + contestShare(pool, i + 1), 0);
-    expect(total).toBeCloseTo(pool, 6);
-    expect(contestShare(pool, 1)).toBe(14);
+  it("fewer than 10 winners still split the full 1,000", () => {
+    const total = [1, 2, 3].reduce((a, r) => a + paidContestShare(r, 3), 0);
+    expect(total).toBeCloseTo(1000, 1);
+    expect(paidContestShare(4, 3)).toBe(0);
   });
   it("one entry per user: re-pay never double-counts", () => {
     const rows = [
@@ -78,7 +79,7 @@ describe("paid contest (0.5 entry, up to 1,000)", () => {
     ];
     const entrants = paidContestEntrants(rows);
     expect(entrants.map((e) => e.tg_id)).toEqual([1, 2]);
-    expect(paidContestPool(entrants.length)).toBe(0.7);
+    expect(paidContestPrize(entrants.length)).toBe(1000);
   });
   it("referral ticket: 1 per distinct invitee who paid entry, never self", () => {
     expect(contestTicketsEarned([2, 2, 3, 1, 0], 1)).toBe(2);
@@ -87,7 +88,7 @@ describe("paid contest (0.5 entry, up to 1,000)", () => {
     expect(contestTicketsAvailable(1, 1)).toBe(0);
     expect(contestTicketsAvailable(0, 1)).toBe(0);
   });
-  it("window is Dec 17 08:00 Cairo to Dec 24 09:00 Cairo", () => {
+  it("window is Dec 17 06:00 UTC to Dec 24 07:00 UTC", () => {
     expect(paidContestActive(Date.parse("2026-12-17T05:59:59Z"))).toBe(false);
     expect(paidContestActive(Date.parse("2026-12-17T06:00:00Z"))).toBe(true);
     expect(paidContestActive(Date.parse("2026-12-24T06:59:59Z"))).toBe(true);

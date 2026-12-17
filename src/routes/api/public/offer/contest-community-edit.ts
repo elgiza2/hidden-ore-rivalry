@@ -1,5 +1,5 @@
 // Keyed edit of the already-posted contest poster captions to the
-// English-only caption (Hamza 2026-12-17: remove the Arabic text).
+// current caption (English only, no country/timezone mention).
 //   POST /api/public/offer/contest-community-edit
 //   header: x-retry-key: PAYOUT_RETRY_KEY
 // Edits @oraien messageId 546 and @bogramio messageId 101 via bot

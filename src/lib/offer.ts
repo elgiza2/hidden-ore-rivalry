@@ -130,30 +130,27 @@ export const BOOST_URL = "https://t.me/Ceyominibot?startapp=servers";
 
 // Paid contest announcement copy: spaced, bold, no emoji, no bot username.
 export const CONTEST_TEXT = [
-  "<b>Win up to 1,000 GRAM</b>",
+  "<b>WIN 1,000 GRAM</b>",
   "",
   "A new paid contest is live in Bo.",
   "",
   "<b>Entry: 0.5 GRAM</b>",
   "",
-  "The prize pool grows with every entry.",
-  "70% of all entries goes to the prize.",
-  "",
   "<b>Top 10 win</b>",
   "Ranked by clicked ads.",
   "",
-  "Ends 24 December, 09:00 Cairo.",
+  "Ends December 24.",
   "",
   "Join with the button below.",
 ].join("\n");
 
 // Channel poster caption: English only (Hamza 2026-12-17).
 export const CONTEST_CAPTION = [
-  "WIN UP TO 1,000 GRAM",
+  "WIN 1,000 GRAM",
   "",
-  "Our paid contest is live. Entry is 0.5 GRAM, the prize pool grows with every entry, and the top 10 win.",
+  "Our paid contest is live. Entry is 0.5 GRAM and the top 10 win.",
   "",
-  "Ends December 24 at 09:00 Cairo time.",
+  "Ends December 24.",
 ].join("\n");
 
 export const CONTEST_BUTTON = "[Join contest #g]";

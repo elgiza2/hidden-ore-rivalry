@@ -35,8 +35,8 @@ const META = {
   ads: { icon: Tv, title: "مسابقة الإعلانات", rule: "النقطة للإعلان اللي ضغطت عليه بنفسك", unit: "إعلان مضغوط" },
 } as const;
 
-/** Paid contest: entry 0.5 GRAM, prize pool = 70% of entries, up to 1,000
- *  GRAM. Ranked by click-verified ads among entrants. */
+/** Paid contest: entry 0.5 GRAM, fixed 1,000 GRAM prize. Ranked by
+ *  click-verified ads among entrants. */
 function PaidContestCard() {
   const qc = useQueryClient();
   const payer = usePay();
@@ -61,7 +61,7 @@ function PaidContestCard() {
   const share = () => {
     const tgId = (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "";
     const link = `https://t.me/Ceyominibot?startapp=ref_${tgId}`;
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join the Bo contest and win up to 1,000 GRAM")}`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join the Bo contest and win 1,000 GRAM")}`;
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
   };
@@ -71,19 +71,18 @@ function PaidContestCard() {
         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent/15">
           <Crown className="h-8 w-8 text-accent" />
         </span>
-        <h2 className="font-display text-3xl font-extrabold leading-tight">Win up to <span dir="ltr">1,000 GRAM</span></h2>
+        <h2 className="font-display text-3xl font-extrabold leading-tight">Win <span dir="ltr">1,000 GRAM</span></h2>
         <ul className="flex flex-col gap-1 text-sm font-semibold leading-relaxed">
           <li>Entry is only <span dir="ltr">0.5 GRAM</span></li>
-          <li>Prize pool grows with every entry — 70% of all entries</li>
           <li>Top 10 win · ranked by clicked ads</li>
-          <li>Ends Dec 24, 09:00 Cairo</li>
+          <li>Ends December 24</li>
           <li>Invite a friend who joins the contest, get 1 free ticket</li>
         </ul>
       </div>
       <div className="grid grid-cols-2 gap-2 text-center">
         <div className="surface-strong rounded-2xl px-2 py-3">
-          <p className="text-xs font-bold text-muted-foreground">Prize pool now</p>
-          <p dir="ltr" className="font-display text-3xl font-extrabold tabular-nums">{c.pool} <span className="text-base">GRAM</span></p>
+          <p className="text-xs font-bold text-muted-foreground">Prize</p>
+          <p dir="ltr" className="font-display text-3xl font-extrabold tabular-nums">1,000 <span className="text-base">GRAM</span></p>
         </div>
         <div className="surface-strong rounded-2xl px-2 py-3">
           <p className="text-xs font-bold text-muted-foreground">Entrants</p>

@@ -49,25 +49,32 @@ export function offerClaimTier(n: number): { at: number; gram: number } | null {
   return null;
 }
 /** Paid contest (Hamza 2026-12-17: «مسابقه علي 1000 جرام والدخول فيها
- *  ب 0.5 جرام»): entry 0.5 GRAM, marketed "Win up to 1,000 GRAM".
- *  CRITICAL economics: the prize is NEVER a fixed 1,000 — pool = 70% of
- *  entry payments, capped at 1,000 (100 entries = 50 in, pool 35, house
- *  keeps 15; a fixed 1,000 would be -950). Ranked by click-verified ads
+ *  ب 0.5 جرام»): entry 0.5 GRAM, "WIN 1,000 GRAM" fixed guaranteed
+ *  prize paid by Hamza regardless of entries. Ranked by click-verified ads
  *  in the window among entrants; top-10 CONTEST_SPLIT. Window fixed:
- *  2026-12-17 08:00 Cairo (entry open now, Hamza) -> 2026-12-24 09:00 Cairo (UTC+2). */
+ *  2026-12-17 06:00 UTC (entry open now, Hamza) -> 2026-12-24 07:00 UTC. */
 export const PAID_CONTEST_ENTRY_GRAM = 0.5;
-export const PAID_CONTEST_POOL_SHARE = 0.7;
-export const PAID_CONTEST_CAP_GRAM = 1_000;
+/** Fixed guaranteed prize, paid by Hamza (2026-12-17: «متخافش انا هدفع
+ *  1000 تون») — full 1,000 split among top 10 regardless of entries. */
+export const PAID_CONTEST_PRIZE_GRAM = 1_000;
 export const PAID_CONTEST_REF = "paid1000";
 export const PAID_CONTEST_START = "2026-12-17T06:00:00.000Z";
 export const PAID_CONTEST_END = "2026-12-24T07:00:00.000Z";
 export const paidContestActive = (now = Date.now()) =>
   now >= Date.parse(PAID_CONTEST_START) && now < Date.parse(PAID_CONTEST_END);
-/** Prize pool from N distinct entrants: 70% of entries, capped at 1,000. */
-export const paidContestPool = (entrants: number): number =>
-  round(Math.min(PAID_CONTEST_CAP_GRAM, Math.max(0, Math.trunc(entrants)) * PAID_CONTEST_ENTRY_GRAM * PAID_CONTEST_POOL_SHARE));
+/** Fixed prize: full 1,000 whenever at least one entrant exists. */
+export const paidContestPrize = (entrants: number): number =>
+  Math.trunc(entrants) > 0 ? PAID_CONTEST_PRIZE_GRAM : 0;
+/** Rank share of the fixed prize; with fewer than 10 winners the split
+ *  renormalizes so the full 1,000 is always paid out. */
+export function paidContestShare(rank: number, winners: number): number {
+  const w = Math.min(10, Math.max(0, Math.trunc(winners)));
+  if (rank < 1 || rank > w) return 0;
+  const total = CONTEST_SPLIT.slice(0, w).reduce((a, b) => a + b, 0);
+  return round((PAID_CONTEST_PRIZE_GRAM * (CONTEST_SPLIT[rank - 1] ?? 0)) / total);
+}
 /** One entry per user: dedupe entry payment rows by tg_id, earliest first
- *  (re-paying never double-counts the pool or the leaderboard). */
+ *  (re-paying never double-counts the leaderboard). */
 export function paidContestEntrants<T extends { tg_id: number | string; created_at?: string }>(rows: T[]): T[] {
   const seen = new Set<number>(); const out: T[] = [];
   for (const r of [...rows].sort((a, b) => String(a.created_at ?? "").localeCompare(String(b.created_at ?? "")))) {
@@ -80,7 +87,7 @@ export function paidContestEntrants<T extends { tg_id: number | string; created_
 
 /** Referral ticket (Hamza 2026-12-17): inviter earns 1 free contest
  *  ticket per distinct invitee who PAID contest entry. No cash value;
- *  redeeming adds an entrant but never grows the pool. */
+ *  redeeming adds an entrant. */
 export function contestTicketsEarned(inviteePaidIds: Iterable<number | string>, myId: number | string): number {
   const me = Number(myId); const seen = new Set<number>();
   for (const x of inviteePaidIds) { const id = Number(x); if (id && id !== me) seen.add(id); }
