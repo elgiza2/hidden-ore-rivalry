@@ -60,7 +60,7 @@
 - [x] Real DB with zro_ prefixed tables
 - [x] Bot /start message with custom emoji + colored buttons; community id -1004311142881
 - [x] Fixed tasks: Mixsaa community + Mixsaa app
-- [x] Monetag ads SDK zone 12288175 (show_12288175) on ad buttons
+- [x] Monetag ads SDK zone 12432398 (show_12432398) on ad buttons
 - [x] Inline text notices instead of toasts
 - [x] Top safe area for Telegram buttons
 - [x] Find ad-free free games source

@@ -12,8 +12,8 @@ export const ADSGRAM_BLOCKS = {
   reward: "65380",
   task: "task-65381",
 } as const;
-/** Existing Monetag rewarded zone, used only when AdsGram can't fill. */
-export const MONETAG_ZONE = "12288175";
+/** Bo Monetag rewarded zone (Hamza 2026-12-17), used only when AdsGram can't fill. */
+export const MONETAG_ZONE = "12432398";
 
 interface AdsgramController { show: () => Promise<{ error?: boolean; description?: string }>; destroy?: () => void }
 declare global {
