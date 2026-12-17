@@ -53,7 +53,7 @@ function Stats() {
       <Section title="الإحصائيات">
         <div className="grid grid-cols-2 gap-3">
           {box("المستخدمين", d?.users ?? "…")}{box("جداد آخر 24 ساعة", d?.users24 ?? "…")}
-          {box("مفعّلين", d?.verified ?? "…")}{box("أدمن المهام", d?.admins?.length ?? "…")}
+          {box("بدأوا التعدين", d?.miningStarted ?? "…")}{box("أدمن المهام", d?.admins?.length ?? "…")}
           {box("المدفوعات", d?.payments ?? "…")}{box("طلبات السحب", d?.withdrawals ?? "…")}
           {box("GRAM اتدفع", d ? d.gram.toFixed(2) : "…")}{box("GRAM آخر 24 ساعة", d ? d.gram24.toFixed(2) : "…")}
         </div>

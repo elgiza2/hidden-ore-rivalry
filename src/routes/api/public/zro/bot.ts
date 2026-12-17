@@ -1,6 +1,7 @@
 // Telegram webhook for @Ceyominibot: answers /start with the Bo welcome and records invites.
 import { APP_NAME, APP_VERSION } from "@/lib/zro-brand";
 import { plainButton, tgButton, type TgButton } from "@/lib/tg-buttons";
+import { INVITE_REWARD_GRAM, round } from "@/lib/hor-economy";
 
 /** Owner tg_ids get an extra admin button in /start (mirrors OWNER_TG_IDS). */
 const OWNER_TG_IDS = [6657246146];
@@ -118,12 +119,25 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         const { data: exists } = await supabaseAdmin.from("hor_users").select("tg_id").eq("tg_id", from.id).maybeSingle();
         if (!exists) {
           const refBy = ref && ref !== from.id ? ref : null;
+          // Mining is free from join (no verification fee): the new user is
+          // auto-verified with mining running, and the inviter earns the
+          // flat invite reward for the join itself, exactly once (only the
+          // insert that actually creates the row credits it).
+          const now = new Date().toISOString();
           const ins = await supabaseAdmin.from("hor_users").insert({
             tg_id: from.id, username: from.username ?? null, first_name: from.first_name ?? null, ref_by: refBy,
-          });
-          // Invite reward is paid server-side only when the invitee actually
-          // pays activation (zroPayConfirm) — fake signups earn nothing.
-          void ins;
+            verified: true, verified_at: now, mining_from: now,
+          } as any);
+          if (!ins.error && refBy) {
+            for (let attempt = 0; attempt < 3; attempt++) {
+              const { data: inv } = await supabaseAdmin.from("hor_users").select("gram").eq("tg_id", refBy).maybeSingle();
+              if (!inv) break;
+              const { data: done } = await supabaseAdmin.from("hor_users")
+                .update({ gram: round(Number(inv.gram) + INVITE_REWARD_GRAM) })
+                .eq("tg_id", refBy).eq("gram", inv.gram).select("tg_id");
+              if (done?.length) break;
+            }
+          }
         }
 
         const send = (fancy: boolean) => {

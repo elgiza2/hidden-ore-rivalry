@@ -1,20 +1,19 @@
-// Pure economy rules for the GRAM mining app (hor_* tables): mining servers,
-// activation, ads/tasks, the internal payout pool and the two biweekly
-// contests. Shared by UI and server. GRAM is the only coin.
+// Pure economy rules for the GRAM mining app (hor_* tables): free mining
+// servers, ads/tasks, the internal payout pool and the two biweekly
+// contests. Shared by UI and server. GRAM is the only coin. Mining and
+// earning are free from the moment a user joins (Hamza 2026-12-17:
+// «شيل رسوم بدأ التعدين») — there is no verification/activation fee.
 
 /** Round a GRAM amount to 6 decimal places (the balance precision). */
 export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
-/** One-time GRAM activation fee; mining/earning starts after it is paid. */
-export const VERIFY_FEE_GRAM = 0.05;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
 /** Withdrawals UNDER 0.1 GRAM are auto-accepted and sent (Hamza
  *  2026-12-17: «اي دفعه تحت 0.1 تتقبل وتتبعت») — no owner hold, no
  *  fraud-review hold, no pool gate; only payout-wallet balance / on-chain
  *  failure can leave them pending (reason logged). Amounts >= 0.1 (exact
  *  0.1 included — it is not under 0.1) stay pending until the owner
- *  approves in Telegram; reject refunds the balance. Owner's own exempt.
- *  Verification fee (0.05) is separate and unchanged. */
+ *  approves in Telegram; reject refunds the balance. Owner's own exempt. */
 export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.1;
 export const needsOwnerApproval = (amount: number) => amount >= OWNER_APPROVAL_THRESHOLD_GRAM;
 export const isAutoSendWithdrawal = (amount: number) => amount > 0 && amount < OWNER_APPROVAL_THRESHOLD_GRAM;
@@ -25,8 +24,8 @@ export const TASK_REWARD_GRAM = 0.001;
 export const INVITE_REWARD_GRAM = 0.001;
 
 /** 7-day referral offer (Hamza 2026-12-15 21:18 Cairo -> Dec 22 21:18 Cairo).
- *  Cumulative milestones per 100 verified referrals (invitee paid the
- *  verification fee inside the window): 10 -> 0.10, 20 -> 0.25, 50 -> 0.6,
+ *  Cumulative milestones per 100 joined referrals (invitee joined inside
+ *  the window — no fee): 10 -> 0.10, 20 -> 0.25, 50 -> 0.6,
  *  100 -> 1.5. NO stacking («مفيش تجميع»): the user claims ONE tier with the
  *  claim button (or waits for a higher tier); claiming credits that tier
  *  only and resets the offer referral count to 0 for a new cycle. */
@@ -40,7 +39,7 @@ export const OFFER_TIERS = [
 ] as const;
 export const offerActive = (now = Date.now()) =>
   now >= Date.parse(OFFER_START) && now < Date.parse(OFFER_END);
-/** Highest tier claimable at n verified referrals since last claim, or null. */
+/** Highest tier claimable at n joined referrals since last claim, or null. */
 export function offerClaimTier(n: number): { at: number; gram: number } | null {
   if (n >= 100) return { at: 100, gram: 1.5 };
   if (n >= 50) return { at: 50, gram: 0.6 };
@@ -139,7 +138,7 @@ export const isTimedServer = (id: string | null | undefined) => id === "boost" |
 export const timedServerEndsAt = (boughtMs: number) => boughtMs + TIMED_SERVER_DAYS * 86_400_000;
 
 export type ServerTier = { id: string; name: string; priceGram: number; ratePerHour: number; storageHours: number };
-/** Mining servers. Tier 0 is free once the 0.05 GRAM activation is paid.
+/** Mining servers. Tier 0 is free for everyone from join.
  *  Rates rebalanced 2026-12-15 (economics recalculation): every paid tier
  *  pays back in ~21 days of mining (was 4.7-17 days — the big tiers mined
  *  600 GRAM/day against a 10%-of-profit payout pool, pure loss). Actual

@@ -31,7 +31,7 @@ function useCountdown(endsAt?: string, english = false) {
 }
 
 const META = {
-  invites: { icon: Users, title: "مسابقة الدعوات", rule: "النقطة لما اللي دعوته يدفع التفعيل 0.05 GRAM", unit: "دعوة مدفوعة" },
+  invites: { icon: Users, title: "مسابقة الدعوات", rule: "النقطة لما اللي دعوته ينضم لـ Bo", unit: "صديق انضم" },
   ads: { icon: Tv, title: "مسابقة الإعلانات", rule: "النقطة للإعلان اللي ضغطت عليه بنفسك", unit: "إعلان مضغوط" },
 } as const;
 

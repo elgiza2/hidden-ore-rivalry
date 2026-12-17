@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_LISTING_GRAM, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -152,7 +152,6 @@ describe("MEGA server offer", () => {
 describe("owner approval hold", () => {
   it("auto-sends under 0.1 GRAM, holds 0.1 and above (Hamza 2026-12-17)", () => {
     expect(OWNER_APPROVAL_THRESHOLD_GRAM).toBe(0.1);
-    expect(VERIFY_FEE_GRAM).toBe(0.05); // verification fee unchanged
     expect(needsOwnerApproval(0.05)).toBe(false);
     expect(needsOwnerApproval(0.099999)).toBe(false);
     expect(needsOwnerApproval(0.1)).toBe(true); // exact 0.1 is not under 0.1
@@ -177,5 +176,20 @@ describe("BOOST/TURBO timed servers", () => {
     expect(minedGram(turbo, bought, ends + 30 * 86_400_000, ends)).toBe(8.4);
     expect(boostActive(bought)).toBe(true);
     expect(boostActive(Date.parse(BOOST_END))).toBe(false);
+  });
+});
+
+describe("free mining start (no verification fee, Hamza 2026-12-17)", () => {
+  it("starter server is free and mines from join", () => {
+    const s0 = serverTier("s0");
+    expect(s0.priceGram).toBe(0);
+    expect(s0.ratePerHour).toBeGreaterThan(0);
+    // A brand-new user accrues mined GRAM with no payment of any kind.
+    expect(minedGram(s0, 0, 24 * 3_600_000)).toBe(0.0024);
+  });
+  it("paid things stay paid: contest entry 0.5, servers, task listing", () => {
+    expect(PAID_CONTEST_ENTRY_GRAM).toBe(0.5);
+    expect(serverTier("s1").priceGram).toBe(0.5);
+    expect(TASK_LISTING_GRAM).toBe(1);
   });
 });
