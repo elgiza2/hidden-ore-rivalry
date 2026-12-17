@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Check } from "lucide-react";
 import { toast } from "@/lib/notify";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
+import ActivationCard from "@/components/zro/ActivationCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { usePay } from "@/hooks/use-pay";
 import { usePendingMined } from "@/hooks/use-pending-mined";
@@ -43,6 +44,8 @@ function ServersPage() {
 
   return (
     <ZroPage>
+      {me && !me.verified && <ActivationCard />}
+
       {megaActive() && me?.server !== "mega" && (
         <div className="bg-hero flex flex-col gap-3 rounded-[28px] p-5">
           <div className="flex items-center justify-between gap-3">
@@ -104,8 +107,8 @@ function ServersPage() {
             <p className="text-[11px] text-muted-foreground">GRAM جاهز للجمع</p>
           </div>
         </div>
-        <button type="button" disabled={busy || pending <= 0} onClick={claim} className="btn-glossy btn-accent pressable flex h-12 items-center justify-center rounded-full font-display text-base font-extrabold disabled:opacity-60">
-          اجمع التعدين
+        <button type="button" disabled={busy || !me?.verified || pending <= 0} onClick={claim} className="btn-glossy btn-accent pressable flex h-12 items-center justify-center rounded-full font-display text-base font-extrabold disabled:opacity-60">
+          {me?.verified ? "اجمع التعدين" : "فعّل حسابك الأول عشان تعدّن"}
         </button>
       </div>
 
@@ -146,7 +149,7 @@ function ServersPage() {
                         <img src={GRAM_ICON} alt="GRAM" className="h-4 w-4 rounded-full" />
                       </button>
                     ) : (
-                      <span className="inline-block rounded-full border border-border px-4 py-2 font-display text-sm font-bold text-muted-foreground">مجاني</span>
+                      <span className="inline-block rounded-full border border-border px-4 py-2 font-display text-sm font-bold text-muted-foreground">مجاني مع التفعيل</span>
                     )}
                   </div>
                 </div>

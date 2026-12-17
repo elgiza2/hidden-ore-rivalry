@@ -1,14 +1,13 @@
 // Every GRAM balance change happens here, on the server, against the hor_*
-// tables. GRAM mining only: free mining from join (no verification fee —
-// Hamza 2026-12-17 «شيل رسوم بدأ التعدين»), mining servers, ads, tasks,
-// invites, contests and withdrawals. The caller is identified by Telegram's signed
+// tables. GRAM mining only: activation, mining servers, ads, tasks, invites,
+// contests and withdrawals. The caller is identified by Telegram's signed
 // initData, checked with the bot token. (File/function names keep the legacy
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
-  AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, contestPrize, contestShare,
+  AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
@@ -58,64 +57,20 @@ export async function db() {
 
 type Row = Record<string, any>;
 
-/** Credit the inviter's flat reward once, when the invitee joins (joining
- *  is free — no verification payment). Conditional on the balance we read,
- *  retried, so parallel joins can't lose the update. */
-async function creditInviteReward(sb: Awaited<ReturnType<typeof db>>, refBy: unknown) {
-  const inviter = Number(refBy ?? 0);
-  if (!inviter) return;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const { data: inv } = await sb.from("hor_users").select("gram").eq("tg_id", inviter).maybeSingle();
-    if (!inv) return;
-    const { data: done } = await sb.from("hor_users")
-      .update({ gram: round(Number(inv.gram) + INVITE_REWARD_GRAM) })
-      .eq("tg_id", inviter).eq("gram", inv.gram).select("tg_id");
-    if (done?.length) return;
-  }
-}
-
 async function loadUser(initData: string) {
   const { user, ref } = await verifyUser(initData);
   const sb = await db();
   let { data: row } = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
   if (!row) {
-    // New users mine/earn free immediately: verified + mining_from set at
-    // creation, and the inviter is rewarded for the join itself.
-    const now = new Date().toISOString();
     const ins = await sb.from("hor_users").insert({
       tg_id: user.id, username: user.username ?? null, first_name: user.first_name ?? null,
       photo_url: user.photo_url ?? null, ref_by: ref,
-      verified: true, verified_at: now, mining_from: now,
-    } as any).select("*").single();
+    }).select("*").single();
     if (ins.error) { // parallel first-open race: row may now exist
       const again = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
       if (!again.data) throw new Error(ins.error.message);
       row = again.data;
-    } else {
-      row = ins.data;
-      if (ref) await creditInviteReward(sb, ref);
-    }
-  }
-  if (!row.verified || !(row as Row).mining_from) {
-    // Existing users from before the fee was removed (or a server bought
-    // while unverified left mining_from null): auto-verify server-side.
-    // The conditional update makes the transition — and the one-time invite
-    // reward for a never-activated invitee — happen exactly once, however
-    // many parallel opens race. Mining starts now, never backdated.
-    const now = new Date().toISOString();
-    const wasUnverified = !row.verified;
-    let q = sb.from("hor_users").update({
-      verified: true, verified_at: (row as Row).verified_at ?? now, mining_from: (row as Row).mining_from ?? now,
-    } as any).eq("tg_id", user.id);
-    q = wasUnverified ? q.eq("verified", false) : q.is("mining_from", null);
-    const { data: updated } = await q.select("*");
-    if (updated?.length) {
-      row = updated[0];
-      if (wasUnverified && row.ref_by) await creditInviteReward(sb, row.ref_by);
-    } else { // a parallel open already transitioned this row
-      const again = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
-      if (again.data) row = again.data;
-    }
+    } else row = ins.data;
   }
   const profile: Row = {};
   if (user.username && row.username !== user.username) profile.username = user.username;
@@ -149,16 +104,19 @@ function dto(r: Row) {
   const tier = serverTier(r.mining_server as string | null);
   return {
     gram: Number(r.gram),
+    verified: r.verified as boolean,
     ads: r.ads_watched as number,
     wallet: (r.wallet_address as string | null) ?? null,
     tgId: Number(r.tg_id),
     server: tier.id,
-    mined: r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null) : 0,
+    mined: r.verified && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null) : 0,
     serverEndsAt: (r._serverEndsAt as number | null) ?? null,
     adMilestone: milestoneProgress(Number(r.ads_watched ?? 0)),
   };
 }
 export type ZroMe = ReturnType<typeof dto>;
+
+const needVerified = (r: Row) => { if (!r.verified) throw new Error("فعّل حسابك الأول"); };
 
 // --- Internal payout layer: profit ledger, pool, biweekly contests (hor_*) ---
 // Pool numbers are internal data: server + admin /101 only, never the UI.
@@ -192,11 +150,10 @@ export async function loadPool(sb: Sb): Promise<PoolState> {
 }
 
 export type ContestKind = "invites" | "ads";
-/** Scores in a window: invites = invitees who JOINED in the window (free,
- *  no verification payment); ads = click-verified views. */
+/** Scores in a window: invites = invitees who PAID activation; ads = click-verified views. */
 async function contestScores(sb: Sb, kind: ContestKind, starts: string, ends: string) {
   const rows = kind === "invites"
-    ? (await sb.from("hor_users").select("ref_by").not("ref_by", "is", null).gte("created_at", starts).lt("created_at", ends)).data
+    ? (await sb.from("hor_users").select("ref_by").not("ref_by", "is", null).gte("verified_at" as any, starts).lt("verified_at" as any, ends)).data
     : (await tbl(sb, "hor_ad_views").select("tg_id").eq("clicked", true).gte("created_at", starts).lt("created_at", ends)).data;
   const score = new Map<number, number>();
   for (const r of rows ?? []) {
@@ -313,6 +270,7 @@ export const zroMe = createServerFn({ method: "POST" }).inputValidator((i: Input
 export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
     const endsAt = (row._serverEndsAt as number | null) ?? null;
     const mined = row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), endsAt) : 0;
     const expired = isTimedServer((row as Row).mining_server) && !!endsAt && Date.now() >= endsAt;
@@ -332,6 +290,7 @@ export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator(
 export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ purpose: "credit" | "task"; clicked?: boolean }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
     if (data.purpose !== "credit" && data.purpose !== "task") throw new Error("إعلان غير معروف");
     // Click condition: no tap on the ad itself, no reward (client detects the tap).
     if (!data.clicked) throw new Error("اضغط على الإعلان نفسه عشان تاخد المكافأة");
@@ -374,11 +333,12 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
   const now = Date.now();
   const since = (ms: number) => new Date(now - ms).toISOString();
   const count = async (q: any) => (await q).count ?? 0;
-  const [adsHour, adsDay, sameWallet, invitees, taskClaims, winners, outs, referrer] = await Promise.all([
+  const [adsHour, adsDay, sameWallet, invitees, verifiedInvitees, taskClaims, winners, outs, referrer] = await Promise.all([
     count(tbl(sb, "hor_ad_views").select("id", { count: "exact", head: true }).eq("tg_id", row.tg_id).eq("clicked", true).gte("created_at", since(3_600_000))),
     count(tbl(sb, "hor_ad_views").select("id", { count: "exact", head: true }).eq("tg_id", row.tg_id).eq("clicked", true).gte("created_at", since(86_400_000))),
     count(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("wallet_address", row.wallet_address)),
     count(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("ref_by", row.tg_id)),
+    count(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("ref_by", row.tg_id).eq("verified", true)),
     count(sb.from("hor_task_claims").select("task_id", { count: "exact", head: true }).eq("tg_id", row.tg_id)),
     tbl(sb, "hor_contest_winners").select("amount_gram").eq("tg_id", row.tg_id),
     sb.from("hor_withdrawals").select("amount,status,created_at").eq("tg_id", row.tg_id),
@@ -390,7 +350,7 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
     adsLastHour: adsHour, adsLastDay: adsDay, adsWatchedTotal: Number(row.ads_watched ?? 0),
     sameWalletAccounts: sameWallet,
     referralLoop: Number((referrer as any).data?.ref_by ?? 0) === Number(row.tg_id),
-    invitees, taskClaims,
+    invitees, verifiedInvitees, taskClaims,
     contestPrizes: ((winners as any).data ?? []).reduce((a: number, r: Row) => a + Number(r.amount_gram), 0),
     paidWithdrawalsTotal: (outs.data ?? []).filter((o: Row) => o.status === "paid").reduce((a: number, o: Row) => a + Number(o.amount), 0),
     withdrawalsLastDay: (outs.data ?? []).filter((o: Row) => new Date(o.created_at).getTime() > now - 86_400_000).length,
@@ -405,6 +365,7 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
 export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
     if (!row.wallet_address) throw new Error("اربط محفظتك الأول");
     const amount = round(Number(data.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("اكتب مبلغ صحيح");
@@ -710,6 +671,7 @@ export const zroTasks = createServerFn({ method: "POST" }).inputValidator((i: In
 export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ taskId: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
     const { data: t } = await sb.from("hor_tasks").select("*").eq("id", data.taskId).eq("active", true).maybeSingle();
     if (!t || (t.expires_at && new Date(t.expires_at) <= new Date())) throw new Error("المهمة مش موجودة");
     if (t.url?.includes("t.me/micaxabot")) {
@@ -729,12 +691,11 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
     return dto(await save(sb, row, { gram: round(Number(row.gram) + TASK_REWARD_GRAM) }));
   });
 
-/** Offer progress: joined referrals in window (joining is free, no
- *  verification payment) minus counts already claimed (claim rows in
- *  hor_payments kind 'O', ref = count reset by that claim). */
+/** Offer progress: verified referrals in window minus counts already claimed
+ *  (claim rows in hor_payments kind 'O', ref = count reset by that claim). */
 async function offerProgress(sb: Sb, tg: number): Promise<number> {
   const { count } = await sb.from("hor_users").select("tg_id", { count: "exact", head: true })
-    .eq("ref_by", tg).gte("created_at", OFFER_START).lt("created_at", OFFER_END);
+    .eq("ref_by", tg).gte("verified_at" as any, OFFER_START).lt("verified_at" as any, OFFER_END);
   const { data: claims } = await sb.from("hor_payments").select("ref")
     .eq("tg_id", tg).eq("kind", "O").gte("created_at", OFFER_START);
   const claimed = (claims ?? []).reduce((a: number, c: any) => a + (Number(c.ref) || 0), 0);
@@ -749,7 +710,7 @@ export const zroClaimOffer = createServerFn({ method: "POST" }).inputValidator((
     if (!offerActive()) throw new Error("العرض خلص");
     const progress = await offerProgress(sb, tg);
     const tier = offerClaimTier(progress);
-    if (!tier) throw new Error("لسه موصلتش لأول مستوى (10 أصدقاء انضموا)");
+    if (!tier) throw new Error("لسه موصلتش لأول مستوى (10 إحالات موثقة)");
     const ins = await sb.from("hor_payments").insert({
       memo: `OFFER-CLAIM-${tg}-${Date.now()}`, tg_id: tg, kind: "O",
       ref: String(progress), amount: -tier.gram,
@@ -763,10 +724,10 @@ export const zroInvites = createServerFn({ method: "POST" }).inputValidator((i: 
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
     const { count } = await sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("ref_by", tg);
-    return { count: count ?? 0, tg, offerJoined: await offerProgress(sb, tg), offerEndsAt: OFFER_END, offerActive: offerActive() };
+    return { count: count ?? 0, tg, offerVerified: await offerProgress(sb, tg), offerEndsAt: OFFER_END, offerActive: offerActive() };
   });
 
-/** Receiving wallet for server/task-listing/contest-entry payments. */
+/** Receiving wallet for activation/server/task-listing payments. */
 const PAY_TO = "UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a";
 
 /** True when the receiving wallet got at least `minTon` with comment `memo` (checked on the TON blockchain). */
@@ -780,9 +741,9 @@ async function paidOnChain(memo: string, minTon: number) {
 }
 
 /** Price in GRAM for each thing bought straight from the player's wallet.
- *  S = mining server, T = task listing, C = paid contest entry. Nothing
- *  else — mining itself is free, there is no verification payment. */
+ *  V = activation, S = mining server, T = task listing. Nothing else. */
 function payPrice(kind: string, ref: string): number {
+  if (kind === "V") return VERIFY_FEE_GRAM;
   if (kind === "T") return TASK_LISTING_GRAM;
   if (kind === "C") {
     if (ref !== PAID_CONTEST_REF) throw new Error("دفع غير معروف");
@@ -876,12 +837,12 @@ async function notifyOwners(html: string, replyMarkup?: unknown) {
 /**
  * Called right after the wallet sends GRAM. Looks for the transfer on the TON chain
  * (comment = memo) and applies it once; returns { paid:false } until it lands.
- * Memo: GRAM-<kind>-<ref>-<tg>-<nonce>, kind S/T/C (C = paid contest entry).
+ * Memo: GRAM-<kind>-<ref>-<tg>-<nonce>, kind V/S/T/C (C = paid contest entry).
  */
 export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ memo: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    const m = /^GRAM-([STC])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
+    const m = /^GRAM-([VSTC])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
     if (!m || Number(m[3]) !== Number(row.tg_id)) throw new Error("دفع غير صالح");
     const [, kind, ref] = m as unknown as [string, string, string];
     const amount = payPrice(kind, ref);
@@ -891,14 +852,23 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     // The memo is the primary key, so one transfer can only ever count once.
     const ins = await sb.from("hor_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
     if (ins.error) return { paid: true, me: dto(row) };
-    await recordProfit(sb, kind === "S" ? "server" : kind === "C" ? "contest-entry" : "task-listing", amount, Number(row.tg_id), data.memo);
-    const LABEL: Record<string,string> = { S:"Server", T:"Task listing", C:"Contest entry" };
+    await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "C" ? "contest-entry" : "task-listing", amount, Number(row.tg_id), data.memo);
+    const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing", C:"Contest entry" };
     await notifyOwners(`💎 <b>Bo payment</b>\n${LABEL[kind] ?? kind}${ref ? ` ${ref}` : ""} · <b>${amount} GRAM (TON)</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
     let patch: Record<string, unknown> = {};
+    if (kind === "V" && !row.verified) {
+      patch = { verified: true, verified_at: new Date().toISOString(), mining_from: new Date().toISOString() };
+      // Invite reward only on real activation (fake signups earn nothing).
+      if (row.ref_by) {
+        const { data: inv } = await sb.from("hor_users").select("gram").eq("tg_id", row.ref_by).maybeSingle();
+        if (inv) await sb.from("hor_users").update({ gram: round(Number(inv.gram) + INVITE_REWARD_GRAM) })
+          .eq("tg_id", row.ref_by).eq("gram", inv.gram);
+      }
+    }
     if (kind === "S") {
       // Buying a server first claims whatever the old one mined.
-      const mined = row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null) : 0;
-      patch = { mining_server: ref, mining_from: new Date().toISOString(), gram: round(Number(row.gram) + mined) };
+      const mined = row.verified && row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null) : 0;
+      patch = { mining_server: ref, mining_from: row.verified ? new Date().toISOString() : null, gram: round(Number(row.gram) + mined) };
     }
     const saved = Object.keys(patch).length ? await save(sb, row, patch as Row) : row;
     if (kind === "S") saved._serverEndsAt = isTimedServer(ref) ? timedServerEndsAt(Date.now()) : null;

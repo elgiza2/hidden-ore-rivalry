@@ -27,7 +27,7 @@ npm run dev
 
 ## GRAM mining only
 
-The whole app is GRAM mining: mining/earning is free from join (no verification fee), mine with servers,
+The whole app is GRAM mining: activate once (0.05 GRAM), mine with servers,
 claim, watch unlimited clicked ads (every 1000 clicked ads = 0.3 GRAM milestone), invite friends, complete tasks
 (flat 0.001 GRAM each; listing your own task costs 1 GRAM/24h), two biweekly
 contests (prizes shown only as "up to 10,000 GRAM"), and GRAM withdrawals.
@@ -36,18 +36,18 @@ second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
 `/store` redirects to `/servers`.
 
 - **Payments**: straight from the player's TON wallet, memo
-  `GRAM-<kind>-<ref>-<tg>-<nonce>`; kinds are only `S` (mining server),
-  `T` (task listing) and `C` (paid contest entry, 0.5 GRAM), verified
-  on-chain in `zroPayConfirm`. The free starter server mines from join.
-- **Payout pool (internal)**: every real GRAM earned (servers, contest entries,
+  `GRAM-<kind>-<ref>-<tg>-<nonce>`; kinds are only `V` (activation),
+  `S` (mining server) and `T` (task listing), verified on-chain in
+  `zroPayConfirm`. Free starter server mines after activation.
+- **Payout pool (internal)**: every real GRAM earned (activation, servers,
   task listings) is written to `hor_profit_ledger`; ad-network revenue is
   logged by owners in `/101`. **10% of total profit** funds real payouts.
   Pool numbers are internal data — server + admin `/101` only, never shown
   in the user UI. Withdrawals above the available pool get a generic
   "paid in batches" message, reserve their amount while `pending`, and
   owners approve/reject them in `/101` (reject refunds the balance).
-- **Contests**: two automatic 14-day contests — top recruiters by invites
-  who **joined** (free, no fee), and top **click-verified** ad watchers. Prize per
+- **Contests**: two automatic 14-day contests — top recruiters whose invites
+  **paid activation**, and top **click-verified** ad watchers. Prize per
   contest = `min(10,000 GRAM, 10% of period profit)`, split over the top 10
   (40/25/15/10/5/2/1/1/0.5/0.5%). Cycles close/open via
   `POST /api/public/contests/tick` (header `x-tick-key` =

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OFFER_TEXT, broadcastChunkMeta, parseBroadcastChunk } from "./offer";
+import { broadcastChunkMeta, parseBroadcastChunk } from "./offer";
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -54,14 +54,5 @@ describe("broadcastChunkMeta", () => {
 
   it("offset beyond total is done with empty slice", () => {
     expect(broadcastChunkMeta(300, 450, 0)).toEqual({ nextOffset: null, done: true });
-  });
-});
-
-describe("referral offer copy (joined users, no fee)", () => {
-  it("counts joined referrals and never mentions a verification fee", () => {
-    expect(OFFER_TEXT).toContain("joined referrals");
-    expect(OFFER_TEXT).toContain("no fee");
-    expect(OFFER_TEXT.toLowerCase()).not.toContain("verified");
-    expect(OFFER_TEXT.toLowerCase()).not.toContain("verification fee");
   });
 });

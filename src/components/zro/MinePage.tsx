@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Server, Trophy, Tv } from "lucide-react";
 import { toast } from "@/lib/notify";
 import ZroPage from "./ZroPage";
+import ActivationCard from "./ActivationCard";
 import CrossPromo from "./CrossPromo";
 import { act, initData, showAd, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
@@ -44,6 +45,8 @@ export default function MinePage() {
         </p>
       </div>
 
+      {me && !me.verified && <ActivationCard />}
+
       <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
         <div className="flex items-center gap-3">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-foreground/5">
@@ -69,15 +72,15 @@ export default function MinePage() {
 
         <button
           type="button"
-          disabled={busy || pending <= 0}
+          disabled={busy || !me?.verified || pending <= 0}
           onClick={claim}
           className="btn-glossy btn-accent pressable flex h-14 items-center justify-center rounded-full font-display text-lg font-extrabold disabled:opacity-60"
         >
-          اجمع التعدين
+          {me?.verified ? "اجمع التعدين" : "فعّل حسابك الأول عشان تعدّن"}
         </button>
       </div>
 
-      <button type="button" disabled={busy} onClick={watch} className="surface pressable flex items-center gap-3 rounded-[24px] p-4 disabled:opacity-60">
+      <button type="button" disabled={busy || !me?.verified} onClick={watch} className="surface pressable flex items-center gap-3 rounded-[24px] p-4 disabled:opacity-60">
         <Tv className="h-8 w-8 shrink-0 text-accent" />
         <div className="flex-1 text-start">
           <p className="font-display text-sm font-bold">شاهد إعلان واضغط عليه</p>

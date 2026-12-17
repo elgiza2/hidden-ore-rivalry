@@ -34,10 +34,10 @@ export const adminStats = createServerFn({ method: "POST" }).inputValidator((i: 
     const sb = await db();
     const day = new Date(Date.now() - 86_400_000).toISOString();
     const c = (q: any) => q.then((r: any) => r.count ?? 0);
-    const [users, users24, miningStarted, withdrawals, pays] = await Promise.all([
+    const [users, users24, verified, withdrawals, pays] = await Promise.all([
       c(sb.from("hor_users").select("tg_id", { count: "exact", head: true })),
       c(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).gte("created_at", day)),
-      c(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).not("mining_from", "is", null)),
+      c(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("verified", true)),
       c(sb.from("hor_withdrawals").select("id", { count: "exact", head: true })),
       sb.from("hor_payments").select("memo,tg_id,kind,ref,amount,created_at").order("created_at", { ascending: false }).limit(1000),
     ]);
@@ -45,7 +45,7 @@ export const adminStats = createServerFn({ method: "POST" }).inputValidator((i: 
     const gram = list.reduce((a: number, p: any) => a + Number(p.amount), 0);
     const gram24 = list.filter((p: any) => p.created_at >= day).reduce((a: number, p: any) => a + Number(p.amount), 0);
     const { data: admins } = await sb.from("hor_admins").select("tg_id,username");
-    return { users, users24, miningStarted, withdrawals, payments: list.length, gram, gram24, recent: list.slice(0, 20), admins: admins ?? [] };
+    return { users, users24, verified, withdrawals, payments: list.length, gram, gram24, recent: list.slice(0, 20), admins: admins ?? [] };
   });
 
 export const adminTasks = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)

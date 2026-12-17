@@ -4,6 +4,7 @@ import { toast } from "@/lib/notify";
 import { dateLocale } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import ZroPage, { Section } from "@/components/zro/ZroPage";
+import ActivationCard from "@/components/zro/ActivationCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
@@ -69,6 +70,8 @@ function WalletPage() {
           {formatGram(me?.gram ?? 0)} <span className="text-2xl text-accent">GRAM</span>
         </p>
       </div>
+
+      {me && !me.verified && <ActivationCard />}
 
       {!wallet.address && (
         <button type="button" onClick={wallet.connect} className="btn-glossy btn-invite pressable flex h-14 items-center justify-center rounded-[20px] font-display text-base font-bold">

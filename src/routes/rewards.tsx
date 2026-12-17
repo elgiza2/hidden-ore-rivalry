@@ -58,7 +58,7 @@ function FriendsPage() {
 
   return (
     <ZroPage>
-      {inv.data?.offerActive && <OfferBanner joined={inv.data.offerJoined ?? 0} endsAt={inv.data.offerEndsAt} />}
+      {inv.data?.offerActive && <OfferBanner verified={inv.data.offerVerified ?? 0} endsAt={inv.data.offerEndsAt} />}
       <InviteCard link={`https://t.me/Ceyominibot?startapp=ref_${inv.data?.tg ?? (typeof window !== "undefined" ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "" : "")}`} count={inv.data?.count ?? 0} />
 
       <Link to="/contests" className="bg-hero pressable flex items-center gap-3 rounded-[24px] p-4">
@@ -139,7 +139,7 @@ function AddTask() {
 }
 
 /** 7-day referral offer banner: spaced tiers, progress, countdown. */
-function OfferBanner({ joined, endsAt }: { joined: number; endsAt: string }) {
+function OfferBanner({ verified, endsAt }: { verified: number; endsAt: string }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60_000); return () => clearInterval(t); }, []);
   const left = Math.max(0, Date.parse(endsAt) - Date.now());
@@ -148,10 +148,10 @@ function OfferBanner({ joined, endsAt }: { joined: number; endsAt: string }) {
     { at: 10, total: "0.10" }, { at: 20, total: "0.25" },
     { at: 50, total: "0.6" }, { at: 100, total: "1.5" },
   ];
-  const inCycle = joined;
+  const inCycle = verified;
   const qc = useQueryClient();
   const { set } = useZro();
-  const claimable = joined >= 100 ? "1.5" : joined >= 50 ? "0.6" : joined >= 20 ? "0.25" : joined >= 10 ? "0.10" : null;
+  const claimable = verified >= 100 ? "1.5" : verified >= 50 ? "0.6" : verified >= 20 ? "0.25" : verified >= 10 ? "0.10" : null;
   const claim = async () => {
     const r = await act(() => zroClaimOffer({ data: { initData: initData() } }));
     if (r) { set(r.me); qc.invalidateQueries({ queryKey: ["zro-invites"] }); toast.success(`Claimed ${r.claimed} GRAM`); }
@@ -165,7 +165,7 @@ function OfferBanner({ joined, endsAt }: { joined: number; endsAt: string }) {
       <div className="flex flex-col gap-2.5">
         {tiers.map((t) => (
           <div key={t.at} className="flex items-center justify-between gap-3">
-            <span className="text-sm">{t.at} joined referrals</span>
+            <span className="text-sm">{t.at} verified referrals</span>
             <span className="flex items-center gap-2">
               {inCycle >= t.at && <Check className="h-4 w-4 text-success" />}
               <Amount value={`${t.total} GRAM`} />
@@ -173,14 +173,14 @@ function OfferBanner({ joined, endsAt }: { joined: number; endsAt: string }) {
           </div>
         ))}
       </div>
-      <p className="text-sm">Your joined referrals in this offer: <b>{joined}</b></p>
+      <p className="text-sm">Your verified referrals in this offer: <b>{verified}</b></p>
       <div className="h-2 overflow-hidden rounded-full bg-black/30">
         <div className="h-full rounded-full bg-success" style={{ width: `${Math.min(100, inCycle)}%` }} />
       </div>
       <p className="text-xs opacity-80">Claim one tier, or wait for a higher one. Claiming resets your offer count to zero.</p>
       <button type="button" disabled={!claimable} onClick={claim}
         className="btn-glossy btn-success pressable rounded-full py-2.5 font-display text-sm font-bold disabled:opacity-40">
-        {claimable ? `Claim ${claimable} GRAM` : "Claim (reach 10 joined referrals)"}
+        {claimable ? `Claim ${claimable} GRAM` : "Claim (reach 10 verified referrals)"}
       </button>
     </div>
   );

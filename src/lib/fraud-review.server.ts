@@ -14,6 +14,7 @@ export type ReviewFacts = {
   sameWalletAccounts: number;
   referralLoop: boolean;
   invitees: number;
+  verifiedInvitees: number;
   taskClaims: number;
   contestPrizes: number;
   paidWithdrawalsTotal: number;
@@ -53,9 +54,9 @@ export function scoreReview(f: ReviewFacts): Review {
 
   if (f.referralLoop) add(40, "حلقة إحالة: الداعي والمدعو بيدعوا بعض");
 
-  // (No referral-farm rule on invitee count alone: joining is free, so
-  // invitees are joined users; same-wallet / loop / earnings-bound rules
-  // above still catch farms.)
+  // Referral farm: many invitees, almost none paid activation, big withdraw.
+  if (f.invitees >= 20 && f.verifiedInvitees / f.invitees < 0.05 && f.amount > 2)
+    add(20, `مدعوين كتير (${f.invitees}) وقلة منهم فعّلوا (${f.verifiedInvitees})`);
 
   // Balance far above anything the account could have earned.
   const bound = earningsBound(f);
