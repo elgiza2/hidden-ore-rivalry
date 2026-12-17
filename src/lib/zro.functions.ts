@@ -362,19 +362,25 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
 
 /** Record why a payout was NOT sent (admin-only payout_error, never UI). */
 export async function logPayoutSkip(sb: Sb, id: string, reason: string) {
-  const { error } = await sb.from("hor_withdrawals")
-    .update({ payout_error: reason.slice(0, 500) } as any).eq("id", id).eq("status", "pending");
-  if (error) console.error("payout skip log failed", error.message);
+  // Best-effort only: a DB/network throw here must never 500 the caller
+  // (2026-12-17 retry returned HTML 500 for one row).
+  try {
+    const { error } = await sb.from("hor_withdrawals")
+      .update({ payout_error: reason.slice(0, 500) } as any).eq("id", id).eq("status", "pending");
+    if (error) console.error("payout skip log failed", error.message);
+  } catch (e) { console.error("payout skip log threw", e); }
 }
 
 /** Reset a stuck processing row to pending so retry can send it. The
     conditional update means a live sender's row is never stolen. */
 export async function recoverStuckPayout(sb: Sb, w: Row): Promise<boolean> {
   if (!isStuckProcessing(w)) return false;
-  const { data } = await sb.from("hor_withdrawals")
-    .update({ status: "pending", payout_error: `recovered stuck processing (was: ${w.payout_error ?? "no marker"})` } as any)
-    .eq("id", w.id).eq("status", "processing").select("id");
-  return !!data?.length;
+  try {
+    const { data } = await sb.from("hor_withdrawals")
+      .update({ status: "pending", payout_error: `recovered stuck processing (was: ${w.payout_error ?? "no marker"})` } as any)
+      .eq("id", w.id).eq("status", "processing").select("id");
+    return !!data?.length;
+  } catch (e) { console.error("recover stuck payout threw", w.id, e); return false; }
 }
 
 /** Claim + send one pending withdrawal on-chain. On failure it returns to
@@ -395,44 +401,64 @@ async function attemptAutoPayoutInner(sb: Sb, id: string, address: string, amoun
   // Cross-instance guard: another withdrawal already sending (<90s marker)
   // means wait — this row stays pending for the next retry, no parallel
   // broadcasts competing for the same wallet seqno.
-  const { data: busy } = await (sb.from("hor_withdrawals") as any)
-    .select("id,payout_error").eq("status", "processing").neq("id", id).limit(1);
-  if (busy?.length) {
-    const m = /sending since (.+)$/.exec(busy[0].payout_error ?? "");
-    const age = m ? Date.now() - new Date(m[1]).getTime() : 0;
-    if (!m || age < 90_000) return false;
-  }
-  // Claim carries a timestamp marker so a crashed send can be detected and
-  // recovered later instead of sticking in processing forever.
-  let claim = await sb.from("hor_withdrawals")
-    .update({ status: "processing", payout_error: `sending since ${new Date().toISOString()}` } as any)
-    .eq("id", id).eq("status", "pending").select("id");
-  if (claim.error) { // payout_error column missing: plain claim still works
-    claim = await sb.from("hor_withdrawals").update({ status: "processing" })
+  // Busy-check + claim are outside the send try below; a DB/network throw
+  // here used to escape and 500 the whole retry request (2026-12-17).
+  try {
+    const { data: busy } = await (sb.from("hor_withdrawals") as any)
+      .select("id,payout_error").eq("status", "processing").neq("id", id).limit(1);
+    if (busy?.length) {
+      const m = /sending since (.+)$/.exec(busy[0].payout_error ?? "");
+      const age = m ? Date.now() - new Date(m[1]).getTime() : 0;
+      if (!m || age < 90_000) return false;
+    }
+    // Claim carries a timestamp marker so a crashed send can be detected and
+    // recovered later instead of sticking in processing forever.
+    let claim = await sb.from("hor_withdrawals")
+      .update({ status: "processing", payout_error: `sending since ${new Date().toISOString()}` } as any)
       .eq("id", id).eq("status", "pending").select("id");
+    if (claim.error) { // payout_error column missing: plain claim still works
+      claim = await sb.from("hor_withdrawals").update({ status: "processing" })
+        .eq("id", id).eq("status", "pending").select("id");
+    }
+    if (!claim.data?.length) return false; // parallel attempt owns it, or already settled
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("auto payout claim failed, row stays pending", msg);
+    await logPayoutSkip(sb, id, `claim failed: ${msg}`);
+    return false;
   }
-  if (!claim.data?.length) return false; // parallel attempt owns it, or already settled
+  let txHash: string;
   try {
     const { sendGramPayout } = await import("./payout.server");
-    const txHash = await sendGramPayout(address, amount);
+    txHash = await sendGramPayout(address, amount);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("auto payout failed, back to pending", msg);
+    // Revert is best-effort: if THIS update throws, the row stays
+    // processing and stuck-recovery frees it later — never throw/500.
+    try {
+      const back = await sb.from("hor_withdrawals")
+        .update({ status: "pending", payout_error: msg.slice(0, 500) } as any).eq("id", id).eq("status", "processing");
+      if (back.error) await sb.from("hor_withdrawals").update({ status: "pending" }).eq("id", id).eq("status", "processing");
+    } catch (e2) { console.error("payout revert to pending threw (stuck recovery will free it)", e2); }
+    return false;
+  }
+  // Money is on-chain from here: NEVER revert to pending (double-pay risk)
+  // and never throw. Marking paid / fee ledger / proof are best-effort.
+  try {
     const done = await sb.from("hor_withdrawals")
       .update({ status: "paid", tx_hash: txHash, payout_error: null } as any).eq("id", id).eq("status", "processing");
     if (done.error) await sb.from("hor_withdrawals").update({ status: "paid" }).eq("id", id).eq("status", "processing");
+  } catch (e) { console.error("mark paid threw after on-chain send", id, txHash, e); }
+  try {
     // Charge this send's network fee to the pool, once (unique memo).
     const fee = await tbl(sb, "hor_profit_ledger").insert({
       source: PAYOUT_FEE_SOURCE, amount_gram: PAYOUT_FEE_GRAM, tg_id: tg ?? null, memo: `payout-fee:${id}`,
     });
     if (fee.error && !/duplicate|unique/i.test(fee.error.message)) console.error("payout fee ledger", fee.error.message);
-    await postWithdrawalProof(sb, id, tg ?? null, amount, txHash);
-    return true;
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    console.error("auto payout failed, back to pending", msg);
-    const back = await sb.from("hor_withdrawals")
-      .update({ status: "pending", payout_error: msg.slice(0, 500) } as any).eq("id", id).eq("status", "processing");
-    if (back.error) await sb.from("hor_withdrawals").update({ status: "pending" }).eq("id", id).eq("status", "processing");
-    return false;
-  }
+  } catch (e) { console.error("payout fee ledger threw", e); }
+  await postWithdrawalProof(sb, id, tg ?? null, amount, txHash); // catches internally
+  return true;
 }
 
 /** Post a public proof of a paid withdrawal to the withdrawals channel
@@ -469,6 +495,23 @@ export type PayoutTry = { paid: boolean; skipped?: string };
     entirely — fraud review and payout-wallet balance still apply; normal
     users keep full pool protection. */
 export async function tryAutoPayout(
+  sb: Sb,
+  w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
+  opts: { ownerOverride?: boolean } = {},
+): Promise<PayoutTry> {
+  // Never throw to callers (retry drain / wallet retry / admin): one row's
+  // DB/provider failure is a skipped result with the exact reason logged.
+  try {
+    return await tryAutoPayoutInner(sb, w, opts);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("tryAutoPayout threw", w.id, msg);
+    await logPayoutSkip(sb, w.id, `payout error: ${msg}`);
+    return { paid: false, skipped: `payout error: ${msg}` };
+  }
+}
+
+async function tryAutoPayoutInner(
   sb: Sb,
   w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
   opts: { ownerOverride?: boolean } = {},
@@ -518,7 +561,8 @@ export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValid
     for (const [i, w] of (rows ?? []).entries()) {
       // Sequential queue (lock in attemptAutoPayout); tiny spacing only.
       if (i > 0) await new Promise((r) => setTimeout(r, 500));
-      if ((await tryAutoPayout(sb, w)).paid) paid++;
+      try { if ((await tryAutoPayout(sb, w)).paid) paid++; }
+      catch (e) { console.error("wallet payout retry row failed", w.id, e); }
     }
     return { paid };
   });
