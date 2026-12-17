@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { withdrawalProofTestText } from "./withdrawal-proof";
 import { OWNER_TG_IDS, OWNER_USERNAMES, PREVIEW_PLAYER_ID, db, loadPool, recordProfit, recoverStuckPayout, tryAutoPayout, verifyUser } from "./zro.functions";
 import { APP_VERSION } from "./zro-brand";
+import { profitSummary } from "./admin-profit";
 import { liabilitiesState, round } from "./hor-economy";
 
 type Input = { initData: string };
@@ -39,13 +40,20 @@ export const adminStats = createServerFn({ method: "POST" }).inputValidator((i: 
       c(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).gte("created_at", day)),
       c(sb.from("hor_users").select("tg_id", { count: "exact", head: true }).eq("verified", true)),
       c(sb.from("hor_withdrawals").select("id", { count: "exact", head: true })),
-      sb.from("hor_payments").select("memo,tg_id,kind,ref,amount,created_at").order("created_at", { ascending: false }).limit(1000),
+      sb.from("hor_payments").select("memo,tg_id,kind,ref,amount,created_at").order("created_at", { ascending: false }).limit(10000),
     ]);
     const list = pays.data ?? [];
     const gram = list.reduce((a: number, p: any) => a + Number(p.amount), 0);
     const gram24 = list.filter((p: any) => p.created_at >= day).reduce((a: number, p: any) => a + Number(p.amount), 0);
     const { data: admins } = await sb.from("hor_admins").select("tg_id,username");
-    return { users, users24, verified, withdrawals, payments: list.length, gram, gram24, recent: list.slice(0, 20), admins: admins ?? [] };
+    const [outs, ledger, adsAll, ads24] = await Promise.all([
+      sb.from("hor_withdrawals").select("amount,status").limit(10000),
+      (sb as any).from("hor_profit_ledger").select("source,amount_gram").limit(10000),
+      (sb as any).from("hor_ad_views").select("id", { count: "exact", head: true }).eq("clicked", true),
+      (sb as any).from("hor_ad_views").select("id", { count: "exact", head: true }).eq("clicked", true).gte("created_at", day),
+    ]);
+    const profit = profitSummary(list, outs.data ?? [], ledger.data ?? [], adsAll.count ?? 0, ads24.count ?? 0, day);
+    return { users, users24, verified, withdrawals, payments: list.length, gram, gram24, recent: list.slice(0, 20), admins: admins ?? [], profit };
   });
 
 export const adminTasks = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
