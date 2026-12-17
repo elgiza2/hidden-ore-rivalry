@@ -152,17 +152,20 @@ describe("MEGA server offer", () => {
 });
 
 describe("owner approval hold", () => {
-  it("auto-sends under 0.1 GRAM, holds 0.1 and above (Hamza 2026-12-17)", () => {
-    expect(OWNER_APPROVAL_THRESHOLD_GRAM).toBe(0.1);
+  it("auto-sends under 0.09 GRAM, holds 0.09 and above (Hamza 2026-12-17)", () => {
+    expect(OWNER_APPROVAL_THRESHOLD_GRAM).toBe(0.09);
     expect(VERIFY_FEE_GRAM).toBe(0.05); // verification fee unchanged
     expect(needsOwnerApproval(0.05)).toBe(false);
-    expect(needsOwnerApproval(0.099999)).toBe(false);
-    expect(needsOwnerApproval(0.1)).toBe(true); // exact 0.1 is not under 0.1
+    expect(needsOwnerApproval(0.089999)).toBe(false);
+    expect(needsOwnerApproval(0.09)).toBe(true); // exact 0.09 is not under 0.09
+    expect(needsOwnerApproval(0.099999)).toBe(true); // was auto under the old 0.1 rule
     expect(needsOwnerApproval(3.6)).toBe(true);
     expect(isAutoSendWithdrawal(0.001)).toBe(true);
-    expect(isAutoSendWithdrawal(0.099999)).toBe(true);
-    expect(isAutoSendWithdrawal(0.1)).toBe(false);
+    expect(isAutoSendWithdrawal(0.089999)).toBe(true);
+    expect(isAutoSendWithdrawal(0.09)).toBe(false);
+    expect(isAutoSendWithdrawal(0.099999)).toBe(false);
     expect(isAutoSendWithdrawal(0)).toBe(false);
+    expect(isAutoSendWithdrawal(-0.01)).toBe(false);
   });
 });
 

@@ -47,8 +47,22 @@ const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;
 export const Route = createFileRoute("/api/public/zro/bot")({
   server: {
     handlers: {
-      // Deploy health check: confirms the live build + that secrets exist (never values).
+      // Deploy health check: confirms the live build + that secrets exist
+      // (never values) AND drains pending auto-send withdrawals: hitting
+      // this URL after publish sends the oldest 10 pending rows UNDER
+      // 0.09 GRAM now (Hamza 2026-12-17), sequentially, to their stored
+      // addresses only — >=0.09 rows are never touched (owner/admin
+      // review), the DB claim + sequential queue prevent double-pay, and
+      // an underfunded payout wallet stops the drain with the reason in
+      // payoutDrain.results. Hit again for the next batch of 10.
       GET: async () => {
+        let payoutDrain: unknown = null;
+        try {
+          const { db, drainAutoSendWithdrawals } = await import("@/lib/zro.functions");
+          payoutDrain = await drainAutoSendWithdrawals(await db(), 10);
+        } catch (e) {
+          payoutDrain = { error: e instanceof Error ? e.message : String(e) };
+        }
         let payout: unknown = null;
         if (process.env["PAYOUT_WALLET_MNEMONIC"]) {
           try {
@@ -73,7 +87,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payout, channel,
+          pendingWithdrawals, payout, payoutDrain, channel,
         });
       },
       POST: async ({ request }) => {
@@ -83,7 +97,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           return new Response("Unauthorized", { status: 401 });
         }
         const update = (await request.json()) as any;
-        // Owner approve/reject buttons on held (>=0.1 GRAM) withdrawals.
+        // Owner approve/reject buttons on held (>=0.09 GRAM) withdrawals.
         const cb = update?.callback_query;
         if (cb) {
           const m = /^wd:(approve|reject):(.+)$/.exec(cb.data ?? "");

@@ -1,5 +1,5 @@
 // Pure drain loop for the keyed payout-retry endpoint. One bad row must
-// never 500 the whole request (2026-12-17: after 5 sub-0.1 payouts sent,
+// never 500 the whole request (2026-12-17: after 5 sub-0.09 payouts sent,
 // a further retry returned 500 HTML and paid nothing): each row is
 // isolated in try/catch, its error is reported in the JSON results, and
 // the drain continues to the next row — except when the payout wallet is
@@ -45,7 +45,7 @@ export async function drainPayoutRows<R extends DrainRow>(
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   for (const w of rows) {
     const amount = Number(w.amount);
-    // Never touch a row that is not auto-send (<0.1 GRAM, positive).
+    // Never touch a row that is not auto-send (<0.09 GRAM, positive).
     if (!opts.isAutoSend(amount)) continue;
     if (results.length > 0 && (opts.spacingMs ?? 500) > 0) {
       try { await sleep(opts.spacingMs ?? 500); } catch { /* spacing only */ }

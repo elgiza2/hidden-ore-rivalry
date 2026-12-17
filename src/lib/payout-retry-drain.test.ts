@@ -40,10 +40,10 @@ describe("payout retry drain", () => {
     expect(out.results).toHaveLength(1);
   });
 
-  it("never touches >=0.1 rows", async () => {
+  it("never touches >=0.09 rows (exact 0.09 and old-rule 0.099 included)", async () => {
     const tried: string[] = [];
     const out = await drainPayoutRows(
-      [{ id: "big", amount: 0.1 }, { id: "small", amount: 0.099 }],
+      [{ id: "exact", amount: 0.09 }, { id: "big", amount: 0.099 }, { id: "small", amount: 0.089999 }],
       {
         isAutoSend: isAutoSendWithdrawal, spacingMs: 0, fetchAfter: after,
         tryPayout: async (w) => { tried.push(w.id); return { paid: true }; },

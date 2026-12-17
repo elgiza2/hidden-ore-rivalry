@@ -9,7 +9,7 @@ import { classifyChatMember, isCrossPromoJoinChat } from "./task-verify";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, payoutGate, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -377,9 +377,10 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     if (w.error) throw new Error(w.error.message);
     // Anti-scam review before any auto-send; high risk holds for /101.
     const review = await reviewWithdrawal(sb, row, amount);
-    // >=0.1 GRAM: held pending until Hamza approves via Telegram buttons;
-    // nothing sends before that, reject refunds (decideWithdrawal below).
-    // Under 0.1: auto-accepted — fraud score/reasons kept for audit only,
+    // >=0.09 GRAM: held pending until Hamza approves via Telegram buttons
+    // (or /101 admin review); nothing sends before that, reject refunds
+    // (decideWithdrawal below).
+    // Under 0.09: auto-accepted and sent now — fraud score/reasons kept for audit only,
     // verdict stored as approve so no hold ever blocks the send.
     const held = needsOwnerApproval(amount) && !OWNER_TG_IDS.includes(Number(row.tg_id));
     await sb.from("hor_withdrawals").update({
@@ -564,14 +565,22 @@ async function tryAutoPayoutInner(
   w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
   opts: { ownerOverride?: boolean } = {},
 ): Promise<PayoutTry> {
-  // Under 0.1 GRAM (Hamza 2026-12-17): auto-accept and send — bypasses
+  // Under 0.09 GRAM (Hamza 2026-12-17): auto-accept and send now — bypasses
   // owner_hold / fraud verdict / pool gate, including pre-existing pending
-  // rows held under the old >0.05 rule, on every retry path. Only payout-
-  // wallet balance / on-chain failure can leave it pending (logged).
+  // rows, on every retry path (health drain, wallet retry, keyed retry).
+  // Only payout-wallet balance / on-chain failure can leave it pending
+  // (logged in payout_error; attemptAutoPayout's claim + sequential queue
+  // prevent double-pay / seqno races).
   if (isAutoSendWithdrawal(Number(w.amount)))
     return { paid: await attemptAutoPayout(sb, w.id, w.address, Number(w.amount), w.tg_id ?? null) };
-  if (!opts.ownerOverride && w.review_verdict === "owner_hold") {
-    const reason = "held: waiting for owner approval in Telegram (>=0.1 GRAM)";
+  // >=0.09 GRAM: owner/admin review only. No automatic path sends it — not
+  // even a legacy row auto-approved under the old under-0.1 rule (verdict
+  // "approve" in [0.09, 0.1) was never owner-reviewed). Only an explicit
+  // owner action (Telegram approve / /101 admin retry, both ownerOverride)
+  // or the owner's own withdrawal below can send it.
+  if (!opts.ownerOverride && needsOwnerApproval(Number(w.amount))
+      && !(w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id)))) {
+    const reason = "held: waiting for owner/admin approval (>=0.09 GRAM)";
     await logPayoutSkip(sb, w.id, reason);
     return { paid: false, skipped: reason };
   }
@@ -592,6 +601,57 @@ async function tryAutoPayoutInner(
   return { paid: await attemptAutoPayout(sb, w.id, w.address, Number(w.amount), w.tg_id ?? null) };
 }
 
+/** Drain the oldest pending auto-send (<0.09 GRAM) withdrawals now,
+    sequentially (max `limit` per call; call again for the next batch).
+    Shared by the bot health GET (post-publish trigger) and the keyed
+    payout-retry endpoint, so existing pending <0.09 rows send without
+    waiting for each user to open their wallet. >=0.09 rows are excluded
+    in the query itself and never touched. Stuck processing rows are
+    recovered first; one bad row never stops the drain, except an
+    underfunded payout wallet, which stops it (reason in results). */
+export async function drainAutoSendWithdrawals(sb: Sb, limit = 10) {
+  const { drainPayoutRows } = await import("./payout-retry-drain");
+  try {
+    const { data: stuck } = await (sb.from("hor_withdrawals") as any)
+      .select("id,payout_error,created_at").eq("coin", "gram").eq("status", "processing").limit(10);
+    for (const w of stuck ?? []) {
+      try { await recoverStuckPayout(sb, w); }
+      catch (e) { console.error("recover stuck payout failed", w.id, e); }
+    }
+  } catch (e) { console.error("stuck payout scan failed", e); }
+  const { data: rows, error: rowsError } = await (sb.from("hor_withdrawals") as any)
+    .select("id,tg_id,amount,address,review_verdict,risk_score")
+    .eq("coin", "gram").eq("status", "pending")
+    .lt("amount", OWNER_APPROVAL_THRESHOLD_GRAM)
+    .order("created_at").limit(limit);
+  if (rowsError) throw new Error(`pending query failed: ${rowsError.message}`);
+  const { results, paidCount, stoppedUnderfunded } = await drainPayoutRows(rows ?? [], {
+    isAutoSend: isAutoSendWithdrawal,
+    tryPayout: (w: Row) => tryAutoPayout(sb, w as any),
+    fetchAfter: async (w: Row) => {
+      const { data: after } = await (sb.from("hor_withdrawals") as any)
+        .select("id,amount,status,tx_hash,payout_error").eq("id", w.id).maybeSingle();
+      return after ?? null;
+    },
+  });
+  const countPending = async (autoOnly: boolean) => {
+    try {
+      let q = (sb.from("hor_withdrawals") as any)
+        .select("id", { count: "exact", head: true })
+        .eq("coin", "gram").eq("status", "pending");
+      if (autoOnly) q = q.lt("amount", OWNER_APPROVAL_THRESHOLD_GRAM);
+      const { count } = await q;
+      return count ?? null;
+    } catch (e) { console.error("remaining pending count failed", e); return null; }
+  };
+  return {
+    thresholdGram: OWNER_APPROVAL_THRESHOLD_GRAM,
+    attempted: results.length, paidCount, stoppedUnderfunded, results,
+    remainingAutoSendPending: await countPending(true),
+    remainingPending: await countPending(false),
+  };
+}
+
 /** Retry own pending approved withdrawals (wallet page load). Pool
     protection applies (owner's own rows bypass it); stuck processing rows
     (sending >2 min) are recovered first,
@@ -604,9 +664,14 @@ export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValid
     for (const w of stuck ?? []) await recoverStuckPayout(sb, w);
     const { data: rows } = await (sb.from("hor_withdrawals") as any)
       .select("id,tg_id,amount,address,review_verdict,risk_score").eq("tg_id", tg).eq("coin", "gram").eq("status", "pending")
-      .order("created_at").limit(10);
+      .order("created_at").limit(50);
+    // Under-0.09 rows first so held >=0.09 rows can never block them;
+    // cap attempts at 10 per wallet load (oldest first within each group).
+    const ordered = [...(rows ?? [])]
+      .sort((a: Row, b: Row) => Number(isAutoSendWithdrawal(Number(b.amount))) - Number(isAutoSendWithdrawal(Number(a.amount))))
+      .slice(0, 10);
     let paid = 0;
-    for (const [i, w] of (rows ?? []).entries()) {
+    for (const [i, w] of ordered.entries()) {
       // Sequential queue (lock in attemptAutoPayout); tiny spacing only.
       if (i > 0) await new Promise((r) => setTimeout(r, 500));
       try { if ((await tryAutoPayout(sb, w)).paid) paid++; }
@@ -812,7 +877,7 @@ export const zroAddTask = createServerFn({ method: "POST" })
 export const OWNER_TG_IDS = [6657246146];
 export const OWNER_USERNAMES = ["eigiza", "torker", "torekr"];
 
-/** Owner decision on a held (>=0.1 GRAM) withdrawal, from the Telegram
+/** Owner decision on a held (>=0.09 GRAM) withdrawal, from the Telegram
  *  approve/reject buttons. Approve: verdict -> approve, then the normal
  *  gate+send runs (pool still applies; if it can't send now it stays
  *  pending-approved for retry). Reject: claim pending->rejected once and

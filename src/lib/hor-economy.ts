@@ -8,14 +8,14 @@ export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 /** One-time GRAM activation fee; mining/earning starts after it is paid. */
 export const VERIFY_FEE_GRAM = 0.05;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
-/** Withdrawals UNDER 0.1 GRAM are auto-accepted and sent (Hamza
- *  2026-12-17: «اي دفعه تحت 0.1 تتقبل وتتبعت») — no owner hold, no
+/** Withdrawals UNDER 0.09 GRAM are auto-accepted and sent now (Hamza
+ *  2026-12-17, superseding the earlier under-0.1 rule) — no owner hold, no
  *  fraud-review hold, no pool gate; only payout-wallet balance / on-chain
- *  failure can leave them pending (reason logged). Amounts >= 0.1 (exact
- *  0.1 included — it is not under 0.1) stay pending until the owner
- *  approves in Telegram; reject refunds the balance. Owner's own exempt.
- *  Verification fee (0.05) is separate and unchanged. */
-export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.1;
+ *  failure can leave them pending (reason logged). Amounts >= 0.09 (exact
+ *  0.09 included — it is not under 0.09) stay pending for owner/admin
+ *  review (Telegram approve/reject or /101; reject refunds the balance).
+ *  Owner's own exempt. Verification fee (0.05) is separate and unchanged. */
+export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.09;
 export const needsOwnerApproval = (amount: number) => amount >= OWNER_APPROVAL_THRESHOLD_GRAM;
 export const isAutoSendWithdrawal = (amount: number) => amount > 0 && amount < OWNER_APPROVAL_THRESHOLD_GRAM;
 /** Ad watching is unlimited: no daily cap and no gap between rewarded ads. */

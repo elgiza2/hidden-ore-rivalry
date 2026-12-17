@@ -46,6 +46,10 @@ second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
   in the user UI. Withdrawals above the available pool get a generic
   "paid in batches" message, reserve their amount while `pending`, and
   owners approve/reject them in `/101` (reject refunds the balance).
+  Withdrawals under **0.09 GRAM auto-send** (new ones immediately; existing
+  pending ones drain via the bot health GET `/api/public/zro/bot`, the
+  keyed `POST /api/public/payout/retry`, or the user's wallet load);
+  **0.09 GRAM and above stay pending for owner/admin review**.
 - **Contests**: two automatic 14-day contests — top recruiters whose invites
   **paid activation**, and top **click-verified** ad watchers. Prize per
   contest = `min(10,000 GRAM, 10% of period profit)`, split over the top 10
