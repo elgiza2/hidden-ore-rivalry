@@ -1150,6 +1150,5 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "العرض خلص": {"en": "The offer has ended", "ru": "Предложение закончилось", "fa": "پیشنهاد تمام شد"},
  "لسه موصلتش لأول مستوى (10 إحالات موثقة)": {"en": "You haven't reached the first tier yet (10 verified referrals)", "ru": "Ты ещё не достиг первого уровня (10 подтверждённых приглашений)", "fa": "هنوز به سطح اول نرسیدی (۱۰ دعوت تأییدشده)"},
  "؟": {"en": "?", "ru": "?", "fa": "؟"},
- "استنى 15 ثانية بعد الفتح وبعدين تحقق": {"en": "Wait 15 seconds after opening, then verify", "ru": "Подожди 15 секунд после открытия, затем проверь", "fa": "۱۵ ثانیه بعد از باز کردن صبر کن، بعد تأیید کن"},
 };
 export default DICT;

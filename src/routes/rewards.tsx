@@ -10,7 +10,6 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { TASK_LISTING_GRAM, TASK_REWARD_GRAM } from "@/lib/hor-economy";
 import { zroAddTask, zroClaimOffer, zroClaimTask, zroInvites, zroTasks } from "@/lib/zro.functions";
-import { taskWaitLeftMs } from "@/lib/task-verify";
 import SponsoredTask from "@/components/zro/SponsoredTask";
 
 export const Route = createFileRoute("/rewards")({
@@ -41,20 +40,17 @@ function FriendsPage() {
   const qc = useQueryClient();
   const tasks = useQuery({ queryKey: ["zro-tasks"], queryFn: () => zroTasks({ data: { initData: initData() } }) });
   const inv = useQuery({ queryKey: ["zro-invites"], queryFn: () => zroInvites({ data: { initData: initData() } }) });
-  const [opened, setOpened] = useState<Record<string, number>>({});
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
 
   const open = (id: string, url: string) => {
     const tg = (window as any).Telegram?.WebApp;
     if (url.startsWith("https://t.me/") && tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
-    setOpened((o) => ({ ...o, [id]: Date.now() }));
+    setOpened((o) => ({ ...o, [id]: true }));
   };
-  const claim = async (id: string, serverVerified?: boolean) => {
-    // Timed open+return for tasks the server cannot verify (incl. open-bot
-    // tasks); server-verified joins/FIGGO claim straight away — if a join
-    // chat turns out unverifiable server-side, the server applies the same
-    // wait using openedAt.
-    if (!serverVerified && taskWaitLeftMs(opened[id]) > 0) { toast('استنى 15 ثانية بعد الفتح وبعدين تحقق'); return; }
-    const m = await act(() => zroClaimTask({ data: { initData: initData(), taskId: id, openedAt: opened[id] } }));
+  const claim = async (id: string) => {
+    // No wait time between tasks: claim instantly after opening; the
+    // server still verifies joins (getChatMember) and FIGGO opening.
+    const m = await act(() => zroClaimTask({ data: { initData: initData(), taskId: id } }));
     if (m) { set(m); qc.invalidateQueries({ queryKey: ["zro-tasks"] }); toast(`اتضاف ${TASK_REWARD_GRAM} GRAM`); }
   };
   const list = tasks.data ?? [];
@@ -83,7 +79,7 @@ function FriendsPage() {
               <p className="min-w-0 flex-1 truncate font-display text-sm font-bold">{t.title}</p>
               <Amount value={`+${t.rewardGram}`} />
               {opened[t.id] ? (
-                <button type="button" onClick={() => claim(t.id, t.serverVerified)} className="btn-glossy btn-success pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">تحقق</button>
+                <button type="button" onClick={() => claim(t.id)} className="btn-glossy btn-success pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">تحقق</button>
               ) : (
                 <button type="button" onClick={() => open(t.id, t.url)} className="btn-glossy btn-invite pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">ابدأ</button>
               )}
