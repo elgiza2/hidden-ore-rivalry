@@ -116,5 +116,14 @@ export const CONTEST_TEXT = [
   "Join with the button below.",
 ].join("\n");
 
+// Channel poster caption: English only (Hamza 2026-12-17).
+export const CONTEST_CAPTION = [
+  "WIN UP TO 1,000 GRAM",
+  "",
+  "Our paid contest is live. Entry is 0.5 GRAM, the prize pool grows with every entry, and the top 10 win.",
+  "",
+  "Ends December 24 at 09:00 Cairo time.",
+].join("\n");
+
 export const CONTEST_BUTTON = "[Join contest #g]";
 export const CONTEST_URL = "https://t.me/Ceyominibot?startapp=contests";

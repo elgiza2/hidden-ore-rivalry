@@ -1152,6 +1152,5 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "لسه موصلتش لأول مستوى (10 إحالات موثقة)": {"en": "You haven't reached the first tier yet (10 verified referrals)", "ru": "Ты ещё не достиг первого уровня (10 подтверждённых приглашений)", "fa": "هنوز به سطح اول نرسیدی (۱۰ دعوت تأییدشده)"},
  "؟": {"en": "?", "ru": "?", "fa": "؟"},
  "استنى 15 ثانية بعد الفتح وبعدين تحقق": {"en": "Wait 15 seconds after opening, then verify", "ru": "Подожди 15 секунд после открытия, затем проверь", "fa": "۱۵ ثانیه بعد از باز کردن صبر کن، بعد تأیید کن"},
- "اكسب لحد 1,000 GRAM — الدخول 0.5 GRAM وأول 10 يكسبوا.": {"en": "Win up to 1,000 GRAM — entry is 0.5 GRAM and the top 10 win.", "ru": "Выиграй до 1,000 GRAM — вход 0.5 GRAM, побеждают топ-10.", "fa": "تا ۱٬۰۰۰ GRAM ببر — ورود ۰٫۵ GRAM و ۱۰ نفر اول برنده می‌شوند."},
 };
 export default DICT;

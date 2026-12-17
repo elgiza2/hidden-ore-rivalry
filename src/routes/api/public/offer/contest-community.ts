@@ -6,18 +6,10 @@
 // right after publish for boost-offer.jpg); URL send is the fallback.
 import { createFileRoute } from "@tanstack/react-router";
 import { plainButton, tgButton } from "@/lib/tg-buttons";
-import { offerKeyOk } from "@/lib/offer";
+import { CONTEST_CAPTION, offerKeyOk } from "@/lib/offer";
 
 const CHANNELS = ["@oraien", "@bogramio"] as const;
-const CAPTION = [
-  "WIN UP TO 1,000 GRAM",
-  "",
-  "Our paid contest is live. Entry is 0.5 GRAM, the prize pool grows with every entry, and the top 10 win.",
-  "",
-  "Ends December 24 at 09:00 Cairo time.",
-  "",
-  "اكسب لحد 1,000 GRAM — الدخول 0.5 GRAM وأول 10 يكسبوا.",
-].join("\n");
+const CAPTION = CONTEST_CAPTION;
 const BUTTON_URL = "https://t.me/Ceyominibot?startapp=contests";
 
 type ChannelResult = { channel: string; ok: boolean; messageId: number | null; error: string | null };

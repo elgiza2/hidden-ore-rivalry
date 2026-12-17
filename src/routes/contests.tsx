@@ -20,12 +20,13 @@ export const Route = createFileRoute("/contests")({
   }),
 });
 
-function useCountdown(endsAt?: string) {
+function useCountdown(endsAt?: string, english = false) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(id); }, []);
   if (!endsAt) return "";
   const ms = Math.max(0, new Date(endsAt).getTime() - now);
   const d = Math.floor(ms / 86_400_000), h = Math.floor((ms % 86_400_000) / 3_600_000);
+  if (english) return d > 0 ? `${d}d ${h}h` : `${h}h`;
   return d > 0 ? `${d} يوم و${h} ساعة` : `${h} ساعة`;
 }
 
@@ -41,86 +42,86 @@ function PaidContestCard() {
   const payer = usePay();
   const q = useQuery({ queryKey: ["hor-paid-contest"], queryFn: () => zroPaidContest({ data: { initData: initData() } }) });
   const c = q.data;
-  const left = useCountdown(c?.endsAt);
+  const left = useCountdown(c?.endsAt, true);
   if (q.isLoading || !c) return null;
   const notStarted = Date.now() < new Date(c.startsAt).getTime();
   const enter = async () => {
     if (await payer.pay("C", PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF)) {
-      toast("دخلت المسابقة، شاهد إعلانات واضغط عليها عشان تطلع في الترتيب");
+      toast("You are in — watch ads and tap them to climb the ranking");
       qc.invalidateQueries({ queryKey: ["hor-paid-contest"] });
     }
   };
   const share = () => {
     const tgId = (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "";
     const link = `https://t.me/Ceyominibot?startapp=ref_${tgId}`;
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("ادخل مسابقة Bo واكسب لحد 1,000 GRAM")}`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join the Bo contest and win up to 1,000 GRAM")}`;
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
   };
   return (
-    <section className="surface flex flex-col gap-4 rounded-[28px] p-5">
+    <section dir="ltr" className="surface flex flex-col gap-4 rounded-[28px] p-5">
       <div className="flex flex-col items-center gap-2 text-center">
         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent/15">
           <Crown className="h-8 w-8 text-accent" />
         </span>
-        <h2 className="font-display text-3xl font-extrabold leading-tight">اكسب لحد <span dir="ltr">1,000 GRAM</span></h2>
+        <h2 className="font-display text-3xl font-extrabold leading-tight">Win up to <span dir="ltr">1,000 GRAM</span></h2>
         <ul className="flex flex-col gap-1 text-sm font-semibold leading-relaxed">
-          <li>الدخول <span dir="ltr">0.5 GRAM</span> بس</li>
-          <li>الجائزة بتكبر مع كل مشارك — 70% من مجموع الدخول</li>
-          <li>أول 10 يكسبوا · الترتيب بالإعلانات المضغوطة</li>
-          <li>تنتهي 24 ديسمبر، 09:00 بتوقيت القاهرة</li>
+          <li>Entry is only <span dir="ltr">0.5 GRAM</span></li>
+          <li>Prize pool grows with every entry — 70% of all entries</li>
+          <li>Top 10 win · ranked by clicked ads</li>
+          <li>Ends Dec 24, 09:00 Cairo</li>
         </ul>
       </div>
       <div className="grid grid-cols-2 gap-2 text-center">
         <div className="surface-strong rounded-2xl px-2 py-3">
-          <p className="text-xs font-bold text-muted-foreground">الجائزة دلوقتي</p>
+          <p className="text-xs font-bold text-muted-foreground">Prize pool now</p>
           <p dir="ltr" className="font-display text-3xl font-extrabold tabular-nums">{c.pool} <span className="text-base">GRAM</span></p>
         </div>
         <div className="surface-strong rounded-2xl px-2 py-3">
-          <p className="text-xs font-bold text-muted-foreground">المشاركين</p>
+          <p className="text-xs font-bold text-muted-foreground">Entrants</p>
           <p dir="ltr" className="font-display text-3xl font-extrabold tabular-nums">{c.entrants}</p>
         </div>
       </div>
       <p className="flex items-center justify-center gap-1.5 text-center font-display text-sm font-bold">
-        <Timer className="h-4 w-4" /> {notStarted ? "تبدأ النهاردة 09:00" : c.active ? `فاضل ${left}` : "المسابقة خلصت"}
+        <Timer className="h-4 w-4" /> {notStarted ? "Starts today 09:00" : c.active ? `${left} left` : "Contest ended"}
       </p>
       {c.entered ? (
         <p className="flex items-center justify-center gap-2 rounded-2xl bg-accent/15 px-4 py-4 text-center font-display text-base font-extrabold">
-          <Check className="h-5 w-5" /> أنت داخل المسابقة · ترتيبك {c.myRank ? `#${c.myRank}` : "—"} · {c.myScore} إعلان مضغوط
+          <Check className="h-5 w-5" /> You are in · your rank {c.myRank ? `#${c.myRank}` : "—"} · {c.myScore} clicked ads
         </p>
       ) : notStarted ? (
         <button type="button" disabled className="w-full rounded-2xl bg-accent px-4 py-4 font-display text-lg font-extrabold text-accent-foreground opacity-60">
-          تبدأ النهاردة 09:00
+          Starts today 09:00
         </button>
       ) : c.active ? (
         <button type="button" onClick={enter} disabled={payer.busy}
           className="btn-glossy btn-invite pressable flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 font-display text-lg font-extrabold disabled:opacity-60">
-          <Ticket className="h-6 w-6" /> ادخل المسابقة — <span dir="ltr">0.5 GRAM</span>
+          <Ticket className="h-6 w-6" /> Join contest — <span dir="ltr">0.5 GRAM</span>
         </button>
       ) : (
-        <p className="text-center text-sm font-bold text-muted-foreground">المسابقة خلصت، الجوائز اتوزعت على أول 10</p>
+        <p className="text-center text-sm font-bold text-muted-foreground">Contest ended, prizes split among the top 10</p>
       )}
       <button type="button" onClick={share}
         className="btn-glossy btn-invite pressable flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 font-display text-lg font-extrabold">
-        <Share2 className="h-6 w-6" /> شارك وادعُ أصدقاءك
+        <Share2 className="h-6 w-6" /> Share & invite friends
       </button>
       <div className="flex flex-col">
-        {c.board.length === 0 && <p className="py-3 text-center text-sm text-muted-foreground">لسه مفيش مشاركين، كن أول واحد</p>}
+        {c.board.length === 0 && <p className="py-3 text-center text-sm text-muted-foreground">No entrants yet, be the first</p>}
         {c.board.map((b) => (
           <div key={b.rank} className={`flex items-center gap-3 rounded-2xl px-2.5 py-2 ${b.me ? "bg-accent/15" : ""}`}>
             <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-sm font-extrabold ${b.rank === 1 ? "bg-accent text-accent-foreground" : "bg-foreground/5"}`}>{b.rank}</span>
             {b.photo ? <img src={b.photo} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" loading="lazy" />
-              : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/20 font-display text-sm font-extrabold">{(b.name.replace(/^@/, "").trim()[0] ?? "؟").toUpperCase()}</span>}
-            <span className="min-w-0 flex-1 truncate font-display text-sm font-bold">{b.name}{b.me ? " (أنت)" : ""}</span>
+              : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/20 font-display text-sm font-extrabold">{(b.name.replace(/^@/, "").trim()[0] ?? "?").toUpperCase()}</span>}
+            <span className="min-w-0 flex-1 truncate font-display text-sm font-bold">{b.name}{b.me ? " (you)" : ""}</span>
             <span dir="ltr" className="shrink-0 text-xs text-muted-foreground">{b.prize} GRAM</span>
             <span className="shrink-0 text-end">
               <span dir="ltr" className="font-display text-sm font-extrabold tabular-nums">{b.score}</span>
-              <span className="block text-[10px] leading-none text-muted-foreground">إعلان مضغوط</span>
+              <span className="block text-[10px] leading-none text-muted-foreground">clicked ads</span>
             </span>
           </div>
         ))}
       </div>
-      <p className="text-center text-xs font-semibold text-muted-foreground">أول 10 يتقاسموا الجائزة، والأول ياخد 40%</p>
+      <p className="text-center text-xs font-semibold text-muted-foreground">Top 10 split the prize, first place gets 40%</p>
     </section>
   );
 }
