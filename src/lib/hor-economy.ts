@@ -54,12 +54,12 @@ export function offerClaimTier(n: number): { at: number; gram: number } | null {
  *  entry payments, capped at 1,000 (100 entries = 50 in, pool 35, house
  *  keeps 15; a fixed 1,000 would be -950). Ranked by click-verified ads
  *  in the window among entrants; top-10 CONTEST_SPLIT. Window fixed:
- *  2026-12-17 09:00 Cairo -> 2026-12-24 09:00 Cairo (UTC+2). */
+ *  2026-12-17 08:00 Cairo (entry open now, Hamza) -> 2026-12-24 09:00 Cairo (UTC+2). */
 export const PAID_CONTEST_ENTRY_GRAM = 0.5;
 export const PAID_CONTEST_POOL_SHARE = 0.7;
 export const PAID_CONTEST_CAP_GRAM = 1_000;
 export const PAID_CONTEST_REF = "paid1000";
-export const PAID_CONTEST_START = "2026-12-17T07:00:00.000Z";
+export const PAID_CONTEST_START = "2026-12-17T06:00:00.000Z";
 export const PAID_CONTEST_END = "2026-12-24T07:00:00.000Z";
 export const paidContestActive = (now = Date.now()) =>
   now >= Date.parse(PAID_CONTEST_START) && now < Date.parse(PAID_CONTEST_END);
@@ -77,6 +77,17 @@ export function paidContestEntrants<T extends { tg_id: number | string; created_
   }
   return out;
 }
+
+/** Referral ticket (Hamza 2026-12-17): inviter earns 1 free contest
+ *  ticket per distinct invitee who PAID contest entry. No cash value;
+ *  redeeming adds an entrant but never grows the pool. */
+export function contestTicketsEarned(inviteePaidIds: Iterable<number | string>, myId: number | string): number {
+  const me = Number(myId); const seen = new Set<number>();
+  for (const x of inviteePaidIds) { const id = Number(x); if (id && id !== me) seen.add(id); }
+  return seen.size;
+}
+export const contestTicketsAvailable = (earned: number, redeemed: number): number =>
+  Math.max(0, Math.trunc(earned) - Math.max(0, Math.trunc(redeemed)));
 
 /** Price of listing your own task for 24 hours, in GRAM. */
 export const TASK_LISTING_GRAM = 1;

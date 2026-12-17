@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_CAP_GRAM, paidContestActive, paidContestPool, paidContestEntrants, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_CAP_GRAM, paidContestActive, paidContestPool, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -80,9 +80,16 @@ describe("paid contest (0.5 entry, up to 1,000)", () => {
     expect(entrants.map((e) => e.tg_id)).toEqual([1, 2]);
     expect(paidContestPool(entrants.length)).toBe(0.7);
   });
-  it("window is Dec 17 09:00 Cairo to Dec 24 09:00 Cairo", () => {
-    expect(paidContestActive(Date.parse("2026-12-17T06:59:59Z"))).toBe(false);
-    expect(paidContestActive(Date.parse("2026-12-17T07:00:00Z"))).toBe(true);
+  it("referral ticket: 1 per distinct invitee who paid entry, never self", () => {
+    expect(contestTicketsEarned([2, 2, 3, 1, 0], 1)).toBe(2);
+    expect(contestTicketsEarned([], 1)).toBe(0);
+    expect(contestTicketsAvailable(2, 1)).toBe(1);
+    expect(contestTicketsAvailable(1, 1)).toBe(0);
+    expect(contestTicketsAvailable(0, 1)).toBe(0);
+  });
+  it("window is Dec 17 08:00 Cairo to Dec 24 09:00 Cairo", () => {
+    expect(paidContestActive(Date.parse("2026-12-17T05:59:59Z"))).toBe(false);
+    expect(paidContestActive(Date.parse("2026-12-17T06:00:00Z"))).toBe(true);
     expect(paidContestActive(Date.parse("2026-12-24T06:59:59Z"))).toBe(true);
     expect(paidContestActive(Date.parse("2026-12-24T07:00:00Z"))).toBe(false);
   });

@@ -6,7 +6,7 @@ import ZroPage from "@/components/zro/ZroPage";
 import { initData } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { CONTEST_SPLIT, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF } from "@/lib/hor-economy";
-import { zroContests, zroPaidContest } from "@/lib/zro.functions";
+import { zroContests, zroPaidContest, zroUseContestTicket } from "@/lib/zro.functions";
 import { usePay } from "@/hooks/use-pay";
 import { toast } from "@/lib/notify";
 
@@ -51,6 +51,13 @@ function PaidContestCard() {
       qc.invalidateQueries({ queryKey: ["hor-paid-contest"] });
     }
   };
+  const useTicket = async () => {
+    try {
+      await zroUseContestTicket({ data: { initData: initData() } });
+      toast("Ticket used — you are in. Watch ads and tap them to climb the ranking");
+      qc.invalidateQueries({ queryKey: ["hor-paid-contest"] });
+    } catch (e) { toast(e instanceof Error ? e.message : "Could not use ticket"); }
+  };
   const share = () => {
     const tgId = (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "";
     const link = `https://t.me/Ceyominibot?startapp=ref_${tgId}`;
@@ -70,6 +77,7 @@ function PaidContestCard() {
           <li>Prize pool grows with every entry — 70% of all entries</li>
           <li>Top 10 win · ranked by clicked ads</li>
           <li>Ends Dec 24, 09:00 Cairo</li>
+          <li>Invite a friend who joins the contest, get 1 free ticket</li>
         </ul>
       </div>
       <div className="grid grid-cols-2 gap-2 text-center">
@@ -83,7 +91,7 @@ function PaidContestCard() {
         </div>
       </div>
       <p className="flex items-center justify-center gap-1.5 text-center font-display text-sm font-bold">
-        <Timer className="h-4 w-4" /> {notStarted ? "Starts today 09:00" : c.active ? `${left} left` : "Contest ended"}
+        <Timer className="h-4 w-4" /> {notStarted ? "Entry open now" : c.active ? `${left} left` : "Contest ended"}
       </p>
       {c.entered ? (
         <p className="flex items-center justify-center gap-2 rounded-2xl bg-accent/15 px-4 py-4 text-center font-display text-base font-extrabold">
@@ -91,7 +99,7 @@ function PaidContestCard() {
         </p>
       ) : notStarted ? (
         <button type="button" disabled className="w-full rounded-2xl bg-accent px-4 py-4 font-display text-lg font-extrabold text-accent-foreground opacity-60">
-          Starts today 09:00
+          Entry open now
         </button>
       ) : c.active ? (
         <button type="button" onClick={enter} disabled={payer.busy}
@@ -100,6 +108,15 @@ function PaidContestCard() {
         </button>
       ) : (
         <p className="text-center text-sm font-bold text-muted-foreground">Contest ended, prizes split among the top 10</p>
+      )}
+      {(c.tickets ?? 0) > 0 && (
+        <p className="text-center font-display text-sm font-extrabold">Free tickets: {c.tickets}</p>
+      )}
+      {!c.entered && c.active && (c.tickets ?? 0) > 0 && (
+        <button type="button" onClick={useTicket}
+          className="btn-glossy btn-invite pressable flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 font-display text-lg font-extrabold">
+          <Ticket className="h-6 w-6" /> Use ticket — free entry
+        </button>
       )}
       <button type="button" onClick={share}
         className="btn-glossy btn-invite pressable flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 font-display text-lg font-extrabold">

@@ -8,7 +8,7 @@ import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPool, paidContestEntrants, needsOwnerApproval, isAutoSendWithdrawal, payoutGate, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPool, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -171,9 +171,11 @@ async function periodProfit(sb: Sb, starts: string, ends: string) {
 /** Paid contest state: entries are verified kind-C payments (ref paid1000),
  *  one per user. Pool = 70% of distinct entries, capped 1,000 — never fixed. */
 async function paidContestBoard(sb: Sb) {
-  const { data: pays } = await sb.from("hor_payments").select("tg_id,created_at")
-    .eq("kind", "C").eq("ref", PAID_CONTEST_REF).order("created_at", { ascending: true });
+  // C = paid entry (grows pool), F = free referral-ticket entry (entrant only).
+  const { data: pays } = await sb.from("hor_payments").select("tg_id,created_at,kind")
+    .in("kind", ["C", "F"]).eq("ref", PAID_CONTEST_REF).order("created_at", { ascending: true });
   const entrants = paidContestEntrants(pays ?? []);
+  const paidCount = paidContestEntrants((pays ?? []).filter((p: Row) => p.kind === "C")).length;
   const ids = new Set(entrants.map((e: Row) => Number(e.tg_id)));
   const { data: ads } = ids.size
     ? await tbl(sb, "hor_ad_views").select("tg_id").eq("clicked", true)
@@ -184,7 +186,7 @@ async function paidContestBoard(sb: Sb) {
   const entryAt = new Map(entrants.map((e: Row) => [Number(e.tg_id), String(e.created_at ?? "")]));
   const board = entrants.map((e: Row) => ({ tg: Number(e.tg_id), score: score.get(Number(e.tg_id)) ?? 0 }))
     .sort((a, b) => b.score - a.score || String(entryAt.get(a.tg)).localeCompare(String(entryAt.get(b.tg))));
-  return { entrants: entrants.length, pool: paidContestPool(entrants.length), board };
+  return { entrants: entrants.length, pool: paidContestPool(paidCount), board };
 }
 
 /** Lazy-close the paid contest: after the window, credit top-10 shares of
@@ -899,6 +901,39 @@ export const zroContests = createServerFn({ method: "POST" }).inputValidator((i:
     return out;
   });
 
+/** My referral tickets: earned = distinct invitees (ref_by = me) with a
+ *  paid kind-C entry; redeemed = my kind-F ticket entries (max 1 useful,
+ *  one entry per user). Computed from payments — no extra table. */
+async function contestTickets(sb: Sb, tg: number) {
+  const { data: invitees } = await sb.from("hor_users").select("tg_id").eq("ref_by", tg);
+  const ids = (invitees ?? []).map((u: Row) => Number(u.tg_id)).filter(Boolean);
+  const { data: paid } = ids.length
+    ? await sb.from("hor_payments").select("tg_id").eq("kind", "C").eq("ref", PAID_CONTEST_REF).in("tg_id", ids)
+    : { data: [] };
+  const earned = contestTicketsEarned((paid ?? []).map((p: Row) => p.tg_id), tg);
+  const { count: redeemed } = await sb.from("hor_payments")
+    .select("memo", { count: "exact", head: true }).eq("kind", "F").eq("ref", PAID_CONTEST_REF).eq("tg_id", tg);
+  return { earned, redeemed: redeemed ?? 0, available: contestTicketsAvailable(earned, redeemed ?? 0) };
+}
+
+/** Redeem 1 referral ticket for free contest entry. Idempotent: deterministic
+ *  memo is the payment PK, and an existing C/F entry blocks a second entry. */
+export const zroUseContestTicket = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { sb, tg } = await loadUser(data.initData);
+    if (!paidContestActive()) throw new Error("Contest is not open");
+    const { data: existing } = await sb.from("hor_payments").select("memo")
+      .in("kind", ["C", "F"]).eq("ref", PAID_CONTEST_REF).eq("tg_id", tg).limit(1);
+    if (existing?.length) return { ok: true, alreadyEntered: true };
+    const t = await contestTickets(sb, tg);
+    if (t.available < 1) throw new Error("No free ticket yet — invite a friend who joins the contest");
+    const ins = await sb.from("hor_payments").insert({
+      memo: `PAID1000-TICKET-ENTRY-${tg}`, tg_id: tg, kind: "F", ref: PAID_CONTEST_REF, amount: 0,
+    });
+    if (ins.error) return { ok: true, alreadyEntered: true };
+    return { ok: true, alreadyEntered: false };
+  });
+
 /** Paid contest card data: real pool/entrants from verified entry payments,
  *  leaderboard by click-verified ads in the window, my entry/rank/score. */
 export const zroPaidContest = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
@@ -912,8 +947,10 @@ export const zroPaidContest = createServerFn({ method: "POST" }).inputValidator(
     const name = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), u.first_name || (u.username ? `@${u.username}` : "لاعب")]));
     const photo = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), (u.photo_url as string | null) ?? null]));
     const myIdx = board.findIndex((b) => b.tg === tg);
+    const tickets = await contestTickets(sb, tg);
     return {
       entryGram: PAID_CONTEST_ENTRY_GRAM, pool, entrants,
+      tickets: tickets.available, ticketsEarned: tickets.earned,
       startsAt: PAID_CONTEST_START, endsAt: PAID_CONTEST_END, active: paidContestActive(),
       entered: myIdx >= 0, myScore: myIdx >= 0 ? board[myIdx]!.score : 0,
       myRank: myIdx >= 0 ? myIdx + 1 : null,
