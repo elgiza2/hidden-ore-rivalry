@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Trophy, Users, Tv, Timer, Ticket, Crown } from "lucide-react";
+import { Trophy, Users, Tv, Timer, Ticket, Crown, Share2, Check } from "lucide-react";
 import ZroPage from "@/components/zro/ZroPage";
 import { initData } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
@@ -43,53 +43,67 @@ function PaidContestCard() {
   const c = q.data;
   const left = useCountdown(c?.endsAt);
   if (q.isLoading || !c) return null;
+  const notStarted = Date.now() < new Date(c.startsAt).getTime();
   const enter = async () => {
     if (await payer.pay("C", PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF)) {
       toast("دخلت المسابقة، شاهد إعلانات واضغط عليها عشان تطلع في الترتيب");
       qc.invalidateQueries({ queryKey: ["hor-paid-contest"] });
     }
   };
+  const share = () => {
+    const tgId = (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "";
+    const link = `https://t.me/Ceyominibot?startapp=ref_${tgId}`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("ادخل مسابقة Bo واكسب لحد 1,000 GRAM")}`;
+    const tg = (window as any).Telegram?.WebApp;
+    if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
+  };
   return (
     <section className="surface flex flex-col gap-4 rounded-[28px] p-5">
-      <div className="flex items-center gap-3">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-accent/15">
-          <Crown className="h-6 w-6 text-accent" />
+      <div className="flex flex-col items-center gap-2 text-center">
+        <span className="grid h-14 w-14 place-items-center rounded-2xl bg-accent/15">
+          <Crown className="h-8 w-8 text-accent" />
         </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="font-display text-lg font-extrabold leading-tight">مسابقة الـ1,000 GRAM</h2>
-          <p className="text-xs text-muted-foreground">اكسب لحد 1,000 GRAM — الجائزة 70% من مجموع الدخول، والترتيب بالإعلانات المضغوطة</p>
-        </div>
-        <span className="surface-strong flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-display text-xs font-bold">
-          <Ticket className="h-4 w-4" /> <span dir="ltr">{c.entryGram}</span>
-          <img src={GRAM_ICON} alt="GRAM" className="h-4 w-4 rounded-full" />
-        </span>
+        <h2 className="font-display text-3xl font-extrabold leading-tight">اكسب لحد <span dir="ltr">1,000 GRAM</span></h2>
+        <ul className="flex flex-col gap-1 text-sm font-semibold leading-relaxed">
+          <li>الدخول <span dir="ltr">0.5 GRAM</span> بس</li>
+          <li>الجائزة بتكبر مع كل مشارك — 70% من مجموع الدخول</li>
+          <li>أول 10 يكسبوا · الترتيب بالإعلانات المضغوطة</li>
+          <li>تنتهي 24 ديسمبر، 09:00 بتوقيت القاهرة</li>
+        </ul>
       </div>
-      <div className="grid grid-cols-3 gap-2 text-center">
-        <div className="surface-strong rounded-2xl px-2 py-2.5">
-          <p className="text-[11px] text-muted-foreground">الجائزة دلوقتي</p>
-          <p dir="ltr" className="font-display text-lg font-extrabold tabular-nums">{c.pool}</p>
+      <div className="grid grid-cols-2 gap-2 text-center">
+        <div className="surface-strong rounded-2xl px-2 py-3">
+          <p className="text-xs font-bold text-muted-foreground">الجائزة دلوقتي</p>
+          <p dir="ltr" className="font-display text-3xl font-extrabold tabular-nums">{c.pool} <span className="text-base">GRAM</span></p>
         </div>
-        <div className="surface-strong rounded-2xl px-2 py-2.5">
-          <p className="text-[11px] text-muted-foreground">المشاركين</p>
-          <p dir="ltr" className="font-display text-lg font-extrabold tabular-nums">{c.entrants}</p>
-        </div>
-        <div className="surface-strong rounded-2xl px-2 py-2.5">
-          <p className="text-[11px] text-muted-foreground">فاضل</p>
-          <p className="font-display text-sm font-extrabold">{c.active ? left : "خلصت"}</p>
+        <div className="surface-strong rounded-2xl px-2 py-3">
+          <p className="text-xs font-bold text-muted-foreground">المشاركين</p>
+          <p dir="ltr" className="font-display text-3xl font-extrabold tabular-nums">{c.entrants}</p>
         </div>
       </div>
+      <p className="flex items-center justify-center gap-1.5 text-center font-display text-sm font-bold">
+        <Timer className="h-4 w-4" /> {notStarted ? "تبدأ النهاردة 09:00" : c.active ? `فاضل ${left}` : "المسابقة خلصت"}
+      </p>
       {c.entered ? (
-        <p className="rounded-2xl bg-accent/15 px-4 py-3 text-center font-display text-sm font-bold">
-          أنت داخل المسابقة · ترتيبك {c.myRank ? `#${c.myRank}` : "—"} · {c.myScore} إعلان مضغوط
+        <p className="flex items-center justify-center gap-2 rounded-2xl bg-accent/15 px-4 py-4 text-center font-display text-base font-extrabold">
+          <Check className="h-5 w-5" /> أنت داخل المسابقة · ترتيبك {c.myRank ? `#${c.myRank}` : "—"} · {c.myScore} إعلان مضغوط
         </p>
+      ) : notStarted ? (
+        <button type="button" disabled className="w-full rounded-2xl bg-accent px-4 py-4 font-display text-lg font-extrabold text-accent-foreground opacity-60">
+          تبدأ النهاردة 09:00
+        </button>
       ) : c.active ? (
-        <button onClick={enter} disabled={payer.busy}
-          className="rounded-2xl bg-accent px-4 py-3.5 font-display text-base font-extrabold text-accent-foreground disabled:opacity-60">
-          ادخل بـ0.5 GRAM
+        <button type="button" onClick={enter} disabled={payer.busy}
+          className="btn-glossy btn-invite pressable flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 font-display text-lg font-extrabold disabled:opacity-60">
+          <Ticket className="h-6 w-6" /> ادخل المسابقة — <span dir="ltr">0.5 GRAM</span>
         </button>
       ) : (
-        <p className="text-center text-sm text-muted-foreground">المسابقة خلصت، الجوائز اتوزعت على أول 10</p>
+        <p className="text-center text-sm font-bold text-muted-foreground">المسابقة خلصت، الجوائز اتوزعت على أول 10</p>
       )}
+      <button type="button" onClick={share}
+        className="btn-glossy btn-invite pressable flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 font-display text-lg font-extrabold">
+        <Share2 className="h-6 w-6" /> شارك وادعُ أصدقاءك
+      </button>
       <div className="flex flex-col">
         {c.board.length === 0 && <p className="py-3 text-center text-sm text-muted-foreground">لسه مفيش مشاركين، كن أول واحد</p>}
         {c.board.map((b) => (
@@ -106,7 +120,7 @@ function PaidContestCard() {
           </div>
         ))}
       </div>
-      <p className="text-center text-[11px] text-muted-foreground">تنتهي {new Date(c.endsAt).toLocaleDateString()} · أول 10 يتقاسموا الجائزة، والأول ياخد 40%</p>
+      <p className="text-center text-xs font-semibold text-muted-foreground">أول 10 يتقاسموا الجائزة، والأول ياخد 40%</p>
     </section>
   );
 }

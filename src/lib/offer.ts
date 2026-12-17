@@ -96,3 +96,25 @@ export const BOOST_TEXT = [
 
 export const BOOST_BUTTON = "[Get BOOST or TURBO #g]";
 export const BOOST_URL = "https://t.me/Ceyominibot?startapp=servers";
+
+// Paid contest announcement copy: spaced, bold, no emoji, no bot username.
+export const CONTEST_TEXT = [
+  "<b>Win up to 1,000 GRAM</b>",
+  "",
+  "A new paid contest is live in Bo.",
+  "",
+  "<b>Entry: 0.5 GRAM</b>",
+  "",
+  "The prize pool grows with every entry.",
+  "70% of all entries goes to the prize.",
+  "",
+  "<b>Top 10 win</b>",
+  "Ranked by clicked ads.",
+  "",
+  "Ends 24 December, 09:00 Cairo.",
+  "",
+  "Join with the button below.",
+].join("\n");
+
+export const CONTEST_BUTTON = "[Join contest #g]";
+export const CONTEST_URL = "https://t.me/Ceyominibot?startapp=contests";

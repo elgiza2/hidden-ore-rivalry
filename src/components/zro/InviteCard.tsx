@@ -1,4 +1,4 @@
-import { Check, Copy, Send } from "lucide-react";
+import { Check, Copy, Share2 } from "lucide-react";
 import { toast } from "@/lib/notify";
 import { t } from "@/lib/i18n";
 import { GIFT, GRAM_ICON } from "@/lib/zro-assets";
@@ -29,8 +29,8 @@ export default function InviteCard({ link, count }: { link: string; count: numbe
         </div>
         <Copy className="h-5 w-5 shrink-0 text-primary-glow" />
       </button>
-      <button type="button" onClick={share} className="btn-glossy btn-invite pressable flex h-11 items-center justify-center gap-2 rounded-full font-display text-base font-bold">
-        <Send className="h-4 w-4" /> ارسل هدية دعوة
+      <button type="button" onClick={share} className="btn-glossy btn-invite pressable flex h-14 w-full items-center justify-center gap-2 rounded-2xl font-display text-lg font-extrabold">
+        <Share2 className="h-6 w-6" /> شارك وادعُ أصدقاءك
       </button>
       <ul className="flex flex-col divide-y divide-border">
         {FRIENDS.map((n) => (

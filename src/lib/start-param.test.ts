@@ -34,6 +34,9 @@ describe("initialRoute (admin opens the right page)", () => {
     expect(initialRoute({ ...base, startParam: "ref_123", welcomed: false })).toBe("/welcome");
     expect(initialRoute(base)).toBeNull();
   });
+  it("startapp=contests lands on /contests for returning users", () => {
+    expect(initialRoute({ ...base, startParam: "contests" })).toBe("/contests");
+  });
   it("only 101/admin count as admin", () => {
     expect(isAdminStartParam("101")).toBe(true);
     expect(isAdminStartParam("ref_101")).toBe(false);
