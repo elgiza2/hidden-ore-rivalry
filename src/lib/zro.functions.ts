@@ -5,6 +5,7 @@
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
+import { classifyChatMember, isCrossPromoJoinChat, isServerVerifiedTask, taskWaitLeftMs } from "./task-verify";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
@@ -642,11 +643,18 @@ const CEYO_TASKS = [
   { title: "Visit Ceyo", url: "https://ceyo.si", chat_id: null, sort: 4 },
   { title: "Open FIGGO Mine — Mine NOT", url: "https://t.me/micaxabot?startapp=home", chat_id: null, sort: 5 },
   { title: "Join FIGGO Community on Telegram", url: "https://t.me/adeyiio", chat_id: "@adeyiio", sort: 6 },
+  { title: "Join VEIN Community on Telegram", url: "https://t.me/noveoi", chat_id: "@noveoi", sort: 7 },
+  { title: "Open VEIN — Dig GRAM", url: "https://t.me/gramcraftiobot?startapp=home", chat_id: null, sort: 8 },
+  { title: "Join PawMine Community on Telegram", url: "https://t.me/ggrmini", chat_id: "@ggrmini", sort: 9 },
+  { title: "Open PawMine — Mine DOGS", url: "https://t.me/PawMineAppBot?startapp=home", chat_id: null, sort: 10 },
 ];
-/** Seed Ceyo tasks once (by URL). Telegram join is really verified via
- *  getChatMember in zroClaimTask; Product Hunt/X/site have no public API
- *  to check an upvote/follow, so those use timed open+return in the UI
- *  and claim-once here — not a fake API verification. */
+/** Seed Ceyo/cross-promo tasks once (by URL). Telegram joins are really
+ *  verified via getChatMember in zroClaimTask where the Bo bot can inspect
+ *  the chat (admin/member); where it cannot, the claim falls back to timed
+ *  open+return. Opening FIGGO is verified against FIGGO's user table.
+ *  Product Hunt/X/site and the other open-bot tasks have no public API to
+ *  check, so those use timed open+return in the UI and claim-once here —
+ *  not a fake API verification. Every task pays TASK_REWARD_GRAM (0.001). */
 async function ensureCeyoTasks(sb: Sb, table: string) {
   const { data } = await sb.from(table as any).select("url").in("url", CEYO_TASKS.map((t) => t.url));
   const have = new Set((data ?? []).map((r: any) => r.url));
@@ -659,16 +667,25 @@ export const zroTasks = createServerFn({ method: "POST" }).inputValidator((i: In
     const { sb, tg } = await loadUser(data.initData);
     await ensureCeyoTasks(sb, "hor_tasks");
     const [{ data: tasks }, { data: done }] = await Promise.all([
-      sb.from("hor_tasks").select("id,title,url").eq("active", true)
+      sb.from("hor_tasks").select("id,title,url,chat_id").eq("active", true)
         .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).order("sort"),
       sb.from("hor_task_claims").select("task_id").eq("tg_id", tg),
     ]);
     const set = new Set((done ?? []).map((d) => d.task_id));
-    return (tasks ?? []).map((t) => ({ ...t, rewardGram: TASK_REWARD_GRAM, done: set.has(t.id) }));
+    return (tasks ?? []).map((t) => ({
+      id: t.id, title: t.title, url: t.url,
+      // UI: server-verified tasks claim straight after opening; the rest
+      // (incl. open-bot tasks) wait out the timed open+return window.
+      serverVerified: isServerVerifiedTask(t),
+      rewardGram: TASK_REWARD_GRAM, done: set.has(t.id),
+    }));
   });
 
-/** Completing a task credits a flat 0.001 GRAM (TASK_REWARD_GRAM). */
-export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ taskId: string }>(i))
+/** Completing a task credits a flat 0.001 GRAM (TASK_REWARD_GRAM), once:
+ *  the hor_task_claims primary key (tg_id, task_id) makes a second claim
+ *  fail before any credit. `openedAt` is when the UI opened the link, used
+ *  only for the timed open+return fallback below. */
+export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ taskId: string; openedAt?: number }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
     needVerified(row);
@@ -681,10 +698,25 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
     }
     if (t.chat_id) {
       const token = process.env["ZRO_BOT_TOKEN"];
-      const r = await fetch(`https://api.telegram.org/bot${token}/getChatMember?chat_id=${encodeURIComponent(t.chat_id)}&user_id=${row.tg_id}`);
-      const j = (await r.json()) as { ok: boolean; result?: { status: string } };
-      if (!j.ok) throw new Error("مقدرناش نتحقق من الانضمام دلوقتي، جرب كمان شوية");
-      if (["left", "kicked"].includes(j.result?.status ?? "")) throw new Error("انضم الأول وبعدين اضغط تحقق");
+      let verdict: ReturnType<typeof classifyChatMember>;
+      try {
+        const r = await fetch(`https://api.telegram.org/bot${token}/getChatMember?chat_id=${encodeURIComponent(t.chat_id)}&user_id=${row.tg_id}`);
+        verdict = classifyChatMember(await r.json());
+      } catch {
+        verdict = "retry";
+      }
+      if (verdict === "not-joined") throw new Error("انضم الأول وبعدين اضغط تحقق");
+      if (verdict === "retry") throw new Error("مقدرناش نتحقق من الانضمام دلوقتي، جرب كمان شوية");
+      if (verdict === "unverifiable") {
+        // The Bo bot is not admin/member in that chat, so getChatMember
+        // cannot check the join. Cross-promo joins fall back to the same
+        // timed open+return as non-verifiable tasks instead of blocking
+        // forever; Bo's own community / user-listed tasks stay strict.
+        if (!isCrossPromoJoinChat(t.chat_id))
+          throw new Error("مقدرناش نتحقق من الانضمام دلوقتي، جرب كمان شوية");
+        if (taskWaitLeftMs(data.openedAt) > 0)
+          throw new Error("استنى 15 ثانية بعد الفتح وبعدين تحقق");
+      }
     }
     const c = await sb.from("hor_task_claims").insert({ tg_id: row.tg_id, task_id: t.id });
     if (c.error) throw new Error("خدت المكافأة قبل كده");

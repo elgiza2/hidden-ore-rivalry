@@ -10,6 +10,7 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { TASK_LISTING_GRAM, TASK_REWARD_GRAM } from "@/lib/hor-economy";
 import { zroAddTask, zroClaimOffer, zroClaimTask, zroInvites, zroTasks } from "@/lib/zro.functions";
+import { taskWaitLeftMs } from "@/lib/task-verify";
 import SponsoredTask from "@/components/zro/SponsoredTask";
 
 export const Route = createFileRoute("/rewards")({
@@ -47,9 +48,13 @@ function FriendsPage() {
     if (url.startsWith("https://t.me/") && tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
     setOpened((o) => ({ ...o, [id]: Date.now() }));
   };
-  const claim = async (id: string, url?: string) => {
-    if (url && !url.includes('t.me/') && Date.now() - (opened[id] ?? 0) < 15000) { toast('استنى 15 ثانية بعد الفتح وبعدين تحقق'); return; }
-    const m = await act(() => zroClaimTask({ data: { initData: initData(), taskId: id } }));
+  const claim = async (id: string, serverVerified?: boolean) => {
+    // Timed open+return for tasks the server cannot verify (incl. open-bot
+    // tasks); server-verified joins/FIGGO claim straight away — if a join
+    // chat turns out unverifiable server-side, the server applies the same
+    // wait using openedAt.
+    if (!serverVerified && taskWaitLeftMs(opened[id]) > 0) { toast('استنى 15 ثانية بعد الفتح وبعدين تحقق'); return; }
+    const m = await act(() => zroClaimTask({ data: { initData: initData(), taskId: id, openedAt: opened[id] } }));
     if (m) { set(m); qc.invalidateQueries({ queryKey: ["zro-tasks"] }); toast(`اتضاف ${TASK_REWARD_GRAM} GRAM`); }
   };
   const list = tasks.data ?? [];
@@ -78,7 +83,7 @@ function FriendsPage() {
               <p className="min-w-0 flex-1 truncate font-display text-sm font-bold">{t.title}</p>
               <Amount value={`+${t.rewardGram}`} />
               {opened[t.id] ? (
-                <button type="button" onClick={() => claim(t.id, t.url)} className="btn-glossy btn-success pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">تحقق</button>
+                <button type="button" onClick={() => claim(t.id, t.serverVerified)} className="btn-glossy btn-success pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">تحقق</button>
               ) : (
                 <button type="button" onClick={() => open(t.id, t.url)} className="btn-glossy btn-invite pressable rounded-full px-3 py-1.5 font-display text-sm font-bold">ابدأ</button>
               )}
