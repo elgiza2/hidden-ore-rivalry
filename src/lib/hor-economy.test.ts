@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -80,6 +80,27 @@ describe("paid contest (0.5 entry, fixed 1,000)", () => {
     const entrants = paidContestEntrants(rows);
     expect(entrants.map((e) => e.tg_id)).toEqual([1, 2]);
     expect(paidContestPrize(entrants.length)).toBe(1000);
+  });
+  it("public board is anonymous ranks only: no names/scores/prizes/ids", () => {
+    const board = [
+      { tg: 11, name: "Alice", photo: "a.jpg", score: 99, prize: 400 },
+      { tg: 22, name: "Bob", photo: "b.jpg", score: 50, prize: 250 },
+      { tg: 33, name: "Carol", photo: null, score: 1, prize: 150 },
+    ];
+    const pub = anonymousPaidContestBoard(board, 22);
+    expect(pub).toEqual([
+      { rank: 1, me: false },
+      { rank: 2, me: true },
+      { rank: 3, me: false },
+    ]);
+    const wire = JSON.stringify(pub);
+    for (const leak of ["Alice", "Bob", "Carol", "a.jpg", "99", "400", "11", "22", "33", "name", "photo", "score", "prize", "tg"])
+      expect(wire).not.toContain(leak);
+    expect(anonymousPaidContestBoard(board, 999)).toEqual([
+      { rank: 1, me: false }, { rank: 2, me: false }, { rank: 3, me: false },
+    ]);
+    expect(anonymousPaidContestBoard(board, 11, 2)).toHaveLength(2);
+    expect(anonymousPaidContestBoard([], 11)).toEqual([]);
   });
   it("referral ticket: 1 per distinct invitee who paid entry, never self", () => {
     expect(contestTicketsEarned([2, 2, 3, 1, 0], 1)).toBe(2);

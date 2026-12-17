@@ -94,7 +94,7 @@ function PaidContestCard() {
       </p>
       {c.entered ? (
         <p className="flex items-center justify-center gap-2 rounded-2xl bg-accent/15 px-4 py-4 text-center font-display text-base font-extrabold">
-          <Check className="h-5 w-5" /> You are in · your rank {c.myRank ? `#${c.myRank}` : "—"} · {c.myScore} clicked ads
+          <Check className="h-5 w-5" /> You are in · your rank {c.myRank ? `#${c.myRank}` : "—"}
         </p>
       ) : notStarted ? (
         <button type="button" disabled className="w-full rounded-2xl bg-accent px-4 py-4 font-display text-lg font-extrabold text-accent-foreground opacity-60">
@@ -106,7 +106,7 @@ function PaidContestCard() {
           <Ticket className="h-6 w-6" /> Join contest — <span dir="ltr">0.5 GRAM</span>
         </button>
       ) : (
-        <p className="text-center text-sm font-bold text-muted-foreground">Contest ended, prizes split among the top 10</p>
+        <p className="text-center text-sm font-bold text-muted-foreground">Contest ended</p>
       )}
       {(c.tickets ?? 0) > 0 && (
         <p className="text-center font-display text-sm font-extrabold">Free tickets: {c.tickets}</p>
@@ -126,18 +126,11 @@ function PaidContestCard() {
         {c.board.map((b) => (
           <div key={b.rank} className={`flex items-center gap-3 rounded-2xl px-2.5 py-2 ${b.me ? "bg-accent/15" : ""}`}>
             <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-sm font-extrabold ${b.rank === 1 ? "bg-accent text-accent-foreground" : "bg-foreground/5"}`}>{b.rank}</span>
-            {b.photo ? <img src={b.photo} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" loading="lazy" />
-              : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/20 font-display text-sm font-extrabold">{(b.name.replace(/^@/, "").trim()[0] ?? "?").toUpperCase()}</span>}
-            <span className="min-w-0 flex-1 truncate font-display text-sm font-bold">{b.name}{b.me ? " (you)" : ""}</span>
-            <span dir="ltr" className="shrink-0 text-xs text-muted-foreground">{b.prize} GRAM</span>
-            <span className="shrink-0 text-end">
-              <span dir="ltr" className="font-display text-sm font-extrabold tabular-nums">{b.score}</span>
-              <span className="block text-[10px] leading-none text-muted-foreground">clicked ads</span>
-            </span>
+            <span className="min-w-0 flex-1 truncate font-display text-sm font-bold">{b.me ? "You" : "Anonymous participant"}</span>
           </div>
         ))}
       </div>
-      <p className="text-center text-xs font-semibold text-muted-foreground">Top 10 split the prize, first place gets 40%</p>
+      <p className="text-center text-xs font-semibold text-muted-foreground">Participant names and earnings are hidden</p>
     </section>
   );
 }

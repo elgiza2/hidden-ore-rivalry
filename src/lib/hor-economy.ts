@@ -85,6 +85,17 @@ export function paidContestEntrants<T extends { tg_id: number | string; created_
   return out;
 }
 
+/** Public paid-contest leaderboard (Hamza 2026-12-17: hide participant
+ *  names and their earnings): anonymous ranks only. Names, photos, scores,
+ *  per-rank prize amounts and tg ids never leave the server; the caller
+ *  only learns which rank (if any) is their own. */
+export function anonymousPaidContestBoard(
+  board: readonly { tg: number }[], myTg: number, limit = 10,
+): { rank: number; me: boolean }[] {
+  return board.slice(0, Math.max(0, Math.trunc(limit)))
+    .map((b, i) => ({ rank: i + 1, me: b.tg === myTg }));
+}
+
 /** Referral ticket (Hamza 2026-12-17): inviter earns 1 free contest
  *  ticket per distinct invitee who PAID contest entry. No cash value;
  *  redeeming adds an entrant. */

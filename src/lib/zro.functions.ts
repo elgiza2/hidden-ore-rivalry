@@ -9,7 +9,7 @@ import { classifyChatMember, isCrossPromoJoinChat } from "./task-verify";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, payoutGate, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -1025,29 +1025,23 @@ export const zroUseContestTicket = createServerFn({ method: "POST" }).inputValid
     return { ok: true, alreadyEntered: false };
   });
 
-/** Paid contest card data: real pool/entrants from verified entry payments,
- *  leaderboard by click-verified ads in the window, my entry/rank/score. */
+/** Paid contest card data: entrants count from verified entry payments,
+ *  anonymous leaderboard ranks only (participant names, photos, scores and
+ *  per-rank prize amounts are hidden — Hamza 2026-12-17), plus my own
+ *  entry/rank. Names/photos are not even read from the DB here. */
 export const zroPaidContest = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
     await paidContestTick(sb).catch((e) => console.error("paid contest tick", e));
-    const { entrants, prize, board } = await paidContestBoard(sb);
-    const ids = board.slice(0, 10).map((b) => b.tg);
-    const { data: users } = ids.length
-      ? await sb.from("hor_users").select("tg_id,username,first_name,photo_url").in("tg_id", ids) : { data: [] };
-    const name = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), u.first_name || (u.username ? `@${u.username}` : "لاعب")]));
-    const photo = new Map((users ?? []).map((u: Row) => [Number(u.tg_id), (u.photo_url as string | null) ?? null]));
+    const { entrants, board } = await paidContestBoard(sb);
     const myIdx = board.findIndex((b) => b.tg === tg);
     const tickets = await contestTickets(sb, tg);
     return {
-      entryGram: PAID_CONTEST_ENTRY_GRAM, prize, entrants,
+      entryGram: PAID_CONTEST_ENTRY_GRAM, entrants,
       tickets: tickets.available, ticketsEarned: tickets.earned,
       startsAt: PAID_CONTEST_START, endsAt: PAID_CONTEST_END, active: paidContestActive(),
-      entered: myIdx >= 0, myScore: myIdx >= 0 ? board[myIdx]!.score : 0,
+      entered: myIdx >= 0,
       myRank: myIdx >= 0 ? myIdx + 1 : null,
-      board: board.slice(0, 10).map((b, i) => ({
-        rank: i + 1, name: name.get(b.tg) ?? "لاعب", photo: photo.get(b.tg) ?? null,
-        score: b.score, prize: paidContestShare(i + 1, Math.min(10, board.length)), me: b.tg === tg,
-      })),
+      board: anonymousPaidContestBoard(board, tg),
     };
   });
