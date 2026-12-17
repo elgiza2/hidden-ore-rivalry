@@ -58,6 +58,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
             payout = { error: e instanceof Error ? e.message : String(e) };
           }
         }
+        let pendingWithdrawals: number | null = null;
+        try {
+          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { count } = await (supabaseAdmin.from("hor_withdrawals") as any)
+            .select("id", { count: "exact", head: true }).eq("coin", "gram").eq("status", "pending");
+          pendingWithdrawals = count ?? null;
+        } catch { /* diagnostic only */ }
         let channel: unknown = null;
         try {
           const { withdrawalsChannelHealth } = await import("@/lib/withdrawal-channel.server");
@@ -66,7 +73,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          payout, channel,
+          pendingWithdrawals, payout, channel,
         });
       },
       POST: async ({ request }) => {
@@ -76,7 +83,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           return new Response("Unauthorized", { status: 401 });
         }
         const update = (await request.json()) as any;
-        // Owner approve/reject buttons on held (>0.05 GRAM) withdrawals.
+        // Owner approve/reject buttons on held (>=0.1 GRAM) withdrawals.
         const cb = update?.callback_query;
         if (cb) {
           const m = /^wd:(approve|reject):(.+)$/.exec(cb.data ?? "");

@@ -8,7 +8,7 @@ import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MIN_GAP_SEC, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, needsOwnerApproval, payoutGate, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, needsOwnerApproval, isAutoSendWithdrawal, payoutGate, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -329,12 +329,14 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     if (w.error) throw new Error(w.error.message);
     // Anti-scam review before any auto-send; high risk holds for /101.
     const review = await reviewWithdrawal(sb, row, amount);
-    // >0.05 GRAM: held pending until Hamza approves via Telegram buttons;
+    // >=0.1 GRAM: held pending until Hamza approves via Telegram buttons;
     // nothing sends before that, reject refunds (decideWithdrawal below).
+    // Under 0.1: auto-accepted — fraud score/reasons kept for audit only,
+    // verdict stored as approve so no hold ever blocks the send.
     const held = needsOwnerApproval(amount) && !OWNER_TG_IDS.includes(Number(row.tg_id));
     await sb.from("hor_withdrawals").update({
       risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null,
-      review_verdict: held ? "owner_hold" : review.verdict,
+      review_verdict: held ? "owner_hold" : isAutoSendWithdrawal(amount) ? "approve" : review.verdict,
     } as any).eq("id", w.data.id);
     if (held) {
       await notifyOwners(
@@ -354,7 +356,7 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     });
     return {
       ...dto(saved), withdrawPaid: paid,
-      withdrawStatus: paid ? "paid" : review.verdict !== "approve" ? "review" : "processing",
+      withdrawStatus: paid ? "paid" : !isAutoSendWithdrawal(amount) && review.verdict !== "approve" ? "review" : "processing",
     };
   });
 
@@ -471,8 +473,14 @@ export async function tryAutoPayout(
   w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
   opts: { ownerOverride?: boolean } = {},
 ): Promise<PayoutTry> {
+  // Under 0.1 GRAM (Hamza 2026-12-17): auto-accept and send — bypasses
+  // owner_hold / fraud verdict / pool gate, including pre-existing pending
+  // rows held under the old >0.05 rule, on every retry path. Only payout-
+  // wallet balance / on-chain failure can leave it pending (logged).
+  if (isAutoSendWithdrawal(Number(w.amount)))
+    return { paid: await attemptAutoPayout(sb, w.id, w.address, Number(w.amount), w.tg_id ?? null) };
   if (!opts.ownerOverride && w.review_verdict === "owner_hold") {
-    const reason = "held: waiting for owner approval in Telegram (>0.05 GRAM)";
+    const reason = "held: waiting for owner approval in Telegram (>=0.1 GRAM)";
     await logPayoutSkip(sb, w.id, reason);
     return { paid: false, skipped: reason };
   }
@@ -529,7 +537,7 @@ export const zroWithdrawals = createServerFn({ method: "POST" }).inputValidator(
       id: w.id as string,
       amount: Number(w.amount),
       status: w.status as string,
-      reason: w.status === "pending" && w.review_verdict && w.review_verdict !== "approve" ? "review" : null,
+      reason: w.status === "pending" && !isAutoSendWithdrawal(Number(w.amount)) && w.review_verdict && w.review_verdict !== "approve" ? "review" : null,
       createdAt: w.created_at as string,
       txHash: (w.tx_hash as string | null) ?? null,
     }));
@@ -678,7 +686,7 @@ export const zroAddTask = createServerFn({ method: "POST" })
 export const OWNER_TG_IDS = [6657246146];
 export const OWNER_USERNAMES = ["eigiza", "torker", "torekr"];
 
-/** Owner decision on a held (>0.05 GRAM) withdrawal, from the Telegram
+/** Owner decision on a held (>=0.1 GRAM) withdrawal, from the Telegram
  *  approve/reject buttons. Approve: verdict -> approve, then the normal
  *  gate+send runs (pool still applies; if it can't send now it stays
  *  pending-approved for retry). Reject: claim pending->rejected once and

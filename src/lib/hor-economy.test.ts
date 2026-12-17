@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -106,10 +106,17 @@ describe("MEGA server offer", () => {
 });
 
 describe("owner approval hold", () => {
-  it("holds only above 0.05 GRAM", () => {
+  it("auto-sends under 0.1 GRAM, holds 0.1 and above (Hamza 2026-12-17)", () => {
+    expect(OWNER_APPROVAL_THRESHOLD_GRAM).toBe(0.1);
+    expect(VERIFY_FEE_GRAM).toBe(0.05); // verification fee unchanged
     expect(needsOwnerApproval(0.05)).toBe(false);
-    expect(needsOwnerApproval(0.050001)).toBe(true);
+    expect(needsOwnerApproval(0.099999)).toBe(false);
+    expect(needsOwnerApproval(0.1)).toBe(true); // exact 0.1 is not under 0.1
     expect(needsOwnerApproval(3.6)).toBe(true);
+    expect(isAutoSendWithdrawal(0.001)).toBe(true);
+    expect(isAutoSendWithdrawal(0.099999)).toBe(true);
+    expect(isAutoSendWithdrawal(0.1)).toBe(false);
+    expect(isAutoSendWithdrawal(0)).toBe(false);
   });
 });
 
