@@ -48,14 +48,30 @@ export const Route = createFileRoute("/api/public/zro/bot")({
   server: {
     handlers: {
       // Deploy health check: confirms the live build + that secrets exist
-      // (never values) AND drains pending auto-send withdrawals: hitting
-      // this URL after publish sends the oldest 10 pending rows UNDER
-      // 0.09 GRAM now (Hamza 2026-12-17), sequentially, to their stored
-      // addresses only — >=0.09 rows are never touched (owner/admin
-      // review), the DB claim + sequential queue prevent double-pay, and
-      // an underfunded payout wallet stops the drain with the reason in
-      // payoutDrain.results. Hit again for the next batch of 10.
+      // (never values) AND runs the post-publish ticks:
+      // 1) Frost launch broadcast auto-start (Hamza 2026-12-18): every hit
+      //    sends the next batch of at most 100 not-yet-marked Bo users,
+      //    paced at <=25 msg/s, and reports frostBroadcast
+      //    { sent, failed, remaining, done, ... }. Hit again while
+      //    remaining > 0; once done=true a completion marker makes this a
+      //    permanent no-op (per-user dedupe: nobody ever gets it twice).
+      //    Runs first so a slow payout drain can never starve the launch;
+      //    it is bounded to a few seconds and one query once done.
+      // 2) Drains pending auto-send withdrawals: hitting this URL after
+      //    publish sends the oldest 10 pending rows UNDER 0.09 GRAM now
+      //    (Hamza 2026-12-17), sequentially, to their stored addresses
+      //    only — >=0.09 rows are never touched (owner/admin review), the
+      //    DB claim + sequential queue prevent double-pay, and an
+      //    underfunded payout wallet stops the drain with the reason in
+      //    payoutDrain.results. Hit again for the next batch of 10.
       GET: async () => {
+        let frostBroadcast: unknown = null;
+        try {
+          const { sendFrostBroadcastAutoBatch } = await import("@/lib/frost-broadcast.server");
+          frostBroadcast = await sendFrostBroadcastAutoBatch();
+        } catch (e) {
+          frostBroadcast = { error: e instanceof Error ? e.message : String(e) };
+        }
         let payoutDrain: unknown = null;
         try {
           const { db, drainAutoSendWithdrawals } = await import("@/lib/zro.functions");
@@ -87,7 +103,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payout, payoutDrain, channel,
+          pendingWithdrawals, payout, payoutDrain, channel, frostBroadcast,
         });
       },
       POST: async ({ request }) => {

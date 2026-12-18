@@ -64,3 +64,62 @@ export function frostRecipientsToSend(ids: number[], alreadyMarked: Iterable<num
   }
   return out;
 }
+
+/** Auto-start (Hamza 2026-12-18: promote Frost now, Muse does everything):
+ *  the existing post-publish health tick (GET /api/public/zro/bot) sends
+ *  the next batch of not-yet-marked users on every hit until none remain,
+ *  so publishing + hitting that tick is the whole launch — no owner button
+ *  press or keyed call needed. Batch/rate safety: at most
+ *  FROST_AUTO_BATCH_SIZE users per tick, sent in parallel groups of
+ *  FROST_AUTO_GROUP_SIZE with group starts at least
+ *  FROST_AUTO_GROUP_INTERVAL_MS apart, i.e. at most 25 messages/second —
+ *  under Telegram's ~30/second broadcast limit, with the sender's 429
+ *  retry_after handling still on top. One batch therefore takes roughly
+ *  4-8 seconds, well inside proxy timeouts. */
+export const FROST_AUTO_BATCH_SIZE = 100;
+export const FROST_AUTO_GROUP_SIZE = 10;
+export const FROST_AUTO_GROUP_INTERVAL_MS = 400;
+
+/** Campaign completion marker (separate ledger source so the /101 marked-
+ *  user count stays exact). Written once the last unmarked user has been
+ *  claimed; after that the health tick is a no-op for Frost forever, so
+ *  users who join Bo later are not sent a stale launch message by some
+ *  future health hit. The owner /101 button can still reach them manually. */
+export const FROST_BROADCAST_DONE_SOURCE = "frost_broadcast_done";
+export const FROST_BROADCAST_DONE_MEMO = `${FROST_BROADCAST_ID}:done`;
+
+export type FrostAutoBatchPlan = {
+  /** Next users to claim+send this tick (at most batchSize). */
+  batch: number[];
+  /** Distinct Bo users considered. */
+  total: number;
+  /** Of those, how many already carry the dedupe marker. */
+  alreadyMarked: number;
+  /** Unmarked users before this batch. */
+  remainingBefore: number;
+  /** Unmarked users left after this batch is claimed. */
+  remaining: number;
+  /** True when this batch claims the last unmarked user. */
+  done: boolean;
+};
+
+/** Plan one auto-tick batch from the full user list and marked set. Pure,
+ *  so the batching/dedupe math is unit-tested without a database. */
+export function frostAutoBatchPlan(
+  allIds: number[],
+  markedIds: Iterable<number>,
+  batchSize: number = FROST_AUTO_BATCH_SIZE,
+): FrostAutoBatchPlan {
+  const total = new Set(allIds.filter(Boolean)).size;
+  const unmarked = frostRecipientsToSend(allIds, markedIds);
+  const batch = unmarked.slice(0, Math.max(0, Math.floor(batchSize)));
+  const remaining = unmarked.length - batch.length;
+  return {
+    batch,
+    total,
+    alreadyMarked: total - unmarked.length,
+    remainingBefore: unmarked.length,
+    remaining,
+    done: remaining === 0,
+  };
+}

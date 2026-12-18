@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  FROST_AUTO_BATCH_SIZE,
+  FROST_AUTO_GROUP_INTERVAL_MS,
+  FROST_AUTO_GROUP_SIZE,
+  FROST_BROADCAST_DONE_MEMO,
+  FROST_BROADCAST_DONE_SOURCE,
+  FROST_BROADCAST_SOURCE,
   FROST_BUTTON,
   FROST_COMMUNITY_BUTTON,
   FROST_COMMUNITY_CHAT,
@@ -12,6 +18,7 @@ import {
   FROST_WITHDRAWALS_CHAT,
   FROST_WITHDRAWALS_TASK_TITLE,
   FROST_WITHDRAWALS_URL,
+  frostAutoBatchPlan,
   frostBroadcastMemo,
   frostRecipientsToSend,
 } from "./frost";
@@ -63,5 +70,51 @@ describe("Frost broadcast dedupe", () => {
 
   it("collapses duplicates and drops empty ids, preserving order", () => {
     expect(frostRecipientsToSend([3, 0, 1, 3, 2], [2])).toEqual([3, 1]);
+  });
+});
+
+describe("Frost broadcast auto-start batching", () => {
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+
+  it("first tick claims at most one batch and reports remaining", () => {
+    const plan = frostAutoBatchPlan(ids(250), []);
+    expect(plan.batch).toHaveLength(FROST_AUTO_BATCH_SIZE);
+    expect(plan.batch[0]).toBe(1);
+    expect(plan.total).toBe(250);
+    expect(plan.alreadyMarked).toBe(0);
+    expect(plan.remainingBefore).toBe(250);
+    expect(plan.remaining).toBe(150);
+    expect(plan.done).toBe(false);
+  });
+
+  it("later ticks skip marked users; the last batch is done", () => {
+    const plan = frostAutoBatchPlan(ids(250), ids(200));
+    expect(plan.batch).toEqual(ids(250).slice(200));
+    expect(plan.alreadyMarked).toBe(200);
+    expect(plan.remaining).toBe(0);
+    expect(plan.done).toBe(true);
+  });
+
+  it("everyone marked (or no users) plans an empty, done batch", () => {
+    expect(frostAutoBatchPlan(ids(3), ids(3))).toMatchObject({ batch: [], remaining: 0, done: true });
+    expect(frostAutoBatchPlan([], [])).toMatchObject({ batch: [], total: 0, remaining: 0, done: true });
+  });
+
+  it("duplicates and empty ids never inflate the batch or totals", () => {
+    const plan = frostAutoBatchPlan([5, 5, 0, 6, 7], [6], 10);
+    expect(plan.batch).toEqual([5, 7]);
+    expect(plan.total).toBe(3);
+    expect(plan.alreadyMarked).toBe(1);
+  });
+
+  it("pacing stays under Telegram's ~30 msg/s broadcast limit", () => {
+    const maxPerSecond = FROST_AUTO_GROUP_SIZE / (FROST_AUTO_GROUP_INTERVAL_MS / 1000);
+    expect(maxPerSecond).toBeLessThanOrEqual(25);
+    expect(FROST_AUTO_BATCH_SIZE).toBe(100);
+  });
+
+  it("completion marker cannot collide with a per-user marker or count", () => {
+    expect(FROST_BROADCAST_DONE_MEMO).not.toBe(frostBroadcastMemo(0));
+    expect(FROST_BROADCAST_DONE_SOURCE).not.toBe(FROST_BROADCAST_SOURCE);
   });
 });
