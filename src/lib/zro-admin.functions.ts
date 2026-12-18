@@ -132,7 +132,9 @@ export const adminPool = createServerFn({ method: "POST" }).inputValidator((i: I
       (balances ?? []).reduce((a: number, r: any) => a + Number(r.gram), 0),
       (outs ?? []).reduce((a: number, r: any) => a + Number(r.amount), 0),
       pool.poolTotal, pool.paidOut);
-    return { pool, pending: pending ?? [], liabilities, withdrawalsChannel: process.env["WITHDRAWALS_CHANNEL_ID"] || "@bogramio" };
+    const { frostBroadcastSentCount } = await import("./frost-broadcast.server");
+    const frostBroadcastSent = await frostBroadcastSentCount().catch(() => null);
+    return { pool, pending: pending ?? [], liabilities, frostBroadcastSent, withdrawalsChannel: process.env["WITHDRAWALS_CHANNEL_ID"] || "@bogramio" };
   });
 
 /** Owners log ad-network revenue (or any off-chain profit) into the ledger. */
@@ -200,4 +202,17 @@ export const adminProfitPost = createServerFn({ method: "POST" }).inputValidator
     const r = await postProfitCommunity();
     if (!r.ok) throw new Error(`Telegram refused to post: ${r.error ?? "unknown"}`);
     return { ok: true, channel: r.channel, messageId: r.messageId };
+  });
+
+/** Owner one-tap Frost launch broadcast from /101 (no key), one chunk per
+ *  call; the panel walks nextOffset until done. Per-user dedupe markers
+ *  (see frost-broadcast.server.ts) make re-pressing safe: nobody gets it
+ *  twice, a re-run only reaches users who joined Bo after the first run. */
+export const adminFrostBroadcast = createServerFn({ method: "POST" })
+  .inputValidator((i: Input & { offset?: number }) => i)
+  .handler(async ({ data }) => {
+    await need(data.initData, "owner");
+    const { sendFrostBroadcastChunk } = await import("./frost-broadcast.server");
+    const offset = Math.max(0, Math.floor(Number(data.offset) || 0));
+    return sendFrostBroadcastChunk(offset, 150);
   });

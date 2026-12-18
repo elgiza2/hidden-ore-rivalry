@@ -29,6 +29,7 @@ import { Route as ApiPublicOfferCommunityRouteImport } from './routes/api/public
 import { Route as ApiPublicOfferContestBroadcastRouteImport } from './routes/api/public/offer/contest-broadcast'
 import { Route as ApiPublicOfferContestCommunityRouteImport } from './routes/api/public/offer/contest-community'
 import { Route as ApiPublicOfferContestCommunityEditRouteImport } from './routes/api/public/offer/contest-community-edit'
+import { Route as ApiPublicOfferFrostBroadcastRouteImport } from './routes/api/public/offer/frost-broadcast'
 import { Route as ApiPublicOfferMegaBroadcastRouteImport } from './routes/api/public/offer/mega-broadcast'
 import { Route as ApiPublicOfferMegaCommunityRouteImport } from './routes/api/public/offer/mega-community'
 import { Route as ApiPublicOfferProfitCommunityRouteImport } from './routes/api/public/offer/profit-community'
@@ -140,6 +141,12 @@ const ApiPublicOfferContestCommunityEditRoute =
     path: '/api/public/offer/contest-community-edit',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicOfferFrostBroadcastRoute =
+  ApiPublicOfferFrostBroadcastRouteImport.update({
+    id: '/api/public/offer/frost-broadcast',
+    path: '/api/public/offer/frost-broadcast',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicOfferMegaBroadcastRoute =
   ApiPublicOfferMegaBroadcastRouteImport.update({
     id: '/api/public/offer/mega-broadcast',
@@ -190,6 +197,7 @@ export interface FileRoutesByFullPath {
   '/api/public/offer/contest-broadcast': typeof ApiPublicOfferContestBroadcastRoute
   '/api/public/offer/contest-community': typeof ApiPublicOfferContestCommunityRoute
   '/api/public/offer/contest-community-edit': typeof ApiPublicOfferContestCommunityEditRoute
+  '/api/public/offer/frost-broadcast': typeof ApiPublicOfferFrostBroadcastRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
   '/api/public/offer/mega-community': typeof ApiPublicOfferMegaCommunityRoute
   '/api/public/offer/profit-community': typeof ApiPublicOfferProfitCommunityRoute
@@ -217,6 +225,7 @@ export interface FileRoutesByTo {
   '/api/public/offer/contest-broadcast': typeof ApiPublicOfferContestBroadcastRoute
   '/api/public/offer/contest-community': typeof ApiPublicOfferContestCommunityRoute
   '/api/public/offer/contest-community-edit': typeof ApiPublicOfferContestCommunityEditRoute
+  '/api/public/offer/frost-broadcast': typeof ApiPublicOfferFrostBroadcastRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
   '/api/public/offer/mega-community': typeof ApiPublicOfferMegaCommunityRoute
   '/api/public/offer/profit-community': typeof ApiPublicOfferProfitCommunityRoute
@@ -245,6 +254,7 @@ export interface FileRoutesById {
   '/api/public/offer/contest-broadcast': typeof ApiPublicOfferContestBroadcastRoute
   '/api/public/offer/contest-community': typeof ApiPublicOfferContestCommunityRoute
   '/api/public/offer/contest-community-edit': typeof ApiPublicOfferContestCommunityEditRoute
+  '/api/public/offer/frost-broadcast': typeof ApiPublicOfferFrostBroadcastRoute
   '/api/public/offer/mega-broadcast': typeof ApiPublicOfferMegaBroadcastRoute
   '/api/public/offer/mega-community': typeof ApiPublicOfferMegaCommunityRoute
   '/api/public/offer/profit-community': typeof ApiPublicOfferProfitCommunityRoute
@@ -274,6 +284,7 @@ export interface FileRouteTypes {
     | '/api/public/offer/contest-broadcast'
     | '/api/public/offer/contest-community'
     | '/api/public/offer/contest-community-edit'
+    | '/api/public/offer/frost-broadcast'
     | '/api/public/offer/mega-broadcast'
     | '/api/public/offer/mega-community'
     | '/api/public/offer/profit-community'
@@ -301,6 +312,7 @@ export interface FileRouteTypes {
     | '/api/public/offer/contest-broadcast'
     | '/api/public/offer/contest-community'
     | '/api/public/offer/contest-community-edit'
+    | '/api/public/offer/frost-broadcast'
     | '/api/public/offer/mega-broadcast'
     | '/api/public/offer/mega-community'
     | '/api/public/offer/profit-community'
@@ -328,6 +340,7 @@ export interface FileRouteTypes {
     | '/api/public/offer/contest-broadcast'
     | '/api/public/offer/contest-community'
     | '/api/public/offer/contest-community-edit'
+    | '/api/public/offer/frost-broadcast'
     | '/api/public/offer/mega-broadcast'
     | '/api/public/offer/mega-community'
     | '/api/public/offer/profit-community'
@@ -356,6 +369,7 @@ export interface RootRouteChildren {
   ApiPublicOfferContestBroadcastRoute: typeof ApiPublicOfferContestBroadcastRoute
   ApiPublicOfferContestCommunityRoute: typeof ApiPublicOfferContestCommunityRoute
   ApiPublicOfferContestCommunityEditRoute: typeof ApiPublicOfferContestCommunityEditRoute
+  ApiPublicOfferFrostBroadcastRoute: typeof ApiPublicOfferFrostBroadcastRoute
   ApiPublicOfferMegaBroadcastRoute: typeof ApiPublicOfferMegaBroadcastRoute
   ApiPublicOfferMegaCommunityRoute: typeof ApiPublicOfferMegaCommunityRoute
   ApiPublicOfferProfitCommunityRoute: typeof ApiPublicOfferProfitCommunityRoute
@@ -505,6 +519,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicOfferContestCommunityEditRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/offer/frost-broadcast': {
+      id: '/api/public/offer/frost-broadcast'
+      path: '/api/public/offer/frost-broadcast'
+      fullPath: '/api/public/offer/frost-broadcast'
+      preLoaderRoute: typeof ApiPublicOfferFrostBroadcastRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/offer/mega-broadcast': {
       id: '/api/public/offer/mega-broadcast'
       path: '/api/public/offer/mega-broadcast'
@@ -565,6 +586,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicOfferContestCommunityRoute: ApiPublicOfferContestCommunityRoute,
   ApiPublicOfferContestCommunityEditRoute:
     ApiPublicOfferContestCommunityEditRoute,
+  ApiPublicOfferFrostBroadcastRoute: ApiPublicOfferFrostBroadcastRoute,
   ApiPublicOfferMegaBroadcastRoute: ApiPublicOfferMegaBroadcastRoute,
   ApiPublicOfferMegaCommunityRoute: ApiPublicOfferMegaCommunityRoute,
   ApiPublicOfferProfitCommunityRoute: ApiPublicOfferProfitCommunityRoute,

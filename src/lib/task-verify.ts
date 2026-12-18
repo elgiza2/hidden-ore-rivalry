@@ -7,11 +7,12 @@
 // cannot inspect (bot not admin/member there) falls back to that same
 // instant claim instead of blocking the user forever.
 
-/** Cross-promo join chats (FIGGO/VEIN/PawMine communities): the Bo bot is
+/** Cross-promo join chats (FIGGO/VEIN/PawMine/Frost communities and the
+ *  Frost withdrawals channel): the Bo bot is
  *  not an admin there, so an unverifiable getChatMember falls back to
  *  instant open+return. Bo's own community (@oraien) and user-listed
  *  tasks stay strict — unverifiable there means retry, as before. */
-export const CROSS_PROMO_JOIN_CHATS = ["@adeyiio", "@noveoi", "@ggrmini"] as const;
+export const CROSS_PROMO_JOIN_CHATS = ["@adeyiio", "@noveoi", "@ggrmini", "@frosteso", "@frostwith"] as const;
 export const isCrossPromoJoinChat = (chatId: string | null | undefined): boolean =>
   !!chatId && (CROSS_PROMO_JOIN_CHATS as readonly string[]).includes(chatId.toLowerCase());
 

@@ -6,7 +6,7 @@ import ZroPage, { Section } from "@/components/zro/ZroPage";
 import { act, initData } from "@/hooks/use-zro";
 import { toast } from "@/lib/notify";
 import { t } from "@/lib/i18n";
-import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks, adminProfitPost, adminTestChannelPost } from "@/lib/zro-admin.functions";
+import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks, adminProfitPost, adminTestChannelPost, adminFrostBroadcast } from "@/lib/zro-admin.functions";
 
 export const Route = createFileRoute("/101")({
   component: AdminPage,
@@ -177,6 +177,28 @@ function Pool() {
     const r = await act(() => adminProfitPost({ data: { initData: initData() } }));
     if (r) toast.success("اتنشر بوست الأرباح في مجتمع بو");
   };
+  const [frostBusy, setFrostBusy] = useState(false);
+  const [frostProgress, setFrostProgress] = useState("");
+  const frostBroadcast = async () => {
+    if (frostBusy) return;
+    if (!confirm("تبعت برودكاست Frost لكل مستخدمين Bo؟ كل مستخدم هيوصله مرة واحدة بس، ولو ضغطت تاني مش هيتكرر.")) return;
+    setFrostBusy(true);
+    let offset: number | null = 0;
+    let sent = 0, failed = 0, skipped = 0, total = 0;
+    try {
+      while (offset !== null) {
+        const r = await act(() => adminFrostBroadcast({ data: { initData: initData(), offset: offset ?? 0 } }));
+        if (!r) break;
+        sent += r.sent; failed += r.failed; skipped += r.skippedAlreadySent; total = r.total;
+        offset = r.nextOffset;
+        setFrostProgress(`اتبعت ${sent} · فشل ${failed} · اتبعت قبل كده ${skipped} · من ${total}`);
+      }
+      if (offset === null) toast.success(`خلص برودكاست Frost: اتبعت ${sent} من ${total}`);
+    } finally {
+      setFrostBusy(false);
+      refresh();
+    }
+  };
   const testChannel = async () => {
     const r = await act(() => adminTestChannelPost({ data: { initData: initData() } }));
     if (r) toast.success("اتنشر بوست الاختبار في قناة السحوبات");
@@ -207,6 +229,16 @@ function Pool() {
       <Section title="منشور الأرباح">
         <p className="text-xs text-muted-foreground">بينشر بوست زيادة الأرباح في قناة المجتمع بضغطة واحدة.</p>
         <button type="button" onClick={profitPost} className="btn-glossy btn-invite pressable mt-2 rounded-full px-4 py-2 font-display text-sm font-bold">انشر بوست الأرباح في مجتمع بو</button>
+      </Section>
+      <Section title="برودكاست Frost">
+        <p className="text-xs text-muted-foreground">
+          بيبعت رسالة إطلاق Frost لكل مستخدمين Bo مرة واحدة بس لكل مستخدم (زرار Open Frost + Community + Withdrawals)، ولو ضغطت تاني مش هيتكرر لحد — هيوصل بس للي انضموا بعد أول مرة.
+          {typeof q.data?.frostBroadcastSent === "number" && ` اتعلم لحد دلوقتي: ${q.data.frostBroadcastSent} مستخدم.`}
+        </p>
+        <button type="button" disabled={frostBusy} onClick={frostBroadcast} className="btn-glossy btn-invite pressable mt-2 rounded-full px-4 py-2 font-display text-sm font-bold disabled:opacity-50">
+          {frostBusy ? "بيتبعت…" : "ابعت برودكاست Frost لكل المستخدمين"}
+        </button>
+        {frostProgress && <p className="mt-2 text-xs text-muted-foreground">{frostProgress}</p>}
       </Section>
       <Section title="قناة إثبات السحوبات">
         <p className="text-xs text-muted-foreground">

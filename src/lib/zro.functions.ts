@@ -7,6 +7,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
 import { classifyChatMember, isCrossPromoJoinChat } from "./task-verify";
 import {
+  FROST_COMMUNITY_CHAT, FROST_COMMUNITY_TASK_TITLE, FROST_COMMUNITY_URL,
+  FROST_TASK_TITLE, FROST_URL,
+  FROST_WITHDRAWALS_CHAT, FROST_WITHDRAWALS_TASK_TITLE, FROST_WITHDRAWALS_URL,
+} from "./frost";
+import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, payoutGate, poolState, round, serverTier, type PoolState,
@@ -711,12 +716,18 @@ const CEYO_TASKS = [
   { title: "Open VEIN — Dig GRAM", url: "https://t.me/gramcraftiobot?startapp=home", chat_id: null, sort: 8 },
   { title: "Join PawMine Community on Telegram", url: "https://t.me/ggrmini", chat_id: "@ggrmini", sort: 9 },
   { title: "Open PawMine — Mine DOGS", url: "https://t.me/PawMineAppBot?startapp=home", chat_id: null, sort: 10 },
+  { title: FROST_TASK_TITLE, url: FROST_URL, chat_id: null, sort: 11 },
+  { title: FROST_COMMUNITY_TASK_TITLE, url: FROST_COMMUNITY_URL, chat_id: FROST_COMMUNITY_CHAT, sort: 12 },
+  { title: FROST_WITHDRAWALS_TASK_TITLE, url: FROST_WITHDRAWALS_URL, chat_id: FROST_WITHDRAWALS_CHAT, sort: 13 },
 ];
 /** Seed Ceyo/cross-promo tasks once (by URL). Telegram joins are really
  *  verified via getChatMember in zroClaimTask where the Bo bot can inspect
  *  the chat (admin/member); where it cannot, the claim falls back to
  *  instant open+return. Opening FIGGO is verified against FIGGO's user
- *  table. Product Hunt/X/site and the other open-bot tasks have no public
+ *  table. Frost community/withdrawals joins are verified the same way
+ *  where the Bo bot can inspect those chats, with the same honest
+ *  open+return fallback where it cannot. Product Hunt/X/site and the
+ *  other open-bot tasks (Frost included) have no public
  *  API to check, so those claim instantly on open+return and claim-once
  *  here — no wait time, not a fake API verification. Every task pays
  *  TASK_REWARD_GRAM (0.001). */
