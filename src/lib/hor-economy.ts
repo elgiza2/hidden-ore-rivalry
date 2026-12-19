@@ -8,16 +8,61 @@ export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 /** One-time GRAM activation fee; mining/earning starts after it is paid. */
 export const VERIFY_FEE_GRAM = 0.05;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
-/** Withdrawals UNDER 0.09 GRAM are auto-accepted and sent now (Hamza
- *  2026-12-17, superseding the earlier under-0.1 rule) — no owner hold, no
- *  fraud-review hold, no pool gate; only payout-wallet balance / on-chain
- *  failure can leave them pending (reason logged). Amounts >= 0.09 (exact
+/** Withdrawals UNDER 0.09 GRAM auto-send (Hamza 2026-12-17) ONLY inside
+ *  the emergency caps + pool gate + fraud freeze below (2026-12-19 audit:
+ *  uncapped splitting was draining the payout wallet). Amounts >= 0.09 (exact
  *  0.09 included — it is not under 0.09) stay pending for owner/admin
  *  review (Telegram approve/reject or /101; reject refunds the balance).
  *  Owner's own exempt. Verification fee (0.05) is separate and unchanged. */
 export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.09;
 export const needsOwnerApproval = (amount: number) => amount >= OWNER_APPROVAL_THRESHOLD_GRAM;
 export const isAutoSendWithdrawal = (amount: number) => amount > 0 && amount < OWNER_APPROVAL_THRESHOLD_GRAM;
+
+/** EMERGENCY drain protection (2026-12-19, exploit audit): the under-0.09
+ *  auto-send used to bypass the pool gate, fraud review and owner hold with
+ *  NO volume limit, so splitting a balance into 0.089 chunks (x many
+ *  accounts) could empty the payout wallet. Automatic sends (never an
+ *  explicit owner approve/admin-retry, never the owner's own) are now hard
+ *  capped per rolling 24h and must be covered by the internal pool
+ *  (cumulative paid + this amount <= poolTotal). Anything over a cap is
+ *  FROZEN to owner review (review_verdict='frozen_review'), not rejected:
+ *  balance stays reserved, owner can release or refund it. */
+export const AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM = 1;
+export const AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM = 0.09;
+export const AUTO_PAYOUT_ADDRESS_24H_CAP_GRAM = 0.09;
+export const AUTO_PAYOUT_ACCOUNT_24H_MAX_SENDS = 3;
+export const AUTO_PAYOUT_GLOBAL_24H_MAX_SENDS = 100;
+/** Dust auto-sends cost a ~0.002 network fee each; below this a withdrawal
+ *  waits for review / a larger amount instead of burning fees. */
+export const AUTO_PAYOUT_MIN_GRAM = 0.005;
+
+export type AutoPayoutFacts = {
+  amount: number;
+  /** paid+processing auto-eligible GRAM in the last 24h (this row excluded). */
+  account24h: number; address24h: number; global24h: number;
+  accountSends24h: number; globalSends24h: number;
+  poolTotal: number; paidOut: number;
+};
+/** Null = may auto-send. Otherwise the freeze reason (admin-visible). */
+export function autoPayoutBlock(f: AutoPayoutFacts): string | null {
+  const amt = round(f.amount);
+  if (!(amt > 0)) return "frozen: invalid amount";
+  if (amt < AUTO_PAYOUT_MIN_GRAM)
+    return `frozen: amount ${amt} under auto-send minimum ${AUTO_PAYOUT_MIN_GRAM} GRAM (fee protection)`;
+  if (f.accountSends24h >= AUTO_PAYOUT_ACCOUNT_24H_MAX_SENDS)
+    return `frozen: repeat withdrawals (${f.accountSends24h} sends/24h, max ${AUTO_PAYOUT_ACCOUNT_24H_MAX_SENDS})`;
+  if (round(f.account24h + amt) > AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM)
+    return `frozen: account 24h auto-payout cap (${round(f.account24h)} + ${amt} > ${AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM} GRAM)`;
+  if (round(f.address24h + amt) > AUTO_PAYOUT_ADDRESS_24H_CAP_GRAM)
+    return `frozen: payout-address 24h auto-payout cap (${round(f.address24h)} + ${amt} > ${AUTO_PAYOUT_ADDRESS_24H_CAP_GRAM} GRAM)`;
+  if (f.globalSends24h >= AUTO_PAYOUT_GLOBAL_24H_MAX_SENDS)
+    return `frozen: global auto-payout send cap (${f.globalSends24h}/${AUTO_PAYOUT_GLOBAL_24H_MAX_SENDS} per 24h)`;
+  if (round(f.global24h + amt) > AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM)
+    return `frozen: global 24h auto-payout cap (${round(f.global24h)} + ${amt} > ${AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM} GRAM)`;
+  if (round(f.paidOut + amt) > round(f.poolTotal))
+    return `frozen: pool low (paidOut=${round(f.paidOut)} + ${amt} > poolTotal=${round(f.poolTotal)})`;
+  return null;
+}
 /** Ad watching is unlimited: no daily cap and no gap between rewarded ads. */
 /** Flat GRAM reward for completing one task (hor_tasks.reward_energy is legacy, unused). */
 export const TASK_REWARD_GRAM = 0.001;
@@ -216,10 +261,17 @@ export function payoutGate(pool: PoolState) {
  *  profit — both contests together stay inside the 10% payout share. */
 export const contestPrize = (periodProfit: number): number =>
   round(Math.min(CONTEST_PRIZE_CAP_GRAM, Math.max(0, periodProfit) * POOL_SHARE / 2));
-/** Server-side ad credit cap (UI stays unlimited): no wait/gap between
- *  ads or ad tasks (Hamza 2026-12-17); the hourly cap + click requirement
- *  + withdrawal fraud review are the anti-fraud pace. */
-export const AD_MAX_PER_HOUR = 200;
+/** Server-side ad credit caps. The `clicked` flag is client-reported
+ *  (AdsGram has no server postback wired), so a script could claim the old
+ *  200/hour = 4.8 GRAM/day/account of sponsored-task rewards. Emergency
+ *  pace (2026-12-19): 60/hour, 300/day, >=10s between credits — a real
+ *  clicked ad takes longer than that end to end. */
+export const AD_MAX_PER_HOUR = 60;
+export const AD_MAX_PER_DAY = 300;
+export const AD_MIN_INTERVAL_MS = 10_000;
+/** Contest ad score counted per account per UTC day (scripted clicks past
+ *  this earn rewards up to the caps above but no extra contest rank). */
+export const CONTEST_AD_SCORE_MAX_PER_DAY = 100;
 /** Network fee charged to the pool per actual payout send. A simple TON
     transfer costs ~0.001-0.005 GRAM; 0.002 is the realistic reserve. The old
     0.01 exceeded the whole early pool (0.008) and silently blocked sends. */
@@ -237,12 +289,12 @@ export const contestShare = (prize: number, rank: number): number =>
 
 const SENDING_MARKER = /^sending since (\S+)$/;
 /** A processing withdrawal is stuck when its claim marker (written to
-    payout_error at claim time) is older than 2 min — send confirmation
-    itself times out at ~60s — or it has no marker and is over 2 min old
+    payout_error at claim time) is older than 15 min — a slow provider grind can exceed the old 2 min
+    and recovering+resending then double-pays — or it has no marker and is over 15 min old
     (claimed by an older build that died mid-send). Wallet retry recovers
     it to pending and re-sends. */
 export function isStuckProcessing(w: { payout_error?: string | null; created_at?: string }, now = Date.now()): boolean {
   const m = SENDING_MARKER.exec(w.payout_error ?? "");
-  if (m) return now - new Date(m[1]!).getTime() > 120_000;
-  return !!w.created_at && now - new Date(w.created_at).getTime() > 120_000;
+  if (m) return now - new Date(m[1]!).getTime() > 900_000;
+  return !!w.created_at && now - new Date(w.created_at).getTime() > 900_000;
 }

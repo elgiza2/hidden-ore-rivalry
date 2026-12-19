@@ -2,18 +2,18 @@
 // task admins (hor_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
 import { withdrawalProofTestText } from "./withdrawal-proof";
-import { OWNER_TG_IDS, OWNER_USERNAMES, PREVIEW_PLAYER_ID, db, loadPool, recordProfit, recoverStuckPayout, tryAutoPayout, verifyUser } from "./zro.functions";
+import { OWNER_TG_IDS, PREVIEW_PLAYER_ID, creditGram, db, loadPool, recordProfit, recoverStuckPayout, tryAutoPayout, verifyUser } from "./zro.functions";
 import { APP_VERSION } from "./zro-brand";
 import { profitSummary } from "./admin-profit";
-import { liabilitiesState, round } from "./hor-economy";
+import { liabilitiesState } from "./hor-economy";
 
 type Input = { initData: string };
 type Role = "owner" | "tasks" | null;
 
 async function whoAmI(initData: string): Promise<{ role: Role; tg: number }> {
   const { user } = await verifyUser(initData);
+  // tg_id ONLY: usernames are transferable and must never confer owner.
   if (OWNER_TG_IDS.includes(user.id)) return { role: "owner", tg: user.id };
-  if (user.username && OWNER_USERNAMES.includes(user.username.toLowerCase())) return { role: "owner", tg: user.id };
   // Browser preview only: the test player sees the full panel so it can be checked outside Telegram.
   if (!initData && user.id === PREVIEW_PLAYER_ID && process.env["NODE_ENV"] !== "production") return { role: "owner", tg: user.id };
   const sb = await db();
@@ -90,8 +90,9 @@ export const adminDeleteTask = createServerFn({ method: "POST" }).inputValidator
   .handler(async ({ data }) => {
     await need(data.initData, "tasks");
     const sb = await db();
-    await sb.from("hor_task_claims").delete().eq("task_id", data.id);
-    const r = await sb.from("hor_tasks").delete().eq("id", data.id);
+    // Soft-delete only: deleting claims let the same task be re-created and
+    // re-claimed for another reward, repeatedly.
+    const r = await sb.from("hor_tasks").update({ active: false }).eq("id", data.id);
     if (r.error) throw new Error(r.error.message);
     return { ok: true };
   });
@@ -158,10 +159,8 @@ export const adminPayoutDecision = createServerFn({ method: "POST" }).inputValid
     const { data: claimed } = await sb.from("hor_withdrawals")
       .update({ status: data.paid ? "paid" : "rejected" }).eq("id", data.id).eq("status", "pending").select("id");
     if (!claimed?.length) throw new Error("الطلب ده اتعالج قبل كده");
-    if (!data.paid) {
-      const { data: u } = await sb.from("hor_users").select(w.coin).eq("tg_id", w.tg_id).maybeSingle();
-      if (u) await sb.from("hor_users").update({ [w.coin]: round(Number((u as any)[w.coin]) + Number(w.amount)) } as any).eq("tg_id", w.tg_id);
-    }
+    if (!data.paid && !(await creditGram(sb, Number(w.tg_id), Number(w.amount))))
+      throw new Error("اترفض بس الرصيد مرجعش — رجّعه يدوي");
     return { ok: true };
   });
 
@@ -178,7 +177,7 @@ export const adminRetryPayout = createServerFn({ method: "POST" }).inputValidato
     // applies to normal users (owner's own withdrawals bypass it in
     // tryAutoPayout) and a pool skip is logged with the numbers.
     const r = await tryAutoPayout(sb, w, { ownerOverride: true });
-    if (r.skipped) throw new Error(`الصندوق مش مكفي — ${r.skipped}`);
+    if (r.skipped) throw new Error(r.skipped);
     return { paid: r.paid };
   });
 

@@ -79,15 +79,9 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) {
           payoutDrain = { error: e instanceof Error ? e.message : String(e) };
         }
-        let payout: unknown = null;
-        if (process.env["PAYOUT_WALLET_MNEMONIC"]) {
-          try {
-            const { payoutWalletInfo } = await import("@/lib/payout.server");
-            payout = await payoutWalletInfo();
-          } catch (e) {
-            payout = { error: e instanceof Error ? e.message : String(e) };
-          }
-        }
+        // No payout-wallet addresses/balances here: this GET is public and
+        // broadcasting the wallet balance helps time a drain. Owner checks
+        // balances in /101. The drain itself is cap/pool gated server-side.
         let pendingWithdrawals: number | null = null;
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -103,7 +97,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payout, payoutDrain, channel, frostBroadcast,
+          pendingWithdrawals, payoutDrain, channel, frostBroadcast,
         });
       },
       POST: async ({ request }) => {

@@ -184,14 +184,19 @@ export async function chainEvents(address: string, limit = 20): Promise<ChainEve
   return (j.events ?? []) as ChainEvent[];
 }
 
-/** True when `address` received >= minNano with exact comment `memo`. tonapi first, toncenter fallback. */
-export async function chainPaidWithMemo(address: string, memo: string, minNano: number): Promise<boolean> {
+/** True when `address` RECEIVED >= minNano with exact comment `memo`.
+ *  The recipient must be the receiving wallet itself: account events also
+ *  include outgoing transfers, and an outgoing transfer carrying the memo
+ *  must never count as a payment in. tonapi first, toncenter fallback. */
+export async function chainPaidWithMemo(address: string, memo: string, minNano: number, recipientRaw?: string): Promise<boolean> {
   try {
     const events = await chainEvents(address, 100);
     return events.some((e) => (e.actions ?? []).some((a) =>
       a.type === "TonTransfer" && a.status === "ok" &&
       a.TonTransfer?.comment?.trim() === memo &&
-      Number(a.TonTransfer?.amount ?? 0) >= minNano));
+      Number(a.TonTransfer?.amount ?? 0) >= minNano &&
+      (!recipientRaw || a.TonTransfer?.recipient?.address === recipientRaw) &&
+      a.TonTransfer?.sender?.address !== a.TonTransfer?.recipient?.address));
   } catch {
     const txs = await toncenter(`getTransactions?address=${encodeURIComponent(address)}&limit=100&archival=true`);
     return (txs ?? []).some((t: any) => t.in_msg?.message?.trim() === memo && Number(t.in_msg?.value ?? 0) >= minNano);
@@ -200,10 +205,10 @@ export async function chainPaidWithMemo(address: string, memo: string, minNano: 
 
 /** Pure matcher: newest event NOT in `seen` carrying a TonTransfer of
     exactly `nano` to `destRaw` with our payout comment. Exported for tests. */
-export function matchPayoutEvent(events: ChainEvent[], seen: Set<string>, destRaw: string, nano: number): string | null {
+export function matchPayoutEvent(events: ChainEvent[], seen: Set<string>, destRaw: string, nano: number, comment = "Bo payout"): string | null {
   const hit = events.find((e) => !seen.has(e.event_id) && (e.actions ?? []).some((a) =>
     a.type === "TonTransfer" && a.TonTransfer?.recipient?.address === destRaw &&
-    Number(a.TonTransfer?.amount ?? 0) === nano && a.TonTransfer?.comment?.trim() === "Bo payout"));
+    Number(a.TonTransfer?.amount ?? 0) === nano && a.TonTransfer?.comment?.trim() === comment));
   return hit?.event_id ?? null;
 }
 
@@ -214,17 +219,17 @@ export const b64HashToHex = (b64: string) => Buffer.from(b64, "base64").toString
     The signed transfer-cell hash is NOT a tx/message hash — tonviewer
     404s it (verified live 2026-12-15). Poll tonapi events (excluding ids
     seen before broadcast) and toncenter transactions until indexed. */
-export async function chainResolvePayoutTx(from: string, destRaw: string, destFriendly: string, nano: number, seen: Set<string>): Promise<string | null> {
+export async function chainResolvePayoutTx(from: string, destRaw: string, destFriendly: string, nano: number, seen: Set<string>, comment = "Bo payout"): Promise<string | null> {
   for (let i = 0; i < 16; i++) {
     await sleep(1500);
     try {
-      const hit = matchPayoutEvent(await chainEvents(from, 10), seen, destRaw, nano);
+      const hit = matchPayoutEvent(await chainEvents(from, 10), seen, destRaw, nano, comment);
       if (hit) return hit;
     } catch { /* try toncenter below */ }
     try {
       const txs = await toncenter(`getTransactions?address=${encodeURIComponent(from)}&limit=10&archival=true`);
       const hit = (txs ?? []).find((t: any) => (t.out_msgs ?? []).some((m: any) =>
-        Number(m.value ?? 0) === nano && m.message?.trim() === "Bo payout" &&
+        Number(m.value ?? 0) === nano && m.message?.trim() === comment &&
         (m.destination === destFriendly || m.destination === destRaw)));
       // Only accept txs newer than the snapshot window: caller passes seen
       // event ids; toncenter has no ids, so require utime within 3 min.

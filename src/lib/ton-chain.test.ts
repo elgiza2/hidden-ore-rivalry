@@ -38,6 +38,13 @@ describe("matchPayoutEvent", () => {
     expect(matchPayoutEvent([ev("new", 999)], new Set(), "0:abc", 1000)).toBeNull();
     expect(matchPayoutEvent([ev("new", 1000)], new Set(), "0:xyz", 1000)).toBeNull();
   });
+  it("unique per-withdrawal comment distinguishes repeat splits", () => {
+    const evc = (id: string, comment: string) => ({ event_id: id, actions: [{ type: "TonTransfer",
+      TonTransfer: { recipient: { address: "0:abc" }, amount: 1000, comment } }] });
+    const events = [evc("a", "Bo payout aaaaaaaa"), evc("b", "Bo payout bbbbbbbb")];
+    expect(matchPayoutEvent(events, new Set(), "0:abc", 1000, "Bo payout bbbbbbbb")).toBe("b");
+    expect(matchPayoutEvent(events, new Set(), "0:abc", 1000, "Bo payout cccccccc")).toBeNull();
+  });
   it("converts toncenter base64 tx hash to explorer hex", () => {
     expect(b64HashToHex("qls2EthqbBWqY577VrsZre86HhQ8GcT3rxc4u/KkIkc="))
       .toBe("aa5b3612d86a6c15aa639efb56bb19adef3a1e143c19c4f7af1738bbf2a42247");

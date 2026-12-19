@@ -14,8 +14,8 @@ import {
 } from "./frost";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
-  AD_MAX_PER_HOUR, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, payoutGate, poolState, round, serverTier, type PoolState,
+  AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, autoPayoutBlock, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -134,6 +134,36 @@ type Sb = Awaited<ReturnType<typeof db>>;
 /** New hor_* tables are not in the generated Database type yet. */
 const tbl = (sb: Sb, name: string) => (sb as any).from(name);
 
+/** PostgREST silently caps a select at 1000 rows: pool/cap sums over an
+ *  unpaginated select undercount exactly when an attack floods the table.
+ *  Page through with range() until a short page (bounded). */
+async function fetchAll(build: () => any, maxRows = 50_000): Promise<Row[]> {
+  const out: Row[] = [];
+  for (let from = 0; from < maxRows; from += 1000) {
+    const { data, error } = await build().range(from, from + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+/** Credit GRAM with optimistic-lock retries (a single attempt lost rewards
+ *  whenever a parallel write touched the row first). Returns success. */
+export async function creditGram(sb: Sb, tg: number, amount: number): Promise<boolean> {
+  if (!(amount > 0)) return true;
+  for (let i = 0; i < 10; i++) {
+    const { data: u } = await sb.from("hor_users").select("gram,updated_at").eq("tg_id", tg).maybeSingle();
+    if (!u) return false;
+    const { data: done } = await sb.from("hor_users")
+      .update({ gram: round(Number(u.gram) + amount) } as any)
+      .eq("tg_id", tg).eq("updated_at", u.updated_at).select("tg_id");
+    if (done?.length) return true;
+  }
+  console.error("creditGram failed after retries", tg, amount);
+  return false;
+}
+
 /** Every real GRAM the app earns is profit; 10% of it funds payouts. */
 export async function recordProfit(sb: Sb, source: string, amount: number, tg: number | null, memo?: string) {
   if (!(amount > 0)) return;
@@ -146,15 +176,15 @@ export async function recordProfit(sb: Sb, source: string, amount: number, tg: n
 export const PAYOUT_FEE_SOURCE = "payout_fee";
 
 export async function loadPool(sb: Sb): Promise<PoolState> {
-  const [{ data: profit }, { data: outs }] = await Promise.all([
-    tbl(sb, "hor_profit_ledger").select("source,amount_gram"),
-    sb.from("hor_withdrawals").select("amount,status,coin"),
+  const [profit, outs] = await Promise.all([
+    fetchAll(() => tbl(sb, "hor_profit_ledger").select("source,amount_gram").order("created_at")),
+    fetchAll(() => sb.from("hor_withdrawals").select("amount,status,coin").order("created_at")),
   ]);
-  const total = (profit ?? []).filter((r: Row) => r.source !== PAYOUT_FEE_SOURCE)
+  const total = profit.filter((r: Row) => r.source !== PAYOUT_FEE_SOURCE)
     .reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
-  const fees = (profit ?? []).filter((r: Row) => r.source === PAYOUT_FEE_SOURCE)
+  const fees = profit.filter((r: Row) => r.source === PAYOUT_FEE_SOURCE)
     .reduce((a: number, r: Row) => a + Number(r.amount_gram), 0);
-  const sum = (st: string) => (outs ?? []).filter((w: Row) => w.status === st && w.coin === "gram")
+  const sum = (st: string) => outs.filter((w: Row) => w.status === st && w.coin === "gram")
     .reduce((a: number, w: Row) => a + Number(w.amount), 0);
   return poolState(total, sum("paid"), sum("pending") + sum("processing"), fees);
 }
@@ -163,12 +193,20 @@ export type ContestKind = "invites" | "ads";
 /** Scores in a window: invites = invitees who PAID activation; ads = click-verified views. */
 async function contestScores(sb: Sb, kind: ContestKind, starts: string, ends: string) {
   const rows = kind === "invites"
-    ? (await sb.from("hor_users").select("ref_by").not("ref_by", "is", null).gte("verified_at" as any, starts).lt("verified_at" as any, ends)).data
-    : (await tbl(sb, "hor_ad_views").select("tg_id").eq("clicked", true).gte("created_at", starts).lt("created_at", ends)).data;
+    ? await fetchAll(() => sb.from("hor_users").select("ref_by").not("ref_by", "is", null).gte("verified_at" as any, starts).lt("verified_at" as any, ends).order("verified_at" as any))
+    : await fetchAll(() => tbl(sb, "hor_ad_views").select("tg_id,created_at").eq("clicked", true).gte("created_at", starts).lt("created_at", ends).order("created_at"));
   const score = new Map<number, number>();
-  for (const r of rows ?? []) {
+  const perDay = new Map<string, number>();
+  for (const r of rows) {
     const id = Number(kind === "invites" ? r.ref_by : r.tg_id);
-    if (id) score.set(id, (score.get(id) ?? 0) + 1);
+    if (!id) continue;
+    if (kind === "ads") { // scripted clicks: cap counted score per account/day
+      const key = `${id}:${String(r.created_at).slice(0, 10)}`;
+      const n = (perDay.get(key) ?? 0) + 1;
+      perDay.set(key, n);
+      if (n > CONTEST_AD_SCORE_MAX_PER_DAY) continue;
+    }
+    score.set(id, (score.get(id) ?? 0) + 1);
   }
   return [...score.entries()].map(([tg, n]) => ({ tg, score: n })).sort((a, b) => b.score - a.score);
 }
@@ -186,12 +224,21 @@ async function paidContestBoard(sb: Sb) {
     .in("kind", ["C", "F"]).eq("ref", PAID_CONTEST_REF).order("created_at", { ascending: true });
   const entrants = paidContestEntrants(pays ?? []);
   const ids = new Set(entrants.map((e: Row) => Number(e.tg_id)));
-  const { data: ads } = ids.size
-    ? await tbl(sb, "hor_ad_views").select("tg_id").eq("clicked", true)
-        .gte("created_at", PAID_CONTEST_START).lt("created_at", PAID_CONTEST_END)
-    : { data: [] };
+  const ads = ids.size
+    ? await fetchAll(() => tbl(sb, "hor_ad_views").select("tg_id,created_at").eq("clicked", true)
+        .gte("created_at", PAID_CONTEST_START).lt("created_at", PAID_CONTEST_END).order("created_at"))
+    : [];
   const score = new Map<number, number>();
-  for (const r of ads ?? []) { const id = Number(r.tg_id); if (ids.has(id)) score.set(id, (score.get(id) ?? 0) + 1); }
+  const perDay = new Map<string, number>();
+  for (const r of ads) {
+    const id = Number(r.tg_id);
+    if (!ids.has(id)) continue;
+    const key = `${id}:${String(r.created_at).slice(0, 10)}`;
+    const n = (perDay.get(key) ?? 0) + 1;
+    perDay.set(key, n);
+    if (n > CONTEST_AD_SCORE_MAX_PER_DAY) continue;
+    score.set(id, (score.get(id) ?? 0) + 1);
+  }
   const entryAt = new Map(entrants.map((e: Row) => [Number(e.tg_id), String(e.created_at ?? "")]));
   const board = entrants.map((e: Row) => ({ tg: Number(e.tg_id), score: score.get(Number(e.tg_id)) ?? 0 }))
     .sort((a, b) => b.score - a.score || String(entryAt.get(a.tg)).localeCompare(String(entryAt.get(b.tg))));
@@ -212,16 +259,8 @@ export async function paidContestTick(sb: Sb) {
       memo: `PAID1000-PRIZE-${w.tg}`, tg_id: w.tg, kind: "X", ref: String(i + 1), amount: -amount,
     });
     if (ins.error) continue; // already credited (or user row gone)
-    let credited = false;
-    for (let attempt = 0; attempt < 5 && !credited; attempt++) {
-      const { data: u } = await sb.from("hor_users").select("gram,updated_at").eq("tg_id", w.tg).maybeSingle();
-      if (!u) break;
-      const { data: done } = await sb.from("hor_users")
-        .update({ gram: round(Number(u.gram) + amount) } as any)
-        .eq("tg_id", w.tg).eq("updated_at", u.updated_at).select("tg_id");
-      credited = !!done?.length;
-    }
-    if (!credited) console.error("paid contest prize credit failed", w.tg, amount);
+    if (!(await creditGram(sb, w.tg, amount)))
+      console.error("paid contest prize credit failed", w.tg, amount);
   }
 }
 
@@ -247,14 +286,8 @@ export async function contestsTick(sb: Sb) {
         for (const [i, w] of board.entries()) {
           const amount = contestShare(prize, i + 1);
           if (!(amount > 0)) continue;
-          await tbl(sb, "hor_contest_winners").insert({ contest_id: cur.id, tg_id: w.tg, rank: i + 1, score: w.score, amount_gram: amount });
-          for (let attempt = 0; attempt < 3; attempt++) { // conditional credit, no lost update
-            const { data: u } = await sb.from("hor_users").select("gram").eq("tg_id", w.tg).maybeSingle();
-            if (!u) break;
-            const { data: done } = await sb.from("hor_users")
-              .update({ gram: round(Number(u.gram) + amount) }).eq("tg_id", w.tg).eq("gram", u.gram).select("tg_id");
-            if (done?.length) break;
-          }
+          const win = await tbl(sb, "hor_contest_winners").insert({ contest_id: cur.id, tg_id: w.tg, rank: i + 1, score: w.score, amount_gram: amount });
+          if (!win.error) await creditGram(sb, w.tg, amount);
         }
         await tbl(sb, "hor_contests").update({ prize_pool_gram: prize }).eq("id", cur.id);
       }
@@ -303,13 +336,22 @@ export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unkno
     if (data.purpose !== "credit" && data.purpose !== "task") throw new Error("إعلان غير معروف");
     // Click condition: no tap on the ad itself, no reward (client detects the tap).
     if (!data.clicked) throw new Error("اضغط على الإعلان نفسه عشان تاخد المكافأة");
-    // No wait between ads/ad tasks (Hamza 2026-12-17): claim is instant
-    // after the click-verified ad. Anti-fraud pace is the hourly cap here
-    // plus the click requirement above and withdrawal fraud review.
-    const { count: adsHour } = await tbl(sb, "hor_ad_views")
-      .select("id", { count: "exact", head: true }).eq("tg_id", row.tg_id).eq("clicked", true)
-      .gte("created_at", new Date(Date.now() - 3_600_000).toISOString());
+    // Emergency pace (2026-12-19): `clicked` is client-reported with no
+    // AdsGram server postback, so the server enforces a minimum interval
+    // between credits plus hourly/daily caps. A real clicked ad takes
+    // longer than AD_MIN_INTERVAL_MS end to end.
+    if (row.last_ad_at && Date.now() - new Date(row.last_ad_at).getTime() < AD_MIN_INTERVAL_MS)
+      throw new Error("استنى شوية بين كل إعلان والتاني");
+    const [{ count: adsHour }, { count: adsDay }] = await Promise.all([
+      tbl(sb, "hor_ad_views").select("id", { count: "exact", head: true })
+        .eq("tg_id", row.tg_id).eq("clicked", true)
+        .gte("created_at", new Date(Date.now() - 3_600_000).toISOString()),
+      tbl(sb, "hor_ad_views").select("id", { count: "exact", head: true })
+        .eq("tg_id", row.tg_id).eq("clicked", true)
+        .gte("created_at", new Date(Date.now() - 86_400_000).toISOString()),
+    ]);
     if ((adsHour ?? 0) >= AD_MAX_PER_HOUR) throw new Error("وصلت لحد الإعلانات في الساعة، كمل بعدين");
+    if ((adsDay ?? 0) >= AD_MAX_PER_DAY) throw new Error("وصلت لحد الإعلانات النهاردة، كمل بكرة");
     // Milestone: ads_watched is the lifetime click-verified counter (both
     // purposes); every AD_MILESTONE_ADS-th ad pays once, cycle repeats.
     // Sponsored ad tasks pay like normal tasks: flat TASK_REWARD_GRAM each.
@@ -364,7 +406,8 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
     withdrawalsLastDay: (outs.data ?? []).filter((o: Row) => new Date(o.created_at).getTime() > now - 86_400_000).length,
     miningServer: row.mining_server ?? null, balanceBefore: Number(row.gram),
   };
-  return aiReview(facts, scoreReview(facts));
+  const review = await aiReview(facts, scoreReview(facts));
+  return { ...review, facts };
 }
 
 /** GRAM withdrawals, no minimum. Auto-paid on-chain when the internal pool
@@ -373,46 +416,73 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
 export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    if (!row.wallet_address) throw new Error("اربط محفظتك الأول");
+    if (!row.wallet_address || !/^((EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}|-?\d+:[0-9a-fA-F]{64})$/.test(row.wallet_address))
+      throw new Error("اربط محفظتك الأول");
     const amount = round(Number(data.amount));
-    if (!Number.isFinite(amount) || amount <= 0) throw new Error("اكتب مبلغ صحيح");
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new Error("اكتب مبلغ صحيح");
     if (Number(row.gram) < amount) throw new Error("رصيدك مش كفاية");
-    const saved = await save(sb, row, { gram: round(Number(row.gram) - amount) });
+    // Reserve the withdrawal row FIRST (verdict 'checking': no drain/retry
+    // path touches it), then debit. The old debit-then-insert lost the
+    // balance if the insert failed; insert-then-debit can only leave a
+    // visible 'checking' row, which we reject on debit failure.
     const w = await sb.from("hor_withdrawals")
-      .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending" })
+      .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending", review_verdict: "checking" } as any)
       .select("id").single();
     if (w.error) throw new Error(w.error.message);
-    // Anti-scam review before any auto-send; high risk holds for /101.
+    let saved: Row | null = null;
+    for (let i = 0; i < 10 && !saved; i++) {
+      const { data: u } = await sb.from("hor_users").select("*").eq("tg_id", row.tg_id).maybeSingle();
+      if (!u || Number(u.gram) < amount) break;
+      const { data: done } = await sb.from("hor_users")
+        .update({ gram: round(Number(u.gram) - amount) } as any)
+        .eq("tg_id", row.tg_id).eq("updated_at", u.updated_at).select("*");
+      if (done?.length) saved = { ...(done[0] as Row), _serverEndsAt: row._serverEndsAt ?? null };
+    }
+    if (!saved) {
+      await sb.from("hor_withdrawals")
+        .update({ status: "rejected", payout_error: "debit failed: insufficient balance or contention" } as any)
+        .eq("id", w.data.id).eq("status", "pending");
+      throw new Error("رصيدك مش كفاية");
+    }
+    // Anti-scam review before any auto-send. Emergency rules (2026-12-19):
+    // >=0.09 owner hold; suspicious/repeat/splitting patterns freeze to
+    // owner review even under 0.09; the rest auto-send only inside the
+    // 24h caps + pool gate in tryAutoPayout.
     const review = await reviewWithdrawal(sb, row, amount);
-    // >=0.09 GRAM: held pending until Hamza approves via Telegram buttons
-    // (or /101 admin review); nothing sends before that, reject refunds
-    // (decideWithdrawal below).
-    // Under 0.09: auto-accepted and sent now — fraud score/reasons kept for audit only,
-    // verdict stored as approve so no hold ever blocks the send.
-    const held = needsOwnerApproval(amount) && !OWNER_TG_IDS.includes(Number(row.tg_id));
+    const ownerOwn = OWNER_TG_IDS.includes(Number(row.tg_id));
+    const held = needsOwnerApproval(amount) && !ownerOwn;
+    const { count: pendingOthers } = await sb.from("hor_withdrawals")
+      .select("id", { count: "exact", head: true })
+      .eq("tg_id", row.tg_id).eq("status", "pending").neq("id", w.data.id);
+    const suspicious = !ownerOwn && !held && (
+      review.verdict === "hold" || review.facts.sameWalletAccounts >= 3 ||
+      (pendingOthers ?? 0) >= 4 || review.facts.withdrawalsLastDay >= 5 ||
+      review.facts.adsLastHour > AD_MAX_PER_HOUR);
+    const verdict = held ? "owner_hold" : suspicious ? "frozen_review" : "approve";
     await sb.from("hor_withdrawals").update({
       risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null,
-      review_verdict: held ? "owner_hold" : isAutoSendWithdrawal(amount) ? "approve" : review.verdict,
+      review_verdict: verdict,
+      payout_error: suspicious ? `frozen: suspicious pattern (score=${review.score}, sameWallet=${review.facts.sameWalletAccounts}, pending=${pendingOthers ?? 0}, withdrawals24h=${review.facts.withdrawalsLastDay}, adsHour=${review.facts.adsLastHour})` : null,
     } as any).eq("id", w.data.id);
-    if (held) {
-      await notifyOwners(
-        `⚠️ <b>Withdrawal approval needed</b>\n<b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id} (tg ${row.tg_id})\nStatus: pending — held for your approval`,
-        { inline_keyboard: [[
-          { text: "✅ Approve & send", callback_data: `wd:approve:${w.data.id}` },
-          { text: "❌ Reject & refund", callback_data: `wd:reject:${w.data.id}` },
-        ]] },
-      );
+    const notifyHeld = (title: string) => notifyOwners(
+      `⚠️ <b>${title}</b>\n<b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id} (tg ${row.tg_id})\nStatus: pending — held for your approval`,
+      { inline_keyboard: [[
+        { text: "✅ Approve & send", callback_data: `wd:approve:${w.data.id}` },
+        { text: "❌ Reject & refund", callback_data: `wd:reject:${w.data.id}` },
+      ]] },
+    );
+    if (held || suspicious) {
+      await notifyHeld(held ? "Withdrawal approval needed" : "Withdrawal frozen for review");
       return { ...dto(saved), withdrawPaid: false, withdrawStatus: "review" };
     }
-    // Gate + send (pool re-checked after reserving, so parallel withdrawals
-    // can't overcommit it). Every skip reason is logged to payout_error.
-    const { paid } = await tryAutoPayout(sb, {
+    const { paid, skipped } = await tryAutoPayout(sb, {
       id: w.data.id, tg_id: row.tg_id, address: row.wallet_address, amount,
-      review_verdict: review.verdict, risk_score: review.score,
+      review_verdict: verdict, risk_score: review.score,
     });
+    if (!paid && skipped?.startsWith("frozen:")) await notifyHeld("Withdrawal frozen for review");
     return {
       ...dto(saved), withdrawPaid: paid,
-      withdrawStatus: paid ? "paid" : !isAutoSendWithdrawal(amount) && review.verdict !== "approve" ? "review" : "processing",
+      withdrawStatus: paid ? "paid" : skipped?.startsWith("frozen:") ? "review" : "processing",
     };
   });
 
@@ -486,7 +556,7 @@ async function attemptAutoPayoutInner(sb: Sb, id: string, address: string, amoun
   let txHash: string;
   try {
     const { sendGramPayout } = await import("./payout.server");
-    txHash = await sendGramPayout(address, amount);
+    txHash = await sendGramPayout(address, amount, `Bo payout ${id.slice(0, 8)}`);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("auto payout failed, back to pending", msg);
@@ -567,45 +637,96 @@ export async function tryAutoPayout(
   }
 }
 
+/** Freeze a pending withdrawal to owner review (release/refund via the
+ *  Telegram buttons or /101). Only a still-pending row can freeze. */
+export async function freezeWithdrawal(sb: Sb, id: string, reason: string) {
+  try {
+    await sb.from("hor_withdrawals")
+      .update({ review_verdict: "frozen_review", payout_error: reason.slice(0, 500) } as any)
+      .eq("id", id).eq("status", "pending");
+  } catch (e) { console.error("freeze withdrawal threw", id, e); }
+}
+
+const normAddress = async (a: string): Promise<string> => {
+  try {
+    const { Address } = await import("@ton/core");
+    return Address.parse(a).toRawString().toLowerCase();
+  } catch { return a.trim().toLowerCase(); }
+};
+
+/** Emergency auto-send gate (2026-12-19): rolling-24h caps per account,
+ *  per payout address and globally, plus pool solvency (cumulative paid +
+ *  this amount <= poolTotal). Counts paid+processing rows (paginated: an
+ *  attack flood must not hide past PostgREST's 1000-row cap), excluding
+ *  the owner's own withdrawals from the global totals. Returns the freeze
+ *  reason, or null when the send may proceed. */
+async function autoPayoutGateReason(
+  sb: Sb, w: { id: string; tg_id?: number | null; address: string; amount: number },
+): Promise<string | null> {
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const [rows, pool, myAddr] = await Promise.all([
+    fetchAll(() => (sb.from("hor_withdrawals") as any)
+      .select("id,tg_id,amount,address,status,created_at")
+      .eq("coin", "gram").in("status", ["paid", "processing"])
+      .gte("created_at", since).order("created_at")),
+    loadPool(sb),
+    normAddress(w.address),
+  ]);
+  let account24h = 0, address24h = 0, global24h = 0, accountSends = 0, globalSends = 0;
+  for (const r of rows) {
+    if (r.id === w.id) continue;
+    const amt = Number(r.amount) || 0;
+    const isOwner = OWNER_TG_IDS.includes(Number(r.tg_id));
+    if (!isOwner) { global24h += amt; globalSends++; }
+    if (w.tg_id != null && Number(r.tg_id) === Number(w.tg_id)) { account24h += amt; accountSends++; }
+    if ((await normAddress(String(r.address))) === myAddr) address24h += amt;
+  }
+  return autoPayoutBlock({
+    amount: Number(w.amount), account24h, address24h, global24h,
+    accountSends24h: accountSends, globalSends24h: globalSends,
+    poolTotal: pool.poolTotal, paidOut: pool.paidOut,
+  });
+}
+
 async function tryAutoPayoutInner(
   sb: Sb,
   w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
   opts: { ownerOverride?: boolean } = {},
 ): Promise<PayoutTry> {
-  // Under 0.09 GRAM (Hamza 2026-12-17): auto-accept and send now — bypasses
-  // owner_hold / fraud verdict / pool gate, including pre-existing pending
-  // rows, on every retry path (health drain, wallet retry, keyed retry).
-  // Only payout-wallet balance / on-chain failure can leave it pending
-  // (logged in payout_error; attemptAutoPayout's claim + sequential queue
-  // prevent double-pay / seqno races).
-  if (isAutoSendWithdrawal(Number(w.amount)))
-    return { paid: await attemptAutoPayout(sb, w.id, w.address, Number(w.amount), w.tg_id ?? null) };
-  // >=0.09 GRAM: owner/admin review only. No automatic path sends it — not
-  // even a legacy row auto-approved under the old under-0.1 rule (verdict
-  // "approve" in [0.09, 0.1) was never owner-reviewed). Only an explicit
-  // owner action (Telegram approve / /101 admin retry, both ownerOverride)
-  // or the owner's own withdrawal below can send it.
-  if (!opts.ownerOverride && needsOwnerApproval(Number(w.amount))
-      && !(w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id)))) {
+  const amount = Number(w.amount);
+  const ownerOwn = w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id));
+  // Explicit owner action (Telegram approve / /101 admin retry) and the
+  // owner's own withdrawals are the release valve: they bypass caps, pool
+  // and fraud holds. Every AUTOMATIC path is gated below.
+  if (opts.ownerOverride || ownerOwn)
+    return { paid: await attemptAutoPayout(sb, w.id, w.address, amount, w.tg_id ?? null) };
+  // >=0.09 GRAM: owner/admin review only, no automatic send ever.
+  if (needsOwnerApproval(amount)) {
     const reason = "held: waiting for owner/admin approval (>=0.09 GRAM)";
     await logPayoutSkip(sb, w.id, reason);
     return { paid: false, skipped: reason };
   }
-  if (!opts.ownerOverride && w.review_verdict && w.review_verdict !== "approve") {
-    const reason = `held: fraud review verdict=${w.review_verdict} score=${w.risk_score ?? "?"} (admin retry can override)`;
-    await logPayoutSkip(sb, w.id, reason);
+  // Fraud hold / already frozen / mid-check rows never auto-send.
+  if (w.review_verdict && w.review_verdict !== "approve") {
+    const reason = `frozen: review verdict=${w.review_verdict} score=${w.risk_score ?? "?"} (owner release required)`;
+    if (w.review_verdict !== "frozen_review" && w.review_verdict !== "checking")
+      await freezeWithdrawal(sb, w.id, reason);
+    else await logPayoutSkip(sb, w.id, reason);
     return { paid: false, skipped: reason };
   }
-  if (w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id)))
-    return { paid: await attemptAutoPayout(sb, w.id, w.address, Number(w.amount), w.tg_id) };
-  const pool = await loadPool(sb);
-  const gate = payoutGate(pool);
-  if (!gate.covered) {
-    const reason = `pool insufficient: poolTotal=${pool.poolTotal} paidOut=${pool.paidOut} reserved=${pool.reserved} feesPaid=${pool.feesPaid} headroom=${gate.headroom} feeNeeded=${gate.feeNeeded} shortfall=${gate.shortfall} amount=${w.amount}`;
-    await logPayoutSkip(sb, w.id, reason);
+  if ((w.risk_score ?? 0) >= 50) {
+    const reason = `frozen: fraud score ${w.risk_score} >= 50 (owner release required)`;
+    await freezeWithdrawal(sb, w.id, reason);
     return { paid: false, skipped: reason };
   }
-  return { paid: await attemptAutoPayout(sb, w.id, w.address, Number(w.amount), w.tg_id ?? null) };
+  // Caps + pool solvency. Any block freezes the row to owner review so
+  // drain/retry loops stop hammering it and the owner can release/refund.
+  const block = await autoPayoutGateReason(sb, w);
+  if (block) {
+    await freezeWithdrawal(sb, w.id, block);
+    return { paid: false, skipped: block };
+  }
+  return { paid: await attemptAutoPayout(sb, w.id, w.address, amount, w.tg_id ?? null) };
 }
 
 /** Drain the oldest pending auto-send (<0.09 GRAM) withdrawals now,
@@ -630,6 +751,7 @@ export async function drainAutoSendWithdrawals(sb: Sb, limit = 10) {
     .select("id,tg_id,amount,address,review_verdict,risk_score")
     .eq("coin", "gram").eq("status", "pending")
     .lt("amount", OWNER_APPROVAL_THRESHOLD_GRAM)
+    .or("review_verdict.is.null,review_verdict.eq.approve")
     .order("created_at").limit(limit);
   if (rowsError) throw new Error(`pending query failed: ${rowsError.message}`);
   const { results, paidCount, stoppedUnderfunded } = await drainPayoutRows(rows ?? [], {
@@ -675,6 +797,7 @@ export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValid
     // Under-0.09 rows first so held >=0.09 rows can never block them;
     // cap attempts at 10 per wallet load (oldest first within each group).
     const ordered = [...(rows ?? [])]
+      .filter((w: Row) => !w.review_verdict || w.review_verdict === "approve" || needsOwnerApproval(Number(w.amount)))
       .sort((a: Row, b: Row) => Number(isAutoSendWithdrawal(Number(b.amount))) - Number(isAutoSendWithdrawal(Number(a.amount))))
       .slice(0, 10);
     let paid = 0;
@@ -790,13 +913,33 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
           throw new Error("مقدرناش نتحقق من الانضمام دلوقتي، جرب كمان شوية");
       }
     }
+    if (t.owner_tg && Number(t.owner_tg) === Number(row.tg_id)) throw new Error("متقدرش تاخد مكافأة مهمتك انت");
+    // Task-reward pace: at most 20 claims/24h/account, and a user-listed
+    // task (1 GRAM listing fee) pays at most 500 claims total (0.5 GRAM
+    // liability) instead of unlimited claims against the payout pool.
+    const [{ count: claimsDay }, { count: taskClaims }] = await Promise.all([
+      sb.from("hor_task_claims").select("task_id", { count: "exact", head: true })
+        .eq("tg_id", row.tg_id).gte("created_at", new Date(Date.now() - 86_400_000).toISOString()),
+      t.owner_tg
+        ? sb.from("hor_task_claims").select("task_id", { count: "exact", head: true }).eq("task_id", t.id)
+        : Promise.resolve({ count: 0 }),
+    ]);
+    if ((claimsDay ?? 0) >= 20) throw new Error("وصلت لحد مكافآت المهام النهاردة");
+    if (t.owner_tg && (taskClaims ?? 0) >= 500) throw new Error("المهمة دي خلصت مكافآتها");
     const c = await sb.from("hor_task_claims").insert({ tg_id: row.tg_id, task_id: t.id });
     if (c.error) throw new Error("خدت المكافأة قبل كده");
-    return dto(await save(sb, row, { gram: round(Number(row.gram) + TASK_REWARD_GRAM) }));
+    if (!(await creditGram(sb, row.tg_id, TASK_REWARD_GRAM))) throw new Error("حاول تاني");
+    const { data: fresh } = await sb.from("hor_users").select("*").eq("tg_id", row.tg_id).maybeSingle();
+    return dto({ ...(fresh ?? row), _serverEndsAt: row._serverEndsAt ?? null });
   });
 
 /** Offer progress: verified referrals in window minus counts already claimed
  *  (claim rows in hor_payments kind 'O', ref = count reset by that claim). */
+async function offerClaimedBefore(sb: Sb, tg: number): Promise<number> {
+  const { data: claims } = await sb.from("hor_payments").select("ref")
+    .eq("tg_id", tg).eq("kind", "O").gte("created_at", OFFER_START);
+  return (claims ?? []).reduce((a: number, c: any) => a + (Number(c.ref) || 0), 0);
+}
 async function offerProgress(sb: Sb, tg: number): Promise<number> {
   const { count } = await sb.from("hor_users").select("tg_id", { count: "exact", head: true })
     .eq("ref_by", tg).gte("verified_at" as any, OFFER_START).lt("verified_at" as any, OFFER_END);
@@ -815,13 +958,17 @@ export const zroClaimOffer = createServerFn({ method: "POST" }).inputValidator((
     const progress = await offerProgress(sb, tg);
     const tier = offerClaimTier(progress);
     if (!tier) throw new Error("لسه موصلتش لأول مستوى (10 إحالات موثقة)");
+    // Deterministic memo (was Date.now()): parallel claims at the same
+    // progress collide on the payment PK instead of double-crediting.
+    const claimedBefore = await offerClaimedBefore(sb, tg);
     const ins = await sb.from("hor_payments").insert({
-      memo: `OFFER-CLAIM-${tg}-${Date.now()}`, tg_id: tg, kind: "O",
+      memo: `OFFER-CLAIM-${tg}-${claimedBefore}-${progress}`, tg_id: tg, kind: "O",
       ref: String(progress), amount: -tier.gram,
     });
     if (ins.error) throw new Error("حاول تاني");
-    const saved = await save(sb, row, { gram: round(Number(row.gram) + tier.gram) } as Row);
-    return { me: dto(saved), claimed: tier.gram, at: tier.at };
+    if (!(await creditGram(sb, tg, tier.gram))) throw new Error("حاول تاني");
+    const { data: fresh } = await sb.from("hor_users").select("*").eq("tg_id", tg).maybeSingle();
+    return { me: dto({ ...(fresh ?? row), _serverEndsAt: row._serverEndsAt ?? null }), claimed: tier.gram, at: tier.at };
   });
 
 export const zroInvites = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
@@ -838,7 +985,8 @@ const PAY_TO = "UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a";
 async function paidOnChain(memo: string, minTon: number) {
   try {
     const { chainPaidWithMemo } = await import("./ton-chain");
-    return await chainPaidWithMemo(PAY_TO, memo, Math.round(minTon * 1e9));
+    const { Address } = await import("@ton/core");
+    return await chainPaidWithMemo(PAY_TO, memo, Math.round(minTon * 1e9), Address.parse(PAY_TO).toRawString());
   } catch {
     throw new Error("مقدرناش نتحقق من الدفع دلوقتي، جرب كمان شوية");
   }
@@ -884,8 +1032,11 @@ export const zroAddTask = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-/** App owners (full admin panel + payment alerts). Bound by tg_id first so a
-    username change never locks the owner out; usernames kept as a fallback. */
+/** App owners (full admin panel + payment alerts), by tg_id ONLY.
+ *  Telegram usernames are transferable: if the owner ever releases one, a
+ *  stranger registering it must not inherit owner rights or approve
+ *  buttons. OWNER_USERNAMES is kept only as a display/legacy export and
+ *  must never gate anything. */
 export const OWNER_TG_IDS = [6657246146];
 export const OWNER_USERNAMES = ["eigiza", "torker", "torekr"];
 
@@ -899,38 +1050,30 @@ export async function decideWithdrawal(id: string, approve: boolean): Promise<{ 
   const sb = await db();
   const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", id).maybeSingle();
   if (!w) return { ok: false, status: "not found" };
-  if (w.status !== "pending" || w.review_verdict !== "owner_hold")
+  if (w.status !== "pending" || !["owner_hold", "frozen_review"].includes(w.review_verdict))
     return { ok: false, status: `already ${w.status}`, amount: Number(w.amount) };
   if (approve) {
     const { data: claimed } = await (sb.from("hor_withdrawals") as any)
       .update({ review_verdict: "approve", payout_error: null })
-      .eq("id", id).eq("status", "pending").eq("review_verdict", "owner_hold").select("id");
+      .eq("id", id).eq("status", "pending").eq("review_verdict", w.review_verdict).select("id");
     if (!claimed?.length) return { ok: false, status: "already decided", amount: Number(w.amount) };
     const r = await tryAutoPayout(sb, w, { ownerOverride: true });
     return { ok: true, status: r.paid ? "paid" : "approved — pending send", amount: Number(w.amount) };
   }
   const { data: claimed } = await (sb.from("hor_withdrawals") as any)
     .update({ status: "rejected", payout_error: "rejected by owner, refunded" })
-    .eq("id", id).eq("status", "pending").eq("review_verdict", "owner_hold").select("id");
+    .eq("id", id).eq("status", "pending").eq("review_verdict", w.review_verdict).select("id");
   if (!claimed?.length) return { ok: false, status: "already decided", amount: Number(w.amount) };
-  for (let i = 0; i < 5; i++) {
-    const { data: u } = await sb.from("hor_users").select("gram,updated_at").eq("tg_id", w.tg_id).maybeSingle();
-    if (!u) break;
-    const { data: done } = await sb.from("hor_users")
-      .update({ gram: round(Number(u.gram) + Number(w.amount)) } as any)
-      .eq("tg_id", w.tg_id).eq("updated_at", u.updated_at).select("tg_id");
-    if (done?.length) break;
-  }
-  return { ok: true, status: "rejected & refunded", amount: Number(w.amount) };
+  const refunded = await creditGram(sb, Number(w.tg_id), Number(w.amount));
+  return { ok: refunded, status: refunded ? "rejected & refunded" : "rejected, REFUND FAILED - credit manually", amount: Number(w.amount) };
 }
 
 async function notifyOwners(html: string, replyMarkup?: unknown) {
   try {
     const token = process.env["ZRO_BOT_TOKEN"];
-    const sb = await db();
-    const { data } = await sb.from("hor_users").select("tg_id,username").not("username", "is", null);
-    const ids = [...new Set([...OWNER_TG_IDS,
-      ...(data ?? []).filter((u) => OWNER_USERNAMES.includes(String(u.username).toLowerCase())).map((u) => u.tg_id)])];
+    // tg_id only: approve buttons must never go to whoever currently
+    // holds a formerly-owner username.
+    const ids = OWNER_TG_IDS;
     await Promise.all(ids.map((id) => fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: id, text: html, parse_mode: "HTML", ...(replyMarkup ? { reply_markup: replyMarkup } : {}) }),
@@ -951,25 +1094,41 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     const [, kind, ref] = m as unknown as [string, string, string];
     const amount = payPrice(kind, ref);
     const seen = await sb.from("hor_payments").select("memo").eq("memo", data.memo).maybeSingle();
-    if (seen.data) return { paid: true, me: dto(row) };
-    if (!(await paidOnChain(data.memo, amount))) return { paid: false, me: dto(row) };
-    // The memo is the primary key, so one transfer can only ever count once.
-    const ins = await sb.from("hor_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
-    if (ins.error) return { paid: true, me: dto(row) };
-    await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "C" ? "contest-entry" : "task-listing", amount, Number(row.tg_id), data.memo);
-    const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing", C:"Contest entry" };
-    await notifyOwners(`💎 <b>Bo payment</b>\n${LABEL[kind] ?? kind}${ref ? ` ${ref}` : ""} · <b>${amount} GRAM (TON)</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
+    let firstTime = !seen.data;
+    if (firstTime) {
+      if (!(await paidOnChain(data.memo, amount))) return { paid: false, me: dto(row) };
+      // The memo is the primary key, so one transfer can only ever count once.
+      const ins = await sb.from("hor_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
+      if (ins.error) firstTime = false; // parallel confirm won; fall through to idempotent apply
+    }
+    if (firstTime) {
+      await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "C" ? "contest-entry" : "task-listing", amount, Number(row.tg_id), data.memo);
+      const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing", C:"Contest entry" };
+      await notifyOwners(`💎 <b>Bo payment</b>\n${LABEL[kind] ?? kind}${ref ? ` ${ref}` : ""} · <b>${amount} GRAM (TON)</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
+    }
+    // Apply effects idempotently even on a seen memo: a crash/race after
+    // the payment insert used to leave the user paid-but-not-granted
+    // forever. Server re-apply only when this memo is still the latest
+    // server payment, so replaying an old cheap-server memo can never
+    // downgrade a newer server.
     let patch: Record<string, unknown> = {};
     if (kind === "V" && !row.verified) {
       patch = { verified: true, verified_at: new Date().toISOString(), mining_from: new Date().toISOString() };
-      // Invite reward only on real activation (fake signups earn nothing).
-      if (row.ref_by) {
-        const { data: inv } = await sb.from("hor_users").select("gram").eq("tg_id", row.ref_by).maybeSingle();
-        if (inv) await sb.from("hor_users").update({ gram: round(Number(inv.gram) + INVITE_REWARD_GRAM) })
-          .eq("tg_id", row.ref_by).eq("gram", inv.gram);
+      // Invite reward only on real activation (fake signups earn nothing),
+      // once per invitee via a deterministic marker row.
+      if (row.ref_by && Number(row.ref_by) !== Number(row.tg_id)) {
+        const marker = await sb.from("hor_payments").insert({
+          memo: `INVITE-REWARD-${row.tg_id}`, tg_id: row.ref_by, kind: "I", ref: String(row.tg_id), amount: -INVITE_REWARD_GRAM,
+        });
+        if (!marker.error) await creditGram(sb, Number(row.ref_by), INVITE_REWARD_GRAM);
       }
     }
-    if (kind === "S") {
+    if (kind === "S" && (firstTime || row.mining_server !== ref)) {
+      if (!firstTime) {
+        const { data: latest } = await sb.from("hor_payments").select("memo")
+          .eq("tg_id", row.tg_id).eq("kind", "S").order("created_at", { ascending: false }).limit(1).maybeSingle();
+        if (latest?.memo !== data.memo) return { paid: true, me: dto(row) };
+      }
       // Buying a server first claims whatever the old one mined.
       const mined = row.verified && row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null) : 0;
       patch = { mining_server: ref, mining_from: (row.verified || row._verificationExempt) ? new Date().toISOString() : null, gram: round(Number(row.gram) + mined) };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -30,7 +30,8 @@ describe("payout gate (fee headroom)", () => {
   it("stuck processing detection by claim marker", () => {
     const now = Date.parse("2026-12-15T08:30:00Z");
     expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:29:00.000Z" }, now)).toBe(false);
-    expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:27:00.000Z" }, now)).toBe(true); // >2 min
+    expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:27:00.000Z" }, now)).toBe(false); // 3 min: still in flight, resend would double-pay
+    expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:14:00.000Z" }, now)).toBe(true); // >15 min
     expect(isStuckProcessing({ payout_error: "sending since 2026-12-15T08:10:00.000Z" }, now)).toBe(true);
     expect(isStuckProcessing({ payout_error: null, created_at: "2026-12-15T08:29:30Z" }, now)).toBe(false);
     expect(isStuckProcessing({ payout_error: null, created_at: "2026-12-15T07:00:00Z" }, now)).toBe(true);
@@ -142,8 +143,10 @@ describe("ad milestone", () => {
   it("1000 clicked ads pay 0.3 GRAM, cycle repeats (chest cancelled)", () => {
     expect(AD_MILESTONE_ADS).toBe(1000);
     expect(AD_MILESTONE_GRAM).toBe(0.3);
-    // No gap between ad tasks; hourly click-verified cap stays.
-    expect(AD_MAX_PER_HOUR).toBe(200);
+    // Emergency pace: clicked flag is client-reported, so server caps bind.
+    expect(AD_MAX_PER_HOUR).toBe(60);
+    expect(AD_MAX_PER_DAY).toBe(300);
+    expect(AD_MIN_INTERVAL_MS).toBe(10_000);
     // Sponsored ad tasks pay the same flat reward as normal tasks.
     expect(TASK_REWARD_GRAM).toBe(0.001);
     expect(milestoneProgress(999)).toBe(999);
@@ -203,5 +206,30 @@ describe("BOOST/TURBO timed servers", () => {
     expect(minedGram(turbo, bought, ends + 30 * 86_400_000, ends)).toBe(8.4);
     expect(boostActive(bought)).toBe(true);
     expect(boostActive(Date.parse(BOOST_END))).toBe(false);
+  });
+});
+
+describe("emergency auto-payout caps (2026-12-19)", () => {
+  const base = { amount: 0.05, account24h: 0, address24h: 0, global24h: 0,
+    accountSends24h: 0, globalSends24h: 0, poolTotal: 10, paidOut: 0 };
+  it("allows a normal small auto-send inside caps and pool", () => {
+    expect(autoPayoutBlock(base)).toBeNull();
+    expect(AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM).toBe(1);
+    expect(AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM).toBe(0.09);
+  });
+  it("freezes splitting: second 0.089 chunk in 24h exceeds account cap", () => {
+    expect(autoPayoutBlock({ ...base, amount: 0.089, account24h: 0.089, address24h: 0.089 }))
+      .toMatch(/account 24h/);
+  });
+  it("freezes multi-account farm to one address and global drain", () => {
+    expect(autoPayoutBlock({ ...base, amount: 0.089, address24h: 0.089 })).toMatch(/address 24h/);
+    expect(autoPayoutBlock({ ...base, amount: 0.089, global24h: 0.95 })).toMatch(/global 24h/);
+    expect(autoPayoutBlock({ ...base, globalSends24h: 100 })).toMatch(/send cap/);
+    expect(autoPayoutBlock({ ...base, accountSends24h: 3 })).toMatch(/repeat/);
+  });
+  it("stops auto-send when the pool is low and freezes dust", () => {
+    expect(autoPayoutBlock({ ...base, poolTotal: 0.04 })).toMatch(/pool low/);
+    expect(autoPayoutBlock({ ...base, paidOut: 9.99 })).toMatch(/pool low/);
+    expect(autoPayoutBlock({ ...base, amount: 0.001 })).toMatch(/minimum/);
   });
 });

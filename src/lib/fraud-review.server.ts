@@ -49,8 +49,8 @@ export function scoreReview(f: ReviewFacts): Review {
   else if (f.accountAgeHours < 24 && f.amount > 5) add(25, "حساب جديد (أقل من يوم) وبيسحب مبلغ كبير");
 
   // Same payout wallet shared by many accounts (multi-account farm).
-  if (f.sameWalletAccounts > 4) add(45, `نفس المحفظة مربوطة بـ ${f.sameWalletAccounts} حسابات`);
-  else if (f.sameWalletAccounts > 2) add(25, `نفس المحفظة مربوطة بـ ${f.sameWalletAccounts} حسابات`);
+  // >=3 freezes to owner review (release is one tap; drain is not).
+  if (f.sameWalletAccounts >= 3) add(50, `نفس المحفظة مربوطة بـ ${f.sameWalletAccounts} حسابات`);
 
   if (f.referralLoop) add(40, "حلقة إحالة: الداعي والمدعو بيدعوا بعض");
 
@@ -64,7 +64,7 @@ export function scoreReview(f: ReviewFacts): Review {
   if (lifetime > bound * 2 + 2) add(60, `السحب (${lifetime.toFixed(2)}) أكبر بكتير من أقصى كسب ممكن (${bound.toFixed(2)})`);
   else if (lifetime > bound * 1.5 + 1) add(30, `السحب (${lifetime.toFixed(2)}) أعلى من الكسب المتوقع (${bound.toFixed(2)})`);
 
-  if (f.withdrawalsLastDay >= 10) add(20, `${f.withdrawalsLastDay} طلبات سحب في يوم واحد`);
+  if (f.withdrawalsLastDay >= 5) add(30, `${f.withdrawalsLastDay} طلبات سحب في يوم واحد`);
 
   score = Math.min(100, score);
   return { score, reasons, verdict: score >= 50 ? "hold" : "approve" };
