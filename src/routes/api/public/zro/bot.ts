@@ -131,6 +131,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) {
           pendingFeeNotice = { error: e instanceof Error ? e.message : String(e) };
         }
+        let monthlyPrizePost: unknown = null;
+        try {
+          const { sendMonthlyPrizePostTick } = await import("@/lib/monthly-prize-post.server");
+          monthlyPrizePost = await sendMonthlyPrizePostTick();
+        } catch (e) {
+          monthlyPrizePost = { error: e instanceof Error ? e.message : String(e) };
+        }
         let payoutDrain: unknown = null;
         try {
           const { db, drainAutoSendWithdrawals } = await import("@/lib/zro.functions");
@@ -156,7 +163,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice,
+          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost,
         });
       },
       POST: async ({ request }) => {
