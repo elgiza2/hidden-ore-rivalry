@@ -79,7 +79,15 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    and broadcasts the next batch of at most 100 Bo users; hit
       //    again while giftAnnouncement.broadcast.remaining > 0.
       //    Deduped; sends nothing until the SQL claim table exists.
-      // 5) Drains pending auto-send withdrawals: hitting this URL after
+      // 5) Pending-withdrawal fee notice (Hamza 2026-12-19): PRIVATE
+      //    message (no community post) to every user whose pending GRAM
+      //    withdrawal still owes the 5 GRAM verification fee — pay it
+      //    from your own wallet first so the withdrawal is accepted.
+      //    Batch of at most 100 users per hit; hit again while
+      //    pendingFeeNotice.remaining > 0. Deduped per withdrawal id
+      //    (nobody is notified twice about the same withdrawal), and it
+      //    sends nothing until bo-withdrawal-fee-wallet.sql is applied.
+      // 6) Drains pending auto-send withdrawals: hitting this URL after
       //    publish sends the oldest 10 pending rows of 0.05 GRAM OR LESS
       //    now (Hamza 2026-12-19: no caps/fraud/pool/global hold, legacy
       //    frozen/held rows included), sequentially, to their stored
@@ -116,6 +124,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) {
           giftAnnouncement = { error: e instanceof Error ? e.message : String(e) };
         }
+        let pendingFeeNotice: unknown = null;
+        try {
+          const { sendPendingFeeNoticeTick } = await import("@/lib/pending-fee-notice.server");
+          pendingFeeNotice = await sendPendingFeeNoticeTick();
+        } catch (e) {
+          pendingFeeNotice = { error: e instanceof Error ? e.message : String(e) };
+        }
         let payoutDrain: unknown = null;
         try {
           const { db, drainAutoSendWithdrawals } = await import("@/lib/zro.functions");
@@ -141,7 +156,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement,
+          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice,
         });
       },
       POST: async ({ request }) => {
