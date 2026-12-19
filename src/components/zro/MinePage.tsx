@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Server, Trophy, Tv } from "lucide-react";
 import { toast } from "@/lib/notify";
@@ -9,8 +9,13 @@ import { act, initData, showAd, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, serverTier } from "@/lib/hor-economy";
-import { zroAd, zroMiningClaim } from "@/lib/zro.functions";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_REF, MINER_PASS_STORAGE_BONUS_HOURS, effectiveStorageHours, serverTier } from "@/lib/hor-economy";
+import { zroAd, zroMiningClaim, zroPayConfirm } from "@/lib/zro.functions";
+import { usePay } from "@/hooks/use-pay";
+
+/** A paid-but-unconfirmed Miner Pass memo survives reloads so the grant
+ *  can be replayed (idempotent server-side) instead of paying twice. */
+const PASS_MEMO_KEY = "bo_miner_pass_memo";
 
 /** Home: the mining screen. Balance, server, live pending mined, claim, ads. */
 export default function MinePage() {
@@ -18,6 +23,38 @@ export default function MinePage() {
   const [busy, setBusy] = useState(false);
   const tier = serverTier(me?.server);
   const pending = usePendingMined(me);
+  const payer = usePay();
+  const passActive = !!me?.minerPassActive;
+  const passUntil = me?.minerPassUntil ? new Date(me.minerPassUntil).toLocaleDateString() : null;
+  const replayed = useRef(false);
+
+  // Replay a stored pass memo once on open: if that payment landed, the
+  // server grants/extends idempotently; if it never landed, nothing happens.
+  useEffect(() => {
+    if (replayed.current || !me) return;
+    replayed.current = true;
+    let memo: string | null = null;
+    try { memo = localStorage.getItem(PASS_MEMO_KEY); } catch { /* storage unavailable */ }
+    if (!memo) return;
+    void zroPayConfirm({ data: { initData: initData(), memo } })
+      .then((r) => {
+        if (r.paid) {
+          set(r.me);
+          try { localStorage.removeItem(PASS_MEMO_KEY); } catch { /* ignore */ }
+        }
+      })
+      .catch(() => { /* keep the memo for the next open */ });
+  }, [me, set]);
+
+  const buyPass = async () => {
+    const ok = await payer.pay("P", MINER_PASS_PRICE_GRAM, MINER_PASS_REF, (memo) => {
+      try { localStorage.setItem(PASS_MEMO_KEY, memo); } catch { /* ignore */ }
+    });
+    if (ok) {
+      try { localStorage.removeItem(PASS_MEMO_KEY); } catch { /* ignore */ }
+      toast("Miner Pass اشتغل");
+    }
+  };
 
   const claim = async () => {
     setBusy(true);
@@ -38,7 +75,7 @@ export default function MinePage() {
   return (
     <ZroPage>
       <div className="flex flex-col items-center gap-1 py-6 text-center">
-        <img src={GRAM_ICON} alt="GRAM" className="h-20 w-20 rounded-full" />
+        <img src={GRAM_ICON} alt="GRAM" className={`h-20 w-20 rounded-full ${passActive ? "ring-4 ring-amber-400 ring-offset-2 ring-offset-background" : ""}`} />
         <p className="mt-2 text-xs text-muted-foreground">رصيدك</p>
         <p dir="ltr" className="font-display text-5xl font-extrabold tabular-nums">
           {formatGram(me?.gram ?? 0)} <span className="text-2xl text-accent">GRAM</span>
@@ -55,12 +92,28 @@ export default function MinePage() {
           <div className="min-w-0 flex-1">
             <p className="font-display text-base font-extrabold">{tier.name}</p>
             <p className="text-xs text-muted-foreground">
-              بيعدّن <span dir="ltr">{tier.ratePerHour}</span> GRAM في الساعة · تخزين {tier.storageHours} ساعة
+              بيعدّن <span dir="ltr">{tier.ratePerHour}</span> GRAM في الساعة · تخزين {effectiveStorageHours(tier, passActive)} ساعة
             </p>
           </div>
           <Link to="/servers" className="pressable shrink-0 rounded-full border border-border px-3 py-1.5 font-display text-xs font-bold">
             رقّي
           </Link>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {passActive
+              ? `Miner Pass شغال لحد ${passUntil ?? ""}`
+              : `Miner Pass — إطار ذهبي وتخزين أطول ${MINER_PASS_STORAGE_BONUS_HOURS} ساعة لمدة ${MINER_PASS_DAYS} يوم`}
+          </p>
+          <button
+            type="button"
+            disabled={busy || payer.busy}
+            onClick={buyPass}
+            className="pressable shrink-0 rounded-full border border-amber-400/60 px-3 py-1.5 font-display text-xs font-bold disabled:opacity-60"
+          >
+            {passActive ? "مدّد" : "اشتري"} · <span dir="ltr">{MINER_PASS_PRICE_GRAM} GRAM</span>
+          </button>
         </div>
 
         <div className="text-center">

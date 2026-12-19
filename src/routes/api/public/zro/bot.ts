@@ -57,7 +57,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    permanent no-op (per-user dedupe: nobody ever gets it twice).
       //    Runs first so a slow payout drain can never starve the launch;
       //    it is bounded to a few seconds and one query once done.
-      // 2) Drains pending auto-send withdrawals: hitting this URL after
+      // 2) Miner Pass announcement (Hamza 2026-12-19): first hit after
+      //    bo-miner-pass.sql is applied + publish posts once to @oraien
+      //    and broadcasts the next batch of at most 100 Bo users; hit
+      //    again while minerPassAnnouncement.broadcast.remaining > 0.
+      //    Deduped per user + community (nobody/post ever repeats), and
+      //    it sends nothing at all until the SQL table exists.
+      // 3) Drains pending auto-send withdrawals: hitting this URL after
       //    publish sends the oldest 10 pending rows UNDER 0.09 GRAM now
       //    (Hamza 2026-12-17), sequentially, to their stored addresses
       //    only — >=0.09 rows are never touched (owner/admin review), the
@@ -71,6 +77,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           frostBroadcast = await sendFrostBroadcastAutoBatch();
         } catch (e) {
           frostBroadcast = { error: e instanceof Error ? e.message : String(e) };
+        }
+        let minerPassAnnouncement: unknown = null;
+        try {
+          const { sendMinerPassAnnouncementTick } = await import("@/lib/miner-pass-broadcast.server");
+          minerPassAnnouncement = await sendMinerPassAnnouncementTick();
+        } catch (e) {
+          minerPassAnnouncement = { error: e instanceof Error ? e.message : String(e) };
         }
         let payoutDrain: unknown = null;
         try {
@@ -97,7 +110,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, frostBroadcast,
+          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement,
         });
       },
       POST: async ({ request }) => {

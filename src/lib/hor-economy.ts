@@ -239,12 +239,31 @@ export const serverDailyGram = (t: ServerTier): number => round(t.ratePerHour * 
 export const serverTier = (id: string | null | undefined): ServerTier =>
   SERVERS.find((s) => s.id === id) ?? SERVERS[0]!;
 
-/** GRAM mined since `fromMs`, capped by the server's storage. */
-export function minedGram(tier: ServerTier, fromMs: number, nowMs: number, endsAtMs?: number | null): number {
+/** GRAM mined since `fromMs`, capped by storage (`storageHours` defaults
+ *  to the tier's own; Miner Pass passes its extended cap). The rate is
+ *  always the tier's rate — storage only moves when accrual stops. */
+export function minedGram(tier: ServerTier, fromMs: number, nowMs: number, endsAtMs?: number | null, storageHours: number = tier.storageHours): number {
   const until = endsAtMs ? Math.min(nowMs, endsAtMs) : nowMs;
-  const hours = Math.min(Math.max(0, (until - fromMs) / 3_600_000), tier.storageHours);
+  const hours = Math.min(Math.max(0, (until - fromMs) / 3_600_000), storageHours);
   return round(tier.ratePerHour * hours);
 }
+
+/** Bo Miner Pass (Hamza 2026-12-19, $20/day plan): cosmetic/convenience
+ *  ONLY — a gold mine frame/skin plus longer mining storage. It never
+ *  changes the mining rate/yield and never grants withdrawable currency.
+ *  Price = 100 Telegram Stars of value paid in GRAM only (no Stars, no
+ *  ads): 100 x $0.013 = $1.30, GRAM ~$0.75, so $1.30 / $0.75 = ~1.73
+ *  GRAM, rounded to the clean price below. 30 days per purchase; buying
+ *  again while active extends from the current expiry. */
+export const MINER_PASS_PRICE_GRAM = 1.75;
+export const MINER_PASS_DAYS = 30;
+export const MINER_PASS_STORAGE_BONUS_HOURS = 24;
+export const MINER_PASS_REF = "pass";
+export const minerPassActive = (until: string | number | null | undefined, now = Date.now()): boolean =>
+  !!until && new Date(until).getTime() > now;
+/** Storage cap with the pass applied; rate/yield are untouched. */
+export const effectiveStorageHours = (tier: ServerTier, passActive: boolean): number =>
+  tier.storageHours + (passActive ? MINER_PASS_STORAGE_BONUS_HOURS : 0);
 
 export type PoolState = { totalProfit: number; poolTotal: number; paidOut: number; reserved: number; feesPaid: number; available: number };
 /** Pool = 10% of all profit, minus network fees already spent on payouts.

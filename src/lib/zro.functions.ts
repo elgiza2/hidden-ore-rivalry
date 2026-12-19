@@ -15,7 +15,7 @@ import {
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, autoPayoutBlock, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -88,6 +88,15 @@ async function loadUser(initData: string) {
     Object.assign(row, profile);
   }
   const { data: adminRow } = await sb.from("hor_admins").select("tg_id").eq("tg_id", user.id).maybeSingle();
+  // Miner Pass entitlement (bo-miner-pass.sql). A missing table (SQL not
+  // applied yet) reads as no pass instead of breaking every screen; the
+  // purchase grant itself fails closed and retries via confirm replay.
+  let passUntil: string | null = null;
+  try {
+    const passRes = await tbl(sb, "hor_miner_pass").select("expires_at").eq("tg_id", user.id).maybeSingle();
+    if (!passRes.error) passUntil = (passRes.data as Row | null)?.expires_at ?? null;
+  } catch { /* pre-SQL: no pass */ }
+  (row as Row)._minerPassUntil = passUntil;
   (row as Row)._verificationExempt = isVerificationExempt(user.id, user.username ?? row.username, OWNER_TG_IDS, OWNER_USERNAMES, adminRow ? [user.id] : []);
   // Timed BOOST/TURBO servers mine 7 days from purchase only: the end is
   // derived from the latest server payment (no schema change needed).
@@ -119,7 +128,9 @@ function dto(r: Row) {
     wallet: (r.wallet_address as string | null) ?? null,
     tgId: Number(r.tg_id),
     server: tier.id,
-    mined: (r.verified || r._verificationExempt) && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null) : 0,
+    mined: (r.verified || r._verificationExempt) && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null, effectiveStorageHours(tier, minerPassActive(r._minerPassUntil))) : 0,
+    minerPassActive: minerPassActive(r._minerPassUntil),
+    minerPassUntil: (r._minerPassUntil as string | null) ?? null,
     serverEndsAt: (r._serverEndsAt as number | null) ?? null,
     adMilestone: milestoneProgress(Number(r.ads_watched ?? 0)),
   };
@@ -315,7 +326,8 @@ export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator(
     const { sb, row } = await loadUser(data.initData);
     needVerified(row);
     const endsAt = (row._serverEndsAt as number | null) ?? null;
-    const mined = row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), endsAt) : 0;
+    const claimTier = serverTier(row.mining_server);
+    const mined = row.mining_from ? minedGram(claimTier, new Date(row.mining_from).getTime(), Date.now(), endsAt, effectiveStorageHours(claimTier, minerPassActive(row._minerPassUntil))) : 0;
     const expired = isTimedServer((row as Row).mining_server) && !!endsAt && Date.now() >= endsAt;
     if (!(mined > 0) && !expired) throw new Error("لسه مفيش تعدين يتجمع");
     // After its 7 days a timed server reverts to the free starter server.
@@ -1023,9 +1035,14 @@ async function paidOnChain(memo: string, minTon: number) {
 }
 
 /** Price in GRAM for each thing bought straight from the player's wallet.
- *  V = activation, S = mining server, T = task listing. Nothing else. */
+ *  V = activation, S = mining server, T = task listing, C = contest
+ *  entry, P = Miner Pass (cosmetic/storage only). Nothing else. */
 function payPrice(kind: string, ref: string): number {
   if (kind === "V") return VERIFY_FEE_GRAM;
+  if (kind === "P") {
+    if (ref !== MINER_PASS_REF) throw new Error("دفع غير معروف");
+    return MINER_PASS_PRICE_GRAM;
+  }
   if (kind === "T") return TASK_LISTING_GRAM;
   if (kind === "C") {
     if (ref !== PAID_CONTEST_REF) throw new Error("دفع غير معروف");
@@ -1114,12 +1131,13 @@ async function notifyOwners(html: string, replyMarkup?: unknown) {
 /**
  * Called right after the wallet sends GRAM. Looks for the transfer on the TON chain
  * (comment = memo) and applies it once; returns { paid:false } until it lands.
- * Memo: GRAM-<kind>-<ref>-<tg>-<nonce>, kind V/S/T/C (C = paid contest entry).
+ * Memo: GRAM-<kind>-<ref>-<tg>-<nonce>, kind V/S/T/C/P (C = paid contest
+ * entry, P = Miner Pass).
  */
 export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ memo: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    const m = /^GRAM-([VSTC])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
+    const m = /^GRAM-([VSTCP])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
     if (!m || Number(m[3]) !== Number(row.tg_id)) throw new Error("دفع غير صالح");
     const [, kind, ref] = m as unknown as [string, string, string];
     const amount = payPrice(kind, ref);
@@ -1131,9 +1149,11 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
       const ins = await sb.from("hor_payments").insert({ memo: data.memo, tg_id: row.tg_id, kind, ref, amount });
       if (ins.error) firstTime = false; // parallel confirm won; fall through to idempotent apply
     }
+    if (firstTime || kind === "P") {
+      await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "C" ? "contest-entry" : kind === "P" ? "miner-pass" : "task-listing", amount, Number(row.tg_id), data.memo);
+    }
     if (firstTime) {
-      await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "C" ? "contest-entry" : "task-listing", amount, Number(row.tg_id), data.memo);
-      const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing", C:"Contest entry" };
+      const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing", C:"Contest entry", P:"Miner Pass" };
       await notifyOwners(`💎 <b>Bo payment</b>\n${LABEL[kind] ?? kind}${ref ? ` ${ref}` : ""} · <b>${amount} GRAM (TON)</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
     }
     // Apply effects idempotently even on a seen memo: a crash/race after
@@ -1160,10 +1180,23 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
         if (latest?.memo !== data.memo) return { paid: true, me: dto(row) };
       }
       // Buying a server first claims whatever the old one mined.
-      const mined = row.verified && row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null) : 0;
+      const oldTier = serverTier(row.mining_server);
+      const mined = row.verified && row.mining_from ? minedGram(oldTier, new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null, effectiveStorageHours(oldTier, minerPassActive(row._minerPassUntil))) : 0;
       patch = { mining_server: ref, mining_from: (row.verified || row._verificationExempt) ? new Date().toISOString() : null, gram: round(Number(row.gram) + mined) };
     }
+    if (kind === "P") {
+      // Atomic, idempotent grant (bo-miner-pass.sql): the memo is the grant
+      // PK, so replaying this confirm can never extend twice, and buying
+      // again with a new payment extends from the current expiry. If the
+      // SQL is not applied yet this throws and the client's confirm polling
+      // (or a later replay of the same memo) retries — never a silent
+      // paid-but-not-granted pass.
+      const grant = await (sb as any).rpc("hor_grant_miner_pass", { _memo: data.memo, _tg: Number(row.tg_id), _days: MINER_PASS_DAYS });
+      if (grant.error) throw new Error("الدفع وصل، وهنفعّل Miner Pass — جرب تاني كمان شوية");
+      row._minerPassUntil = grant.data ?? row._minerPassUntil;
+    }
     const saved = Object.keys(patch).length ? await save(sb, row, patch as Row) : row;
+    saved._minerPassUntil = row._minerPassUntil ?? null;
     if (kind === "S") saved._serverEndsAt = isTimedServer(ref) ? timedServerEndsAt(Date.now()) : null;
     return { paid: true, me: dto(saved) };
   });

@@ -1198,5 +1198,15 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "مستخدم.": {"en": "users.", "ru": "пользователей.", "fa": "کاربر."},
  "ادفع رسوم التوثيق 0.05 GRAM عشان تبدأ التعدين": {"en": "Pay the 0.05 GRAM verification fee to start mining", "ru": "Оплатите проверку 0.05 GRAM, чтобы начать майнинг", "fa": "برای شروع استخراج هزینه تأیید 0.05 GRAM را پرداخت کنید"},
  "رسوم توثيق مرة واحدة من محفظتك، وبعدها التعدين يبدأ. باقي التطبيق شغال عادي.": {"en": "One-time verification fee from your wallet, then mining starts. The rest of the app works normally.", "ru": "Разовая плата за проверку с вашего кошелька, затем начнётся майнинг. Остальное приложение работает как обычно.", "fa": "هزینه تأیید یک‌باره از کیف پول شما، سپس استخراج شروع می‌شود. بقیه برنامه عادی کار می‌کند."},
+ "Miner Pass شغال لحد ": {"en": "Miner Pass active until ", "ru": "Miner Pass активен до ", "fa": "Miner Pass تا این تاریخ فعال است: "},
+ "Miner Pass — إطار ذهبي وتخزين أطول ": {"en": "Miner Pass — gold frame and ", "ru": "Miner Pass — золотая рамка и ", "fa": "Miner Pass — قاب طلایی و "},
+ " ساعة لمدة ": {"en": "h longer storage for ", "ru": " ч. дополнительного хранилища на ", "fa": " ساعت ذخیره بیشتر برای "},
+ "اشتري": {"en": "Buy", "ru": "Купить", "fa": "خرید"},
+ "مدّد": {"en": "Extend", "ru": "Продлить", "fa": "تمدید"},
+ "Miner Pass اشتغل": {"en": "Miner Pass is active", "ru": "Miner Pass активен", "fa": "Miner Pass فعال شد"},
+ "الدفع وصل، وهنفعّل Miner Pass — جرب تاني كمان شوية": {"en": "Payment received — we will activate your Miner Pass, try again shortly", "ru": "Оплата получена — активируем Miner Pass, попробуйте чуть позже", "fa": "پرداخت رسید — Miner Pass را فعال می‌کنیم، کمی بعد دوباره تلاش کنید"},
+ "Miner Pass شغال لحد": {"en": "Miner Pass active until", "ru": "Miner Pass активен до", "fa": "Miner Pass تا این تاریخ فعال است:"},
+ "Miner Pass — إطار ذهبي وتخزين أطول": {"en": "Miner Pass — gold frame and longer storage", "ru": "Miner Pass — золотая рамка и дополнительное хранилище", "fa": "Miner Pass — قاب طلایی و ذخیره بیشتر"},
+ "ساعة لمدة": {"en": "h storage for", "ru": "ч. хранилища на", "fa": "ساعت ذخیره برای"},
 };
 export default DICT;
