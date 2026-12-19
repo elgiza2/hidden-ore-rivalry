@@ -1279,3 +1279,16 @@ export const zroPaidContest = createServerFn({ method: "POST" }).inputValidator(
       board: anonymousPaidContestBoard(board, tg),
     };
   });
+
+/** Referral contest (Hamza 2026-12-19): 2-day window from activation,
+ *  top referrer by verified + active referrals wins 100 GRAM (ties split
+ *  equally). Clean leaderboard data only; available=false before the
+ *  contest is activated (SQL + announcement tick) so the UI hides it.
+ *  Prize payout is owner-funded and owner-approved, never automatic —
+ *  see referral-contest.server.ts. */
+export const zroReferralContest = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    const { tg } = await loadUser(data.initData);
+    const { referralContestState } = await import("./referral-contest.server");
+    return referralContestState(tg);
+  });

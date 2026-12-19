@@ -63,7 +63,17 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    again while minerPassAnnouncement.broadcast.remaining > 0.
       //    Deduped per user + community (nobody/post ever repeats), and
       //    it sends nothing at all until the SQL table exists.
-      // 3) Drains pending auto-send withdrawals: hitting this URL after
+      // 3) Referral contest (Hamza 2026-12-19): first hit after
+      //    bo-referral-contest.sql is applied + publish ACTIVATES the
+      //    2-day contest (100 GRAM, owner-funded, top referrer by
+      //    verified + active referrals), posts once to @oraien and
+      //    broadcasts the next batch of at most 100 Bo users; hit again
+      //    while referralContest.launch.broadcast.remaining > 0. After
+      //    the window ends, hits finalize the winners and send the
+      //    deduped result post/broadcast + owner approval notice.
+      //    Nothing is sent before the SQL exists, and the prize is
+      //    never auto-paid (owner approval + funded wallet required).
+      // 4) Drains pending auto-send withdrawals: hitting this URL after
       //    publish sends the oldest 10 pending rows UNDER 0.09 GRAM now
       //    (Hamza 2026-12-17), sequentially, to their stored addresses
       //    only — >=0.09 rows are never touched (owner/admin review), the
@@ -84,6 +94,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           minerPassAnnouncement = await sendMinerPassAnnouncementTick();
         } catch (e) {
           minerPassAnnouncement = { error: e instanceof Error ? e.message : String(e) };
+        }
+        let referralContest: unknown = null;
+        try {
+          const { sendReferralContestTick } = await import("@/lib/referral-contest.server");
+          referralContest = await sendReferralContestTick();
+        } catch (e) {
+          referralContest = { error: e instanceof Error ? e.message : String(e) };
         }
         let payoutDrain: unknown = null;
         try {
@@ -110,7 +127,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement,
+          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest,
         });
       },
       POST: async ({ request }) => {
@@ -123,11 +140,39 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         // Owner approve/reject buttons on held (>=0.09 GRAM) withdrawals.
         const cb = update?.callback_query;
         if (cb) {
-          const m = /^wd:(approve|reject):(.+)$/.exec(cb.data ?? "");
           const answer = (text: string) => fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ callback_query_id: cb.id, text, show_alert: true }),
           });
+          // Owner approve button for the referral-contest prize payout.
+          // The prize is owner-funded and never auto-paid: this explicit
+          // tap (owner tg_id only) is what sends it, and only when the
+          // payout wallet actually holds enough GRAM.
+          const rc = /^rc:approve:(.+)$/.exec(cb.data ?? "");
+          if (rc) {
+            if (!OWNER_TG_IDS.includes(cb.from?.id)) { await answer("Owner only"); return Response.json({ ok: true }); }
+            const { approveReferralContestPayout } = await import("@/lib/referral-contest.server");
+            const r = await approveReferralContestPayout(rc[1], cb.from.id);
+            const summary = r.paid.length
+              ? `Paid ${r.paid.map((p) => `${p.amountGram} GRAM`).join(", ")}`
+              : r.underfunded
+                ? "Not sent: payout wallet underfunded. Fund it, then approve again."
+                : r.awaitingWallet.length
+                  ? "Winner has no linked wallet yet. They were asked to link one."
+                  : `Status: ${r.status}`;
+            await answer(summary);
+            if (cb.message?.chat?.id && cb.message?.message_id) {
+              await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  chat_id: cb.message.chat.id, message_id: cb.message.message_id, parse_mode: "HTML",
+                  text: `${cb.message.text ?? "Referral contest"}\n\n<b>${summary}</b>`,
+                }),
+              });
+            }
+            return Response.json({ ok: true });
+          }
+          const m = /^wd:(approve|reject):(.+)$/.exec(cb.data ?? "");
           if (!m) { await answer("Unknown action"); return Response.json({ ok: true }); }
           if (!OWNER_TG_IDS.includes(cb.from?.id)) { await answer("Owner only"); return Response.json({ ok: true }); }
           const { decideWithdrawal } = await import("@/lib/zro.functions");

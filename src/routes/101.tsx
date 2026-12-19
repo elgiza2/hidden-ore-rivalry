@@ -6,7 +6,7 @@ import ZroPage, { Section } from "@/components/zro/ZroPage";
 import { act, initData } from "@/hooks/use-zro";
 import { toast } from "@/lib/notify";
 import { t } from "@/lib/i18n";
-import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks, adminProfitPost, adminTestChannelPost, adminFrostBroadcast } from "@/lib/zro-admin.functions";
+import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks, adminProfitPost, adminTestChannelPost, adminFrostBroadcast, adminReferralContest, adminReferralContestApprove } from "@/lib/zro-admin.functions";
 
 export const Route = createFileRoute("/101")({
   component: AdminPage,
@@ -30,7 +30,7 @@ function AdminPage() {
   return (
     <ZroPage>
       <p dir="ltr" className="pb-1 text-center text-[11px] text-muted-foreground">Bo admin · {me.data.version}</p>
-      {me.data.role === "owner" && <><Stats /><Pool /></>}
+      {me.data.role === "owner" && <><Stats /><ReferralContest /><Pool /></>}
       <Tasks />
     </ZroPage>
   );
@@ -149,6 +149,62 @@ function Tasks() {
             <button type="button" aria-label="مسح" onClick={() => del(t.id)} className="pressable p-1 text-destructive"><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
+      </div>
+    </Section>
+  );
+}
+
+/** Referral contest: 2-day window, 100 GRAM OWNER-FUNDED liability
+ *  (never pool money, never auto-paid). Approve here or from the owner
+ *  Telegram DM after funding the payout wallet. */
+function ReferralContest() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["hor-admin-referral-contest"], queryFn: () => adminReferralContest({ data: { initData: initData() } }), refetchInterval: 30_000 });
+  const [busy, setBusy] = useState(false);
+  const d = q.data;
+  if (!d?.available || !d.contest) return null;
+  const c = d.contest;
+  const unpaid = d.winners.filter((w: any) => w.status !== "paid");
+  const approve = async () => {
+    if (!confirm(`Approve the referral contest payout? This sends ${unpaid.reduce((a: number, w: any) => a + w.amountGram, 0)} GRAM of OWNER money from the payout wallet. Fund the wallet first — if it does not hold enough, nothing is sent.`)) return;
+    setBusy(true);
+    const r = await act(() => adminReferralContestApprove({ data: { initData: initData(), contestId: c.id } }));
+    setBusy(false);
+    qc.invalidateQueries({ queryKey: ["hor-admin-referral-contest"] });
+    if (r) toast[r.ok ? "success" : "error"](
+      r.paid.length ? `Paid ${r.paid.map((p: any) => `${p.amountGram} GRAM`).join(", ")}`
+        : r.underfunded ? "Not sent: payout wallet underfunded. Fund it, then approve again."
+        : r.awaitingWallet.length ? "Winner has no linked wallet yet."
+        : `Status: ${r.status}`,
+    );
+  };
+  return (
+    <Section title="Referral contest — 100 GRAM">
+      <div dir="ltr" className="flex flex-col gap-2 text-start">
+        <p className="text-xs font-bold text-destructive">
+          Owner-funded liability: {c.liabilityGram} GRAM. Not paid from the payout pool. Never auto-paid — your approval plus a funded payout wallet are required.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Status: <b>{c.status}</b> · {c.startsAt} to {c.endsAt}
+        </p>
+        {d.board.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Leaderboard: {d.board.map((b: any) => `#${b.rank} ${b.name} (${b.score})`).join(" · ")}
+          </p>
+        )}
+        {d.winners.map((w: any) => (
+          <p key={w.id} className="text-xs">
+            <b>{w.name}</b> · {w.score} referrals · <b>{w.amountGram} GRAM</b> · {w.status}
+            {w.wallet ? ` · ${w.wallet}` : " · no wallet linked"}
+            {w.payoutError ? ` · ${w.payoutError}` : ""}
+          </p>
+        ))}
+        {unpaid.length > 0 && (
+          <button type="button" onClick={approve} disabled={busy}
+            className="btn-glossy btn-success pressable mt-1 rounded-full px-4 py-2 font-display text-sm font-bold disabled:opacity-50">
+            Approve and pay winners (owner-funded)
+          </button>
+        )}
       </div>
     </Section>
   );

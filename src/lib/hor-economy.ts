@@ -165,6 +165,18 @@ export function contestTicketsEarned(inviteePaidIds: Iterable<number | string>, 
 export const contestTicketsAvailable = (earned: number, redeemed: number): number =>
   Math.max(0, Math.trunc(earned) - Math.max(0, Math.trunc(redeemed)));
 
+/** Referral contest (Hamza 2026-12-19): a single 2-day window that starts
+ *  at activation (first announcement tick after bo-referral-contest.sql is
+ *  applied and the build is published). The top referrer by verified +
+ *  active referrals inside the window wins the fixed prize below; ties at
+ *  the top split it equally. OWNER-FUNDED liability: the prize is NOT paid
+ *  from the internal payout pool and is never auto-paid — the owner must
+ *  fund the payout wallet and explicitly approve the payout first
+ *  (src/lib/referral-contest.server.ts). */
+export const REFERRAL_CONTEST_PRIZE_GRAM = 100;
+export const REFERRAL_CONTEST_DAYS = 2;
+export const REFERRAL_CONTEST_WINDOW_MS = REFERRAL_CONTEST_DAYS * 86_400_000;
+
 /** Price of listing your own task for 24 hours, in GRAM. */
 export const TASK_LISTING_GRAM = 1;
 

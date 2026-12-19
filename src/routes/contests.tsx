@@ -6,7 +6,7 @@ import ZroPage from "@/components/zro/ZroPage";
 import { initData } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { CONTEST_SPLIT, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF } from "@/lib/hor-economy";
-import { zroContests, zroPaidContest, zroUseContestTicket } from "@/lib/zro.functions";
+import { zroContests, zroPaidContest, zroReferralContest, zroUseContestTicket } from "@/lib/zro.functions";
 import { usePay } from "@/hooks/use-pay";
 import { toast } from "@/lib/notify";
 
@@ -135,6 +135,77 @@ function PaidContestCard() {
   );
 }
 
+/** Referral contest: 2-day window from activation, top referrer by
+ *  verified + active referrals wins 100 GRAM (ties split equally).
+ *  Clean plain leaderboard — no extra cards or boxes. Hidden entirely
+ *  until the contest is activated. */
+function ReferralContestSection() {
+  const q = useQuery({ queryKey: ["hor-referral-contest"], queryFn: () => zroReferralContest({ data: { initData: initData() } }) });
+  const c = q.data;
+  const left = useCountdown(c?.endsAt ?? undefined, true);
+  if (!c?.available) return null;
+  const ended = !c.active;
+  const share = () => {
+    const tgId = (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "";
+    const link = `https://t.me/Ceyominibot?startapp=ref_${tgId}`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Bo, mine GRAM, and help me win the 100 GRAM referral contest")}`;
+    const tg = (window as any).Telegram?.WebApp;
+    if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
+  };
+  return (
+    <section dir="ltr" className="flex flex-col gap-3 px-1 py-2">
+      <div className="flex flex-col items-center gap-1 text-center">
+        <h2 className="font-display text-2xl font-extrabold leading-tight">
+          Referral Contest · Win <span dir="ltr">{c.prizeGram} GRAM</span>
+        </h2>
+        <p className="text-sm font-semibold text-muted-foreground">
+          Top referrer in 2 days wins. A referral counts when your friend pays verification and stays active. Ties split the prize equally.
+        </p>
+        <p className="flex items-center gap-1.5 font-display text-sm font-bold">
+          <Timer className="h-4 w-4" /> {ended ? "Contest ended" : `${left} left`}
+          <span className="text-muted-foreground">· Your score {c.myScore}{c.myRank ? ` · rank #${c.myRank}` : ""}</span>
+        </p>
+      </div>
+      {ended && c.winners.length > 0 && (
+        <p className="text-center font-display text-sm font-extrabold">
+          {c.winners.map((w) => `${w.name}${w.me ? " (you)" : ""} — ${w.amountGram} GRAM`).join(" · ")}
+        </p>
+      )}
+      {ended && c.winners.length === 0 && (
+        <p className="text-center text-sm font-semibold text-muted-foreground">No verified and active referrals were counted, so there is no winner.</p>
+      )}
+      {!ended && (
+        <button type="button" onClick={share}
+          className="btn-glossy btn-invite pressable flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 font-display text-lg font-extrabold">
+          <Share2 className="h-6 w-6" /> Invite friends
+        </button>
+      )}
+      <div className="flex flex-col divide-y divide-border">
+        {c.board.length === 0 && (
+          <p className="py-3 text-center text-sm text-muted-foreground">No counted referrals yet. Be the first.</p>
+        )}
+        {c.board.map((b) => (
+          <div key={b.rank} className={`flex items-center gap-3 px-1 py-2.5 ${b.me ? "font-extrabold" : ""}`}>
+            <span className="w-6 shrink-0 text-center font-display text-sm font-extrabold tabular-nums">{b.rank}</span>
+            {b.photo ? (
+              <img src={b.photo} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" loading="lazy" />
+            ) : (
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/20 font-display text-sm font-extrabold">
+                {(b.name.replace(/^@/, "").trim()[0] ?? "?").toUpperCase()}
+              </span>
+            )}
+            <span className="min-w-0 flex-1 truncate font-display text-sm font-bold">{b.name}{b.me ? " (you)" : ""}</span>
+            <span className="shrink-0 text-end">
+              <span dir="ltr" className="font-display text-sm font-extrabold tabular-nums">{b.score}</span>
+              <span className="block text-[10px] leading-none text-muted-foreground">verified + active</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function ContestsPage() {
   const q = useQuery({ queryKey: ["hor-contests"], queryFn: () => zroContests({ data: { initData: initData() } }) });
   const contests = q.data ?? [];
@@ -158,6 +229,8 @@ function ContestsPage() {
           </p>
         )}
       </div>
+
+      <ReferralContestSection />
 
       <PaidContestCard />
 

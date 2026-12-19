@@ -215,3 +215,24 @@ export const adminFrostBroadcast = createServerFn({ method: "POST" })
     const offset = Math.max(0, Math.floor(Number(data.offset) || 0));
     return sendFrostBroadcastChunk(offset, 150);
   });
+
+/** Referral contest owner state for /101: window, leaderboard, winners
+ *  and the owner-funded liability flag. */
+export const adminReferralContest = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
+  .handler(async ({ data }) => {
+    await need(data.initData, "owner");
+    const { referralContestAdminState } = await import("./referral-contest.server");
+    return referralContestAdminState();
+  });
+
+/** Owner approval for the referral-contest prize payout. This is the
+ *  only path that sends prize money: the server first verifies the
+ *  payout wallet holds enough owner-funded GRAM for every payable
+ *  winner plus fees, and sends nothing when it does not. */
+export const adminReferralContestApprove = createServerFn({ method: "POST" })
+  .inputValidator((i: Input & { contestId: string }) => i)
+  .handler(async ({ data }) => {
+    const me = await need(data.initData, "owner");
+    const { approveReferralContestPayout } = await import("./referral-contest.server");
+    return approveReferralContestPayout(String(data.contestId), me.tg);
+  });
