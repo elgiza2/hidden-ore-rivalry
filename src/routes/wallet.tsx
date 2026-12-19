@@ -8,7 +8,7 @@ import ActivationCard from "@/components/zro/ActivationCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
+import { zroAttachWithdrawalFee, zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
 import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
 import { usePay } from "@/hooks/use-pay";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
@@ -35,7 +35,7 @@ function WalletPage() {
   const [sheet, setSheet] = useState(false);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<Array<{ id: string; amount: number; feeGram: number; status: string; reason: string | null; createdAt: string; txHash: string | null }>>([]);
+  const [history, setHistory] = useState<Array<{ id: string; amount: number; feeGram: number; feePaid: boolean; status: string; reason: string | null; createdAt: string; txHash: string | null }>>([]);
 
   const loadHistory = () => {
     act(() => zroWithdrawals({ data: { initData: initData() } })).then((rows) => rows && setHistory(rows));
@@ -146,6 +146,9 @@ function WalletPage() {
                   <span className={`rounded-full px-2.5 py-1 font-display text-[11px] font-bold ${w.status === "paid" ? "bg-accent/15 text-accent" : w.status === "rejected" ? "bg-destructive/15 text-destructive" : "bg-foreground/10 text-muted-foreground"}`}>
                     {label}
                   </span>
+                  {w.status === "pending" && !w.feePaid && (
+                    <button type="button" className="text-[11px] font-bold text-accent underline" onClick={async () => { let memo=""; const ok=await pay("W", WITHDRAWAL_FEE_GRAM, "", (m)=>{memo=m;}); if(ok){ await act(()=>zroAttachWithdrawalFee({data:{initData:initData(),id:w.id,feeMemo:memo}})); loadHistory(); } }}>ادفع رسوم السحب {WITHDRAWAL_FEE_GRAM} GRAM من محفظتك</button>
+                  )}
                   {w.status === "paid" && w.txHash && (
                     <a href={`https://tonviewer.com/transaction/${w.txHash}`} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-accent underline">
                       رابط المعاملة

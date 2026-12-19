@@ -687,6 +687,9 @@ export async function postWithdrawalProof(sb: Sb, id: string, tg: number | null,
   }
 }
 
+export function withdrawalFeePaid(w: Row): boolean {
+  return withdrawalFeeSourceOf(w) === "wallet" && !!(w.fee_memo || /withdrawal_fee_wallet:/.test(String(w.risk_reasons ?? "")));
+}
 export type PayoutTry = { paid: boolean; skipped?: string };
 /** Send one pending withdrawal, or explain the skip in payout_error.
     <=0.05 GRAM: sent unconditionally — caps (account/address/global),
@@ -731,6 +734,12 @@ async function tryAutoPayoutInner(
   // lose the amount. Creation flips it to approve/owner_hold right after.
   if (w.review_verdict === "checking")
     return { paid: false, skipped: "processing: withdrawal creation in flight" };
+  const { data: feeRow } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", w.id).maybeSingle();
+  if (!feeRow || !withdrawalFeePaid(feeRow)) {
+    const reason = "held: user must pay 5 GRAM withdrawal fee from own wallet first";
+    await logPayoutSkip(sb, w.id, reason);
+    return { paid: false, skipped: reason };
+  }
   const ownerOwn = w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id));
   // Explicit owner action (Telegram approve / /101 admin retry) and the
   // owner's own withdrawals send at any amount.
@@ -852,7 +861,7 @@ export const zroWithdrawals = createServerFn({ method: "POST" }).inputValidator(
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
     let { data: rows, error: rowsError } = await (sb.from("hor_withdrawals") as any)
-      .select("id,amount,fee_gram,status,created_at,tx_hash,review_verdict,risk_reasons")
+      .select("id,amount,fee_gram,fee_source,fee_memo,status,created_at,tx_hash,review_verdict,risk_reasons")
       .eq("tg_id", tg).eq("coin", "gram")
       .order("created_at", { ascending: false }).limit(50);
     if (rowsError) { // fee_gram not migrated yet
@@ -864,12 +873,30 @@ export const zroWithdrawals = createServerFn({ method: "POST" }).inputValidator(
     return (rows ?? []).map((w: Row) => ({
       id: w.id as string,
       amount: Number(w.amount),
-      feeGram: withdrawalFeeOf(w),
+      feeGram: withdrawalFeeOf(w), feePaid: withdrawalFeePaid(w),
       status: w.status as string,
       reason: w.status === "pending" && !isAutoSendWithdrawal(Number(w.amount)) && w.review_verdict && w.review_verdict !== "approve" ? "review" : null,
       createdAt: w.created_at as string,
       txHash: (w.tx_hash as string | null) ?? null,
     }));
+  });
+
+export const zroAttachWithdrawalFee = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ id: string; feeMemo: string }>(i))
+  .handler(async ({ data }) => {
+    const { sb, row } = await loadUser(data.initData);
+    const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", data.id).eq("tg_id", row.tg_id).eq("status", "pending").maybeSingle();
+    if (!w) throw new Error("طلب السحب مش موجود");
+    if (withdrawalFeePaid(w)) return { ok: true, already: true };
+    const feeMemo = String(data.feeMemo ?? "");
+    if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("ادفع رسوم السحب 5 GRAM من محفظتك الأول");
+    const { data: pay } = await sb.from("hor_payments").select("memo,tg_id,kind,ref,amount").eq("memo", feeMemo).maybeSingle();
+    if (!pay || pay.kind !== "W" || Number(pay.tg_id) !== Number(row.tg_id) || Number(pay.amount) < WITHDRAWAL_FEE_GRAM || pay.ref) throw new Error("رسوم السحب مش مؤكدة أو اتستخدمت");
+    const { data: claim } = await sb.from("hor_payments").update({ ref: w.id } as any).eq("memo", feeMemo).eq("ref", "").select("memo");
+    if (!claim?.length) throw new Error("رسوم السحب اتستخدمت قبل كده");
+    let upd = await (sb.from("hor_withdrawals") as any).update({ fee_gram: WITHDRAWAL_FEE_GRAM, fee_source: "wallet", fee_memo: feeMemo, payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
+    if (upd.error) upd = await (sb.from("hor_withdrawals") as any).update({ risk_reasons: [w.risk_reasons, `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}`].filter(Boolean).join(" · "), payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
+    if (!upd.data?.length) throw new Error("مقدرناش نربط الرسوم بالسحب");
+    return { ok: true, already: false };
   });
 
 const CEYO_TASKS = [
@@ -1114,6 +1141,7 @@ export async function decideWithdrawal(id: string, approve: boolean): Promise<{ 
   if (w.status !== "pending" || !["owner_hold", "frozen_review"].includes(w.review_verdict))
     return { ok: false, status: `already ${w.status}`, amount: Number(w.amount) };
   if (approve) {
+    if (!withdrawalFeePaid(w)) return { ok: false, status: "held: user must pay 5 GRAM fee from own wallet first", amount: Number(w.amount) };
     const { data: claimed } = await (sb.from("hor_withdrawals") as any)
       .update({ review_verdict: "approve", payout_error: null })
       .eq("id", id).eq("status", "pending").eq("review_verdict", w.review_verdict).select("id");
