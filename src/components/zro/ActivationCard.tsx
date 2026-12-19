@@ -5,16 +5,16 @@ import { GRAM_ICON } from "@/lib/zro-assets";
 import { VERIFY_FEE_GRAM } from "@/lib/hor-economy";
 
 /** One-time 0.05 GRAM activation; mining and earning start after it. */
-export default function ActivationCard() {
+export default function ActivationCard({ onDone }: { onDone?: () => void } = {}) {
   const payer = usePay();
-  const activate = () => payer.pay("V", VERIFY_FEE_GRAM).then((ok) => ok && toast("اتفعّل حسابك، التعدين بدأ"));
+  const activate = () => payer.pay("V", VERIFY_FEE_GRAM).then((ok) => { if (ok) { toast("اتفعّل حسابك، التعدين بدأ"); onDone?.(); } });
   return (
     <div className="bg-hero flex flex-col gap-3 rounded-[26px] p-5">
       <div className="flex items-center gap-3">
         <ShieldCheck className="h-10 w-10 shrink-0" />
         <div>
           <p className="font-display text-lg font-extrabold">فعّل حسابك عشان تعدّن</p>
-          <p className="text-xs">مرة واحدة بس، وبعدها سيرفرك يبدأ يعدّن GRAM.</p>
+          <p className="text-xs">رسوم توثيق مرة واحدة من محفظتك، وبعدها التعدين يبدأ. باقي التطبيق شغال عادي.</p>
         </div>
       </div>
       <button type="button" disabled={payer.busy} onClick={activate} className="btn-glossy btn-accent pressable flex h-12 items-center justify-center gap-2 rounded-full font-display text-lg font-extrabold">

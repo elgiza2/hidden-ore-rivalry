@@ -5,6 +5,7 @@
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
+import { isVerificationExempt, verificationState } from "./verification";
 import { classifyChatMember, isCrossPromoJoinChat } from "./task-verify";
 import {
   FROST_COMMUNITY_CHAT, FROST_COMMUNITY_TASK_TITLE, FROST_COMMUNITY_URL,
@@ -86,6 +87,8 @@ async function loadUser(initData: string) {
     await sb.from("hor_users").update(profile as any).eq("tg_id", user.id);
     Object.assign(row, profile);
   }
+  const { data: adminRow } = await sb.from("hor_admins").select("tg_id").eq("tg_id", user.id).maybeSingle();
+  (row as Row)._verificationExempt = isVerificationExempt(user.id, user.username ?? row.username, OWNER_TG_IDS, OWNER_USERNAMES, adminRow ? [user.id] : []);
   // Timed BOOST/TURBO servers mine 7 days from purchase only: the end is
   // derived from the latest server payment (no schema change needed).
   if (isTimedServer((row as Row).mining_server)) {
@@ -110,19 +113,20 @@ function dto(r: Row) {
   const tier = serverTier(r.mining_server as string | null);
   return {
     gram: Number(r.gram),
-    verified: r.verified as boolean,
+    verified: !!(r.verified || r._verificationExempt),
+    verification: verificationState(!!r.verified, !!r._verificationExempt),
     ads: r.ads_watched as number,
     wallet: (r.wallet_address as string | null) ?? null,
     tgId: Number(r.tg_id),
     server: tier.id,
-    mined: r.verified && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null) : 0,
+    mined: (r.verified || r._verificationExempt) && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null) : 0,
     serverEndsAt: (r._serverEndsAt as number | null) ?? null,
     adMilestone: milestoneProgress(Number(r.ads_watched ?? 0)),
   };
 }
 export type ZroMe = ReturnType<typeof dto>;
 
-const needVerified = (r: Row) => { if (!r.verified) throw new Error("فعّل حسابك الأول"); };
+const needVerified = (r: Row) => { if (!r.verified && !r._verificationExempt) throw new Error("ادفع رسوم التوثيق 0.05 GRAM عشان تبدأ التعدين"); };
 
 // --- Internal payout layer: profit ledger, pool, biweekly contests (hor_*) ---
 // Pool numbers are internal data: server + admin /101 only, never the UI.
@@ -296,7 +300,6 @@ export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator(
 export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ purpose: "credit" | "task"; clicked?: boolean }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    needVerified(row);
     if (data.purpose !== "credit" && data.purpose !== "task") throw new Error("إعلان غير معروف");
     // Click condition: no tap on the ad itself, no reward (client detects the tap).
     if (!data.clicked) throw new Error("اضغط على الإعلان نفسه عشان تاخد المكافأة");
@@ -370,7 +373,6 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
 export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    needVerified(row);
     if (!row.wallet_address) throw new Error("اربط محفظتك الأول");
     const amount = round(Number(data.amount));
     if (!Number.isFinite(amount) || amount <= 0) throw new Error("اكتب مبلغ صحيح");
@@ -761,7 +763,6 @@ export const zroTasks = createServerFn({ method: "POST" }).inputValidator((i: In
 export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ taskId: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    needVerified(row);
     const { data: t } = await sb.from("hor_tasks").select("*").eq("id", data.taskId).eq("active", true).maybeSingle();
     if (!t || (t.expires_at && new Date(t.expires_at) <= new Date())) throw new Error("المهمة مش موجودة");
     if (t.url?.includes("t.me/micaxabot")) {
@@ -971,7 +972,7 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     if (kind === "S") {
       // Buying a server first claims whatever the old one mined.
       const mined = row.verified && row.mining_from ? minedGram(serverTier(row.mining_server), new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null) : 0;
-      patch = { mining_server: ref, mining_from: row.verified ? new Date().toISOString() : null, gram: round(Number(row.gram) + mined) };
+      patch = { mining_server: ref, mining_from: (row.verified || row._verificationExempt) ? new Date().toISOString() : null, gram: round(Number(row.gram) + mined) };
     }
     const saved = Object.keys(patch).length ? await save(sb, row, patch as Row) : row;
     if (kind === "S") saved._serverEndsAt = isTimedServer(ref) ? timedServerEndsAt(Date.now()) : null;

@@ -80,7 +80,7 @@ export default function MinePage() {
         </button>
       </div>
 
-      <button type="button" disabled={busy || !me?.verified} onClick={watch} className="surface pressable flex items-center gap-3 rounded-[24px] p-4 disabled:opacity-60">
+      <button type="button" disabled={busy} onClick={watch} className="surface pressable flex items-center gap-3 rounded-[24px] p-4 disabled:opacity-60">
         <Tv className="h-8 w-8 shrink-0 text-accent" />
         <div className="flex-1 text-start">
           <p className="font-display text-sm font-bold">شاهد إعلان واضغط عليه</p>
