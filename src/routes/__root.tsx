@@ -18,6 +18,7 @@ import { startI18n } from "@/lib/i18n";
 import BottomNav from "@/components/zro/BottomNav";
 import AutoAds from "@/components/zro/AutoAds";
 import VerificationSheet from "@/components/zro/VerificationSheet";
+import PrizePopup from "@/components/zro/PrizePopup";
 
 import { runBackOverride } from "@/lib/tg-back";
 import appCss from "../styles.css?url";
@@ -117,6 +118,7 @@ function RootComponent() {
       <Outlet />
       <AutoAds />
       <VerificationSheet />
+      <PrizePopup />
       <BottomNav />
     </QueryClientProvider>
   );
