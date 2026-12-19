@@ -74,9 +74,10 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    Nothing is sent before the SQL exists, and the prize is
       //    never auto-paid (owner approval + funded wallet required).
       // 4) Drains pending auto-send withdrawals: hitting this URL after
-      //    publish sends the oldest 10 pending rows UNDER 0.09 GRAM now
-      //    (Hamza 2026-12-17), sequentially, to their stored addresses
-      //    only — >=0.09 rows are never touched (owner/admin review), the
+      //    publish sends the oldest 10 pending rows of 0.05 GRAM OR LESS
+      //    now (Hamza 2026-12-19: no caps/fraud/pool/global hold, legacy
+      //    frozen/held rows included), sequentially, to their stored
+      //    addresses only — >0.05 rows are never touched (owner review), the
       //    DB claim + sequential queue prevent double-pay, and an
       //    underfunded payout wallet stops the drain with the reason in
       //    payoutDrain.results. Hit again for the next batch of 10.
@@ -111,7 +112,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         }
         // No payout-wallet addresses/balances here: this GET is public and
         // broadcasting the wallet balance helps time a drain. Owner checks
-        // balances in /101. The drain itself is cap/pool gated server-side.
+        // balances in /101.
         let pendingWithdrawals: number | null = null;
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -137,7 +138,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           return new Response("Unauthorized", { status: 401 });
         }
         const update = (await request.json()) as any;
-        // Owner approve/reject buttons on held (>=0.09 GRAM) withdrawals.
+        // Owner approve/reject buttons on held (>0.05 GRAM) withdrawals.
         const cb = update?.callback_query;
         if (cb) {
           const answer = (text: string) => fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {

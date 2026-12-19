@@ -14,7 +14,7 @@ import {
 } from "./frost";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
-  AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, autoPayoutBlock, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
+  AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, canAutoSendWithdrawal, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
@@ -422,9 +422,10 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
   return { ...review, facts };
 }
 
-/** GRAM withdrawals, no minimum. Auto-paid on-chain when the internal pool
-    covers the amount; otherwise (or on send failure) it stays pending for
-    the admin queue. Pool numbers never leak to the UI. */
+/** GRAM withdrawals, no minimum. <=0.05 GRAM auto-pays on-chain at once
+    (no caps/fraud/pool/global hold; max 2/user/24h still applies) and
+    only an actual send failure leaves it pending-processing for retry.
+    >0.05 GRAM is review-only (owner_hold). Pool numbers never leak. */
 export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
@@ -486,46 +487,48 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
         .eq("id", w.data.id).eq("status", "pending");
       throw new Error("رصيدك مش كفاية");
     }
-    // Anti-scam review before any auto-send. Emergency rules (2026-12-19):
-    // >=0.09 owner hold; suspicious/repeat/splitting patterns freeze to
-    // owner review even under 0.09; the rest auto-send only inside the
-    // 24h caps + pool gate in tryAutoPayout.
-    const review = await reviewWithdrawal(sb, row, amount);
+    // Hamza rule (2026-12-19): <=0.05 GRAM sends immediately — no fraud
+    // review, caps, pool/reserve or global hold is even evaluated for it
+    // (max 2/user/24h above is the only queue limit). Only >0.05 GRAM is
+    // reviewed and held for owner approval; the owner's own is exempt.
     const ownerOwn = OWNER_TG_IDS.includes(Number(row.tg_id));
     const held = needsOwnerApproval(amount) && !ownerOwn;
-    const { count: pendingOthers } = await sb.from("hor_withdrawals")
-      .select("id", { count: "exact", head: true })
-      .eq("tg_id", row.tg_id).eq("status", "pending").neq("id", w.data.id);
-    const suspicious = !ownerOwn && !held && (
-      review.verdict === "hold" || review.facts.sameWalletAccounts >= 3 ||
-      (pendingOthers ?? 0) >= 4 || review.facts.withdrawalsLastDay >= 5 ||
-      review.facts.adsLastHour > AD_MAX_PER_HOUR);
-    const verdict = held ? "owner_hold" : suspicious ? "frozen_review" : "approve";
+    let riskScore: number | null = null;
+    let riskReasons: string | null = null;
+    if (held) {
+      try {
+        const review = await reviewWithdrawal(sb, row, amount);
+        riskScore = review.score;
+        riskReasons = review.reasons.join(" · ") || null;
+      } catch (e) {
+        // A review failure must not strand the debited row in 'checking':
+        // it still goes to owner review, just without a score.
+        console.error("withdrawal review failed, holding for owner without score", e);
+      }
+    }
+    const verdict = held ? "owner_hold" : "approve";
     await sb.from("hor_withdrawals").update({
-      risk_score: review.score, risk_reasons: review.reasons.join(" · ") || null,
-      review_verdict: verdict,
-      payout_error: suspicious ? `frozen: suspicious pattern (score=${review.score}, sameWallet=${review.facts.sameWalletAccounts}, pending=${pendingOthers ?? 0}, withdrawals24h=${review.facts.withdrawalsLastDay}, adsHour=${review.facts.adsLastHour})` : null,
-    } as any).eq("id", w.data.id);
-    const notifyHeld = (title: string) => notifyOwners(
-      `⚠️ <b>${title}</b>\n<b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id} (tg ${row.tg_id})\nStatus: pending — held for your approval`,
-      { inline_keyboard: [[
-        { text: "✅ Approve & send", callback_data: `wd:approve:${w.data.id}` },
-        { text: "❌ Reject & refund", callback_data: `wd:reject:${w.data.id}` },
-      ]] },
-    );
-    if (held || suspicious) {
-      await notifyHeld(held ? "Withdrawal approval needed" : "Withdrawal frozen for review");
+      risk_score: riskScore, risk_reasons: riskReasons,
+      review_verdict: verdict, payout_error: null,
+    } as any).eq("id", w.data.id).eq("status", "pending");
+    if (held) {
+      await notifyOwners(
+        `⚠️ <b>Withdrawal approval needed</b>\n<b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id} (tg ${row.tg_id})\nStatus: pending — held for your approval`,
+        { inline_keyboard: [[
+          { text: "✅ Approve & send", callback_data: `wd:approve:${w.data.id}` },
+          { text: "❌ Reject & refund", callback_data: `wd:reject:${w.data.id}` },
+        ]] },
+      );
       return { ...dto(saved), withdrawPaid: false, withdrawStatus: "review" };
     }
-    const { paid, skipped } = await tryAutoPayout(sb, {
+    const { paid } = await tryAutoPayout(sb, {
       id: w.data.id, tg_id: row.tg_id, address: row.wallet_address, amount,
-      review_verdict: verdict, risk_score: review.score,
+      review_verdict: verdict, risk_score: riskScore,
     });
-    if (!paid && skipped?.startsWith("frozen:")) await notifyHeld("Withdrawal frozen for review");
-    return {
-      ...dto(saved), withdrawPaid: paid,
-      withdrawStatus: paid ? "paid" : skipped?.startsWith("frozen:") ? "review" : "processing",
-    };
+    // Never "review" here: an unpaid <=0.05 row is only waiting on the
+    // on-chain send itself (busy/underfunded/provider), retried by the
+    // wallet load and the drain — not held for caps/fraud/pool/global.
+    return { ...dto(saved), withdrawPaid: paid, withdrawStatus: paid ? "paid" : "processing" };
   });
 
 /** Record why a payout was NOT sent (admin-only payout_error, never UI). */
@@ -654,14 +657,16 @@ export async function postWithdrawalProof(sb: Sb, id: string, tg: number | null,
 }
 
 export type PayoutTry = { paid: boolean; skipped?: string };
-/** Full auto-payout gate for one pending (already pool-reserved) withdrawal:
-    fraud verdict, then pool headroom for this send's fee, then the send.
-    EVERY skip is written to payout_error with admin-only numbers — a pending
-    withdrawal must never sit unexplained. `ownerOverride` (admin retry)
-    bypasses the fraud hold only. The owner's own withdrawals (Hamza,
-    2026-12-15: «شغل السحب علطول حتي لو برا الصندوق») bypass the pool gate
-    entirely — fraud review and payout-wallet balance still apply; normal
-    users keep full pool protection. */
+/** Send one pending withdrawal, or explain the skip in payout_error.
+    <=0.05 GRAM: sent unconditionally — caps (account/address/global),
+    fraud score/verdict, pool/reserve and dust minimums never hold it,
+    including legacy frozen_review/owner_hold rows. The only automatic
+    non-send is 'checking' (debit not landed yet) or the send itself
+    failing/busy, which leaves it pending-processing for retry.
+    >0.05 GRAM: review-only, never auto-sent; explicit owner approve /
+    admin retry (`ownerOverride`) and the owner's own withdrawals send.
+    Idempotency: attemptAutoPayout claims pending -> processing with a
+    conditional update, so parallel callers cannot double-pay a row. */
 export async function tryAutoPayout(
   sb: Sb,
   w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
@@ -679,106 +684,62 @@ export async function tryAutoPayout(
   }
 }
 
-/** Freeze a pending withdrawal to owner review (release/refund via the
- *  Telegram buttons or /101). Only a still-pending row can freeze. */
-export async function freezeWithdrawal(sb: Sb, id: string, reason: string) {
-  try {
-    await sb.from("hor_withdrawals")
-      .update({ review_verdict: "frozen_review", payout_error: reason.slice(0, 500) } as any)
-      .eq("id", id).eq("status", "pending");
-  } catch (e) { console.error("freeze withdrawal threw", id, e); }
-}
-
-const normAddress = async (a: string): Promise<string> => {
-  try {
-    const { Address } = await import("@ton/core");
-    return Address.parse(a).toRawString().toLowerCase();
-  } catch { return a.trim().toLowerCase(); }
-};
-
-/** Emergency auto-send gate (2026-12-19): rolling-24h caps per account,
- *  per payout address and globally, plus pool solvency (cumulative paid +
- *  this amount <= poolTotal). Counts paid+processing rows (paginated: an
- *  attack flood must not hide past PostgREST's 1000-row cap), excluding
- *  the owner's own withdrawals from the global totals. Returns the freeze
- *  reason, or null when the send may proceed. */
-async function autoPayoutGateReason(
-  sb: Sb, w: { id: string; tg_id?: number | null; address: string; amount: number },
-): Promise<string | null> {
-  const since = new Date(Date.now() - 86_400_000).toISOString();
-  const [rows, pool, myAddr] = await Promise.all([
-    fetchAll(() => (sb.from("hor_withdrawals") as any)
-      .select("id,tg_id,amount,address,status,created_at")
-      .eq("coin", "gram").in("status", ["paid", "processing"])
-      .gte("created_at", since).order("created_at")),
-    loadPool(sb),
-    normAddress(w.address),
-  ]);
-  let account24h = 0, address24h = 0, global24h = 0, accountSends = 0, globalSends = 0;
-  for (const r of rows) {
-    if (r.id === w.id) continue;
-    const amt = Number(r.amount) || 0;
-    const isOwner = OWNER_TG_IDS.includes(Number(r.tg_id));
-    if (!isOwner) { global24h += amt; globalSends++; }
-    if (w.tg_id != null && Number(r.tg_id) === Number(w.tg_id)) { account24h += amt; accountSends++; }
-    if ((await normAddress(String(r.address))) === myAddr) address24h += amt;
-  }
-  return autoPayoutBlock({
-    amount: Number(w.amount), account24h, address24h, global24h,
-    accountSends24h: accountSends, globalSends24h: globalSends,
-    poolTotal: pool.poolTotal, paidOut: pool.paidOut,
-  });
-}
-
 async function tryAutoPayoutInner(
   sb: Sb,
   w: { id: string; tg_id?: number | null; address: string; amount: number; review_verdict?: string | null; risk_score?: number | null },
   opts: { ownerOverride?: boolean } = {},
 ): Promise<PayoutTry> {
   const amount = Number(w.amount);
-  const ownerOwn = w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id));
-  // Explicit owner action (Telegram approve / /101 admin retry) and the
-  // owner's own withdrawals are the release valve: they bypass caps, pool
-  // and fraud holds. Every AUTOMATIC path is gated below.
-  if (opts.ownerOverride || ownerOwn)
-    return { paid: await attemptAutoPayout(sb, w.id, w.address, amount, w.tg_id ?? null) };
-  // >=0.09 GRAM: owner/admin review only, no automatic send ever.
-  if (needsOwnerApproval(amount)) {
-    const reason = "held: waiting for owner/admin approval (>=0.09 GRAM)";
+  if (!(round(amount) > 0)) {
+    const reason = "frozen: invalid amount";
     await logPayoutSkip(sb, w.id, reason);
     return { paid: false, skipped: reason };
   }
-  // Fraud hold / already frozen / mid-check rows never auto-send.
+  // 'checking' = creation has not debited yet; nobody sends it, not even
+  // an owner override — paying it before a debit that then fails would
+  // lose the amount. Creation flips it to approve/owner_hold right after.
+  if (w.review_verdict === "checking")
+    return { paid: false, skipped: "processing: withdrawal creation in flight" };
+  const ownerOwn = w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id));
+  // Explicit owner action (Telegram approve / /101 admin retry) and the
+  // owner's own withdrawals send at any amount.
+  if (opts.ownerOverride || ownerOwn)
+    return { paid: await attemptAutoPayout(sb, w.id, w.address, amount, w.tg_id ?? null) };
+  // >0.05 GRAM: owner/admin review only, no automatic send ever.
+  if (needsOwnerApproval(amount)) {
+    const reason = "held: waiting for owner/admin approval (>0.05 GRAM)";
+    await logPayoutSkip(sb, w.id, reason);
+    return { paid: false, skipped: reason };
+  }
+  // <=0.05 GRAM from here. 'checking' means creation has not debited yet;
+  // sending now could pay a row whose debit then fails. Every other
+  // verdict — approve, null, legacy frozen_review/owner_hold, any fraud
+  // score — sends now: no caps, pool/reserve, global or fraud hold.
+  if (!canAutoSendWithdrawal(amount, w.review_verdict))
+    return { paid: false, skipped: "processing: withdrawal creation in flight" };
   if (w.review_verdict && w.review_verdict !== "approve") {
-    const reason = `frozen: review verdict=${w.review_verdict} score=${w.risk_score ?? "?"} (owner release required)`;
-    if (w.review_verdict !== "frozen_review" && w.review_verdict !== "checking")
-      await freezeWithdrawal(sb, w.id, reason);
-    else await logPayoutSkip(sb, w.id, reason);
-    return { paid: false, skipped: reason };
-  }
-  if ((w.risk_score ?? 0) >= 50) {
-    const reason = `frozen: fraud score ${w.risk_score} >= 50 (owner release required)`;
-    await freezeWithdrawal(sb, w.id, reason);
-    return { paid: false, skipped: reason };
-  }
-  // Caps + pool solvency. Any block freezes the row to owner review so
-  // drain/retry loops stop hammering it and the owner can release/refund.
-  const block = await autoPayoutGateReason(sb, w);
-  if (block) {
-    await freezeWithdrawal(sb, w.id, block);
-    return { paid: false, skipped: block };
+    // Clear a legacy hold so the row reads approved while it sends/retries.
+    // Conditional on still-pending; best-effort — the claim below is the
+    // actual idempotency guard, and a failed clear never blocks the send.
+    try {
+      await sb.from("hor_withdrawals")
+        .update({ review_verdict: "approve" } as any)
+        .eq("id", w.id).eq("status", "pending");
+    } catch (e) { console.error("clear legacy withdrawal hold failed", w.id, e); }
   }
   return { paid: await attemptAutoPayout(sb, w.id, w.address, amount, w.tg_id ?? null) };
 }
 
-/** Drain the oldest pending auto-send (<0.09 GRAM) withdrawals now,
+/** Drain the oldest pending auto-send (<=0.05 GRAM) withdrawals now,
     sequentially (max `limit` per call; call again for the next batch).
     Shared by the bot health GET (post-publish trigger) and the keyed
-    payout-retry endpoint, so existing pending <0.09 rows send without
-    waiting for each user to open their wallet. >=0.09 rows are excluded
-    in the query itself and never touched. Stuck processing rows are
-    recovered first; one bad row never stops the drain, except an
-    underfunded payout wallet, which stops it (reason in results). */
+    payout-retry endpoint, so existing pending <=0.05 rows — including
+    legacy frozen/held ones — send without waiting for each user to open
+    their wallet; no caps/fraud/pool/global gate applies to them.
+    >0.05 rows are excluded in the query itself and never touched
+    (review-only). 'checking' rows are excluded until their debit lands.
+    Stuck processing rows are recovered first; one bad row never stops
+    the drain, except an underfunded payout wallet, which stops it. */
 export async function drainAutoSendWithdrawals(sb: Sb, limit = 10) {
   const { drainPayoutRows } = await import("./payout-retry-drain");
   try {
@@ -792,8 +753,8 @@ export async function drainAutoSendWithdrawals(sb: Sb, limit = 10) {
   const { data: rows, error: rowsError } = await (sb.from("hor_withdrawals") as any)
     .select("id,tg_id,amount,address,review_verdict,risk_score")
     .eq("coin", "gram").eq("status", "pending")
-    .lt("amount", OWNER_APPROVAL_THRESHOLD_GRAM)
-    .or("review_verdict.is.null,review_verdict.eq.approve")
+    .lte("amount", OWNER_APPROVAL_THRESHOLD_GRAM)
+    .or("review_verdict.is.null,review_verdict.neq.checking")
     .order("created_at").limit(limit);
   if (rowsError) throw new Error(`pending query failed: ${rowsError.message}`);
   const { results, paidCount, stoppedUnderfunded } = await drainPayoutRows(rows ?? [], {
@@ -810,7 +771,7 @@ export async function drainAutoSendWithdrawals(sb: Sb, limit = 10) {
       let q = (sb.from("hor_withdrawals") as any)
         .select("id", { count: "exact", head: true })
         .eq("coin", "gram").eq("status", "pending");
-      if (autoOnly) q = q.lt("amount", OWNER_APPROVAL_THRESHOLD_GRAM);
+      if (autoOnly) q = q.lte("amount", OWNER_APPROVAL_THRESHOLD_GRAM);
       const { count } = await q;
       return count ?? null;
     } catch (e) { console.error("remaining pending count failed", e); return null; }
@@ -823,10 +784,10 @@ export async function drainAutoSendWithdrawals(sb: Sb, limit = 10) {
   };
 }
 
-/** Retry own pending approved withdrawals (wallet page load). Pool
-    protection applies (owner's own rows bypass it); stuck processing rows
-    (sending >2 min) are recovered first,
-    and every skip reason is logged to payout_error. */
+/** Retry own pending withdrawals (wallet page load): every <=0.05 row
+    (legacy frozen/held included, no caps/fraud/pool/global hold) plus
+    the owner's own at any amount. >0.05 rows stay in owner review and
+    are not attempted. Stuck processing rows are recovered first. */
 export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
@@ -836,11 +797,12 @@ export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValid
     const { data: rows } = await (sb.from("hor_withdrawals") as any)
       .select("id,tg_id,amount,address,review_verdict,risk_score").eq("tg_id", tg).eq("coin", "gram").eq("status", "pending")
       .order("created_at").limit(50);
-    // Under-0.09 rows first so held >=0.09 rows can never block them;
-    // cap attempts at 10 per wallet load (oldest first within each group).
+    // Oldest first, cap attempts at 10 per wallet load. 'checking' rows
+    // (debit in flight) and >0.05 review rows are never attempted here.
+    const ownerOwn = OWNER_TG_IDS.includes(Number(tg));
     const ordered = [...(rows ?? [])]
-      .filter((w: Row) => !w.review_verdict || w.review_verdict === "approve" || needsOwnerApproval(Number(w.amount)))
-      .sort((a: Row, b: Row) => Number(isAutoSendWithdrawal(Number(b.amount))) - Number(isAutoSendWithdrawal(Number(a.amount))))
+      .filter((w: Row) => canAutoSendWithdrawal(Number(w.amount), w.review_verdict)
+        || (ownerOwn && w.review_verdict !== "checking"))
       .slice(0, 10);
     let paid = 0;
     for (const [i, w] of ordered.entries()) {
@@ -1087,10 +1049,10 @@ export const zroAddTask = createServerFn({ method: "POST" })
 export const OWNER_TG_IDS = [6657246146];
 export const OWNER_USERNAMES = ["eigiza", "torker", "torekr"];
 
-/** Owner decision on a held (>=0.09 GRAM) withdrawal, from the Telegram
- *  approve/reject buttons. Approve: verdict -> approve, then the normal
- *  gate+send runs (pool still applies; if it can't send now it stays
- *  pending-approved for retry). Reject: claim pending->rejected once and
+/** Owner decision on a held (>0.05 GRAM) withdrawal, from the Telegram
+ *  approve/reject buttons. Approve: verdict -> approve, then the send
+ *  runs (owner override; if it can't send now it stays pending-approved
+ *  for retry). Reject: claim pending->rejected once and
  *  refund the full amount to the user's balance. Idempotent: a row no
  *  longer pending+owner_hold is reported as already decided. */
 export async function decideWithdrawal(id: string, approve: boolean): Promise<{ ok: boolean; status: string; amount?: number }> {

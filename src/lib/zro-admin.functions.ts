@@ -164,8 +164,9 @@ export const adminPayoutDecision = createServerFn({ method: "POST" }).inputValid
     return { ok: true };
   });
 
-/** Owner retry: re-attempt the on-chain auto-send for one pending payout.
-    Pool protection applies to normal users; failure lands in payout_error. */
+/** Owner retry: re-attempt the on-chain send for one pending payout
+    (explicit owner override at any amount; <=0.05 rows never needed a
+    hold in the first place). Failure lands in payout_error. */
 export const adminRetryPayout = createServerFn({ method: "POST" }).inputValidator((i: Input & { id: string }) => i)
   .handler(async ({ data }) => {
     await need(data.initData, "owner");
@@ -173,9 +174,7 @@ export const adminRetryPayout = createServerFn({ method: "POST" }).inputValidato
     const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", data.id).maybeSingle();
     if (!w || (w.status !== "pending" && w.status !== "processing")) throw new Error("الطلب ده اتعالج قبل كده");
     if (w.status === "processing" && !(await recoverStuckPayout(sb, w))) throw new Error("الإرسال شغال دلوقتي، استنى شوية");
-    // Owner override bypasses the fraud hold only; the pool gate still
-    // applies to normal users (owner's own withdrawals bypass it in
-    // tryAutoPayout) and a pool skip is logged with the numbers.
+    // Explicit owner override: sends even a >0.05 review row.
     const r = await tryAutoPayout(sb, w, { ownerOverride: true });
     if (r.skipped) throw new Error(r.skipped);
     return { paid: r.paid };

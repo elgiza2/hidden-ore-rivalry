@@ -1,6 +1,6 @@
 // Profit-boost community post. Owner /101 button or keyed endpoint.
 import { plainButton, tgButton } from "./tg-buttons";
-const CAPTION=["<b>BOOST YOUR GRAM EARNINGS</b>","","<b>Upgrade your server and mine more every hour.</b>","","<b>BOOST and TURBO servers are live for a limited time.</b>","","<b>Watch clicked ads, complete tasks and invite friends to earn even more.</b>","","<b>Withdrawals are automatic under 0.09 GRAM.</b>"].join("\n");
+const CAPTION=["<b>BOOST YOUR GRAM EARNINGS</b>","","<b>Upgrade your server and mine more every hour.</b>","","<b>BOOST and TURBO servers are live for a limited time.</b>","","<b>Watch clicked ads, complete tasks and invite friends to earn even more.</b>","","<b>Withdrawals up to 0.05 GRAM are automatic.</b>"].join("\n");
 export async function postProfitCommunity() {
  const token=process.env["ZRO_BOT_TOKEN"]?.trim(); if(!token) return {ok:false,channel:"@oraien",messageId:null,error:"token missing"};
  const channel="@oraien"; const button=tgButton("[Open Bo #g]",{url:"https://t.me/Ceyominibot?startapp=servers"});

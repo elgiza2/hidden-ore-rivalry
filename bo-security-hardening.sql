@@ -135,3 +135,53 @@ create trigger hor_withdrawals_24h_cap
   for each row execute function public.hor_withdrawal_24h_cap();
 
 notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- 7) Withdrawals <= 0.05 GRAM auto-send (Hamza 2026-12-19): they must
+--    NOT queue/hold for caps/fraud/pool-reserve/global; only > 0.05
+--    GRAM is owner/admin review. Full idempotent version (incl. the
+--    legacy-row release and max-2 re-assert) is
+--    bo-withdrawal-auto-005.sql — apply that file on an existing DB.
+-- =====================================================================
+update public.hor_withdrawals
+   set review_verdict = 'approve',
+       payout_error = case
+         when payout_error like 'frozen:%' or payout_error like 'held:%'
+           then null else payout_error end
+ where coin = 'gram'
+   and status = 'pending'
+   and amount > 0 and amount <= 0.05
+   and review_verdict is distinct from 'checking'
+   and (review_verdict in ('frozen_review', 'owner_hold', 'hold')
+        or payout_error like 'frozen:%'
+        or payout_error like 'held:%');
+
+create or replace function public.hor_withdrawal_small_auto_approve()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.coin = 'gram'
+     and new.status = 'pending'
+     and new.amount > 0 and new.amount <= 0.05
+     and new.review_verdict is distinct from 'checking'
+     and (new.review_verdict in ('frozen_review', 'owner_hold', 'hold')
+          or new.payout_error like 'frozen:%'
+          or new.payout_error like 'held:%') then
+    new.review_verdict := 'approve';
+    if new.payout_error like 'frozen:%' or new.payout_error like 'held:%' then
+      new.payout_error := null;
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function public.hor_withdrawal_small_auto_approve() from public, anon, authenticated;
+drop trigger if exists hor_withdrawals_small_auto_approve on public.hor_withdrawals;
+create trigger hor_withdrawals_small_auto_approve
+  before insert or update of amount, status, review_verdict, payout_error
+  on public.hor_withdrawals
+  for each row execute function public.hor_withdrawal_small_auto_approve();
+
+create index if not exists hor_withdrawals_pending_small_created
+  on public.hor_withdrawals (created_at)
+  where status = 'pending' and coin = 'gram' and amount <= 0.05;
+
+notify pgrst, 'reload schema';

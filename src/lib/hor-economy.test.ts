@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, canAutoSendWithdrawal, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -176,20 +176,28 @@ describe("MEGA server offer", () => {
 });
 
 describe("owner approval hold", () => {
-  it("auto-sends under 0.09 GRAM, holds 0.09 and above (Hamza 2026-12-17)", () => {
-    expect(OWNER_APPROVAL_THRESHOLD_GRAM).toBe(0.09);
+  it("auto-sends 0.05 GRAM and less, holds anything over 0.05 (Hamza 2026-12-19)", () => {
+    expect(OWNER_APPROVAL_THRESHOLD_GRAM).toBe(0.05);
     expect(VERIFY_FEE_GRAM).toBe(0.05); // verification fee unchanged
-    expect(needsOwnerApproval(0.05)).toBe(false);
-    expect(needsOwnerApproval(0.089999)).toBe(false);
-    expect(needsOwnerApproval(0.09)).toBe(true); // exact 0.09 is not under 0.09
-    expect(needsOwnerApproval(0.099999)).toBe(true); // was auto under the old 0.1 rule
+    expect(needsOwnerApproval(0.001)).toBe(false);
+    expect(needsOwnerApproval(0.05)).toBe(false); // exact 0.05 auto-sends
+    expect(needsOwnerApproval(0.050001)).toBe(true);
+    expect(needsOwnerApproval(0.089999)).toBe(true); // auto under the old 0.09 rule
+    expect(needsOwnerApproval(0.09)).toBe(true);
     expect(needsOwnerApproval(3.6)).toBe(true);
-    expect(isAutoSendWithdrawal(0.001)).toBe(true);
-    expect(isAutoSendWithdrawal(0.089999)).toBe(true);
+    expect(isAutoSendWithdrawal(0.000001)).toBe(true); // no dust minimum
+    expect(isAutoSendWithdrawal(0.05)).toBe(true);
+    expect(isAutoSendWithdrawal(0.050001)).toBe(false);
     expect(isAutoSendWithdrawal(0.09)).toBe(false);
-    expect(isAutoSendWithdrawal(0.099999)).toBe(false);
     expect(isAutoSendWithdrawal(0)).toBe(false);
     expect(isAutoSendWithdrawal(-0.01)).toBe(false);
+  });
+  it("legacy frozen/held <=0.05 rows auto-send; only 'checking' waits for its debit", () => {
+    for (const verdict of [null, undefined, "approve", "frozen_review", "owner_hold", "hold"])
+      expect(canAutoSendWithdrawal(0.05, verdict)).toBe(true);
+    expect(canAutoSendWithdrawal(0.05, "checking")).toBe(false);
+    expect(canAutoSendWithdrawal(0.050001, "approve")).toBe(false);
+    expect(canAutoSendWithdrawal(0, "approve")).toBe(false);
   });
 });
 
@@ -209,28 +217,30 @@ describe("BOOST/TURBO timed servers", () => {
   });
 });
 
-describe("emergency auto-payout caps (2026-12-19)", () => {
+describe("auto-payout caps never hold <=0.05 GRAM (Hamza 2026-12-19)", () => {
   const base = { amount: 0.05, account24h: 0, address24h: 0, global24h: 0,
     accountSends24h: 0, globalSends24h: 0, poolTotal: 10, paidOut: 0 };
-  it("allows a normal small auto-send inside caps and pool", () => {
+  it("allows a normal small auto-send", () => {
     expect(autoPayoutBlock(base)).toBeNull();
+  });
+  it("never blocks <=0.05 for caps/global/pool-reserve/dust, however extreme", () => {
+    const extreme = { account24h: 999, address24h: 999, global24h: 999,
+      accountSends24h: 999, globalSends24h: 999, poolTotal: 0, paidOut: 999 };
+    expect(autoPayoutBlock({ ...base, ...extreme })).toBeNull();
+    expect(autoPayoutBlock({ ...base, ...extreme, amount: 0.000001 })).toBeNull();
+    expect(autoPayoutBlock({ ...base, ...extreme, amount: 0.049999 })).toBeNull();
+  });
+  it("legacy caps still describe over-threshold amounts (review-only today)", () => {
     expect(AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM).toBe(1);
     expect(AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM).toBe(0.09);
-  });
-  it("freezes splitting: second 0.089 chunk in 24h exceeds account cap", () => {
     expect(autoPayoutBlock({ ...base, amount: 0.089, account24h: 0.089, address24h: 0.089 }))
       .toMatch(/account 24h/);
-  });
-  it("freezes multi-account farm to one address and global drain", () => {
     expect(autoPayoutBlock({ ...base, amount: 0.089, address24h: 0.089 })).toMatch(/address 24h/);
     expect(autoPayoutBlock({ ...base, amount: 0.089, global24h: 0.95 })).toMatch(/global 24h/);
-    expect(autoPayoutBlock({ ...base, globalSends24h: 100 })).toMatch(/send cap/);
-    expect(autoPayoutBlock({ ...base, accountSends24h: 2 })).toMatch(/repeat/);
-  });
-  it("stops auto-send when the pool is low and freezes dust", () => {
-    expect(autoPayoutBlock({ ...base, poolTotal: 0.04 })).toMatch(/pool low/);
-    expect(autoPayoutBlock({ ...base, paidOut: 9.99 })).toMatch(/pool low/);
-    expect(autoPayoutBlock({ ...base, amount: 0.001 })).toMatch(/minimum/);
+    expect(autoPayoutBlock({ ...base, amount: 0.089, globalSends24h: 100 })).toMatch(/send cap/);
+    expect(autoPayoutBlock({ ...base, amount: 0.089, accountSends24h: 2 })).toMatch(/repeat/);
+    expect(autoPayoutBlock({ ...base, amount: 0.089, poolTotal: 0.04 })).toMatch(/pool low/);
+    expect(autoPayoutBlock({ ...base, amount: 0 })).toMatch(/invalid/);
   });
 });
 

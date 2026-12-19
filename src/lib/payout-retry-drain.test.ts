@@ -40,17 +40,24 @@ describe("payout retry drain", () => {
     expect(out.results).toHaveLength(1);
   });
 
-  it("never touches >=0.09 rows (exact 0.09 and old-rule 0.099 included)", async () => {
+  it("drains exact 0.05 and legacy frozen <=0.05 rows, never touches >0.05", async () => {
     const tried: string[] = [];
     const out = await drainPayoutRows(
-      [{ id: "exact", amount: 0.09 }, { id: "big", amount: 0.099 }, { id: "small", amount: 0.089999 }],
+      [
+        { id: "exact", amount: 0.05, review_verdict: "approve" },
+        { id: "frozen", amount: 0.01, review_verdict: "frozen_review" },
+        { id: "held", amount: 0.02, review_verdict: "owner_hold" },
+        { id: "over", amount: 0.050001, review_verdict: "approve" },
+        { id: "big", amount: 0.09, review_verdict: "approve" },
+      ],
       {
         isAutoSend: isAutoSendWithdrawal, spacingMs: 0, fetchAfter: after,
         tryPayout: async (w) => { tried.push(w.id); return { paid: true }; },
       },
     );
-    expect(tried).toEqual(["small"]);
-    expect(out.results).toHaveLength(1);
+    expect(tried).toEqual(["exact", "frozen", "held"]);
+    expect(out.results).toHaveLength(3);
+    expect(out.paidCount).toBe(3);
   });
 
   it("status-check failure is reported, not thrown", async () => {

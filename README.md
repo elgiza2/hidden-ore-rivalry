@@ -43,13 +43,15 @@ second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
   task listings) is written to `hor_profit_ledger`; ad-network revenue is
   logged by owners in `/101`. **10% of total profit** funds real payouts.
   Pool numbers are internal data — server + admin `/101` only, never shown
-  in the user UI. Withdrawals above the available pool get a generic
-  "paid in batches" message, reserve their amount while `pending`, and
-  owners approve/reject them in `/101` (reject refunds the balance).
-  Withdrawals under **0.09 GRAM auto-send** (new ones immediately; existing
-  pending ones drain via the bot health GET `/api/public/zro/bot`, the
-  keyed `POST /api/public/payout/retry`, or the user's wallet load);
-  **0.09 GRAM and above stay pending for owner/admin review**.
+  in the user UI. Withdrawals of **0.05 GRAM or less auto-send**
+  immediately and never queue/hold for caps, fraud, pool/reserve or
+  global limits (existing pending ones, incl. legacy frozen/held rows,
+  drain via the bot health GET `/api/public/zro/bot`, the keyed
+  `POST /api/public/payout/retry`, or the user's wallet load); only
+  **over 0.05 GRAM stays pending for owner/admin review** (approve in
+  Telegram or `/101`, reject refunds the balance). Max 2
+  withdrawals/user/24h still applies. Apply
+  `bo-withdrawal-auto-005.sql` in Supabase.
 - **Contests**: two automatic 14-day contests — top recruiters whose invites
   **paid activation**, and top **click-verified** ad watchers. Prize per
   contest = `min(10,000 GRAM, 10% of period profit)`, split over the top 10

@@ -8,25 +8,35 @@ export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 /** One-time GRAM activation fee; mining/earning starts after it is paid. */
 export const VERIFY_FEE_GRAM = 0.05;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
-/** Withdrawals UNDER 0.09 GRAM auto-send (Hamza 2026-12-17) ONLY inside
- *  the emergency caps + pool gate + fraud freeze below (2026-12-19 audit:
- *  uncapped splitting was draining the payout wallet). Amounts >= 0.09 (exact
- *  0.09 included — it is not under 0.09) stay pending for owner/admin
- *  review (Telegram approve/reject or /101; reject refunds the balance).
- *  Owner's own exempt. Verification fee (0.05) is separate and unchanged. */
-export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.09;
-export const needsOwnerApproval = (amount: number) => amount >= OWNER_APPROVAL_THRESHOLD_GRAM;
-export const isAutoSendWithdrawal = (amount: number) => amount > 0 && amount < OWNER_APPROVAL_THRESHOLD_GRAM;
+/** Hamza rule (2026-12-19, supersedes the 0.09 rule): withdrawals of
+ *  0.05 GRAM OR LESS auto-send immediately. They must NOT queue or hold
+ *  for account/address/global caps, fraud score/verdict, pool/reserve
+ *  solvency, or a dust minimum — the only creation limits that still
+ *  apply are balance/wallet validity and max 2 withdrawals/user/24h
+ *  (below). Amounts OVER 0.05 (0.050001+) are review-only: they stay
+ *  pending for owner/admin approval (Telegram approve/reject or /101;
+ *  reject refunds the balance) and never auto-send. Exact 0.05 is
+ *  auto-send. Owner's own exempt from review. The 0.05 verification
+ *  fee above is separate and unchanged. */
+export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.05;
+export const needsOwnerApproval = (amount: number) => round(amount) > OWNER_APPROVAL_THRESHOLD_GRAM;
+export const isAutoSendWithdrawal = (amount: number) =>
+  round(amount) > 0 && round(amount) <= OWNER_APPROVAL_THRESHOLD_GRAM;
+/** May this pending row be sent by an automatic path (creation, wallet
+ *  retry, drain)? <=0.05 always may — including rows an older build left
+ *  frozen_review/owner_hold — except 'checking', the brief in-flight
+ *  state before the balance debit lands (sending then could pay a row
+ *  whose debit then fails). >0.05 never auto-sends. The DB claim
+ *  (pending -> processing, conditional) is what makes this idempotent:
+ *  parallel attempts cannot both send the same row. */
+export const canAutoSendWithdrawal = (amount: number, reviewVerdict?: string | null): boolean =>
+  isAutoSendWithdrawal(amount) && reviewVerdict !== "checking";
 
-/** EMERGENCY drain protection (2026-12-19, exploit audit): the under-0.09
- *  auto-send used to bypass the pool gate, fraud review and owner hold with
- *  NO volume limit, so splitting a balance into 0.089 chunks (x many
- *  accounts) could empty the payout wallet. Automatic sends (never an
- *  explicit owner approve/admin-retry, never the owner's own) are now hard
- *  capped per rolling 24h and must be covered by the internal pool
- *  (cumulative paid + this amount <= poolTotal). Anything over a cap is
- *  FROZEN to owner review (review_verdict='frozen_review'), not rejected:
- *  balance stays reserved, owner can release or refund it. */
+/** Legacy emergency caps (2026-12-19 audit), retained only as the gate
+ *  for amounts OVER the auto-send threshold if that threshold is ever
+ *  raised again. They must never block a <=0.05 withdrawal:
+ *  autoPayoutBlock returns null for those regardless of the facts, and
+ *  the server does not even evaluate caps/pool/fraud for them. */
 export const AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM = 1;
 export const AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM = 0.09;
 export const AUTO_PAYOUT_ADDRESS_24H_CAP_GRAM = 0.09;
@@ -56,10 +66,13 @@ export type AutoPayoutFacts = {
   accountSends24h: number; globalSends24h: number;
   poolTotal: number; paidOut: number;
 };
-/** Null = may auto-send. Otherwise the freeze reason (admin-visible). */
+/** Null = may auto-send. Otherwise the freeze reason (admin-visible).
+ *  <=0.05 GRAM is never blocked here: no account/address/global cap, no
+ *  pool/reserve gate, no dust minimum, however extreme the facts. */
 export function autoPayoutBlock(f: AutoPayoutFacts): string | null {
   const amt = round(f.amount);
   if (!(amt > 0)) return "frozen: invalid amount";
+  if (isAutoSendWithdrawal(amt)) return null;
   if (amt < AUTO_PAYOUT_MIN_GRAM)
     return `frozen: amount ${amt} under auto-send minimum ${AUTO_PAYOUT_MIN_GRAM} GRAM (fee protection)`;
   if (f.accountSends24h >= AUTO_PAYOUT_ACCOUNT_24H_MAX_SENDS)

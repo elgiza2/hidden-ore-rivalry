@@ -1,11 +1,12 @@
 // Keyed payout retry: drains up to 10 oldest pending GRAM withdrawals
-// UNDER 0.09 GRAM (Hamza 2026-12-17: pending under 0.09 send now),
-// sequentially through the normal gates, and returns the exact result of
+// of 0.05 GRAM OR LESS (Hamza 2026-12-19: they must not queue/hold for
+// caps/fraud/pool/global — legacy frozen/held rows included), and
+// returns the exact result of
 // each, so we can trigger + verify real payouts ourselves after publish
 // (Hamza 2026-12-15: «جرب تسحب الاول واتأكد بنفسك»). The bot health GET
 // runs the same drain (drainAutoSendWithdrawals) as the post-publish
 // trigger; this keyed endpoint is the explicit/manual equivalent.
-// Rows >= 0.09 are NEVER touched here — no owner override; they stay
+// Rows > 0.05 are NEVER touched here — no owner override; they stay
 // pending for owner/admin review (Telegram approve/reject or /101).
 //   POST /api/public/payout/retry   header: x-retry-key: sha256("hor-payout-retry:" + ZRO_BOT_TOKEN)
 //   …or x-retry-key equal to the PAYOUT_RETRY_KEY secret, when that is set.
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/api/public/payout/retry")({
             remainingAutoSendPending: drain.remainingAutoSendPending,
             remainingPending: drain.remainingPending,
             results: drain.results,
-            ...(drain.results.length === 0 ? { note: "no pending withdrawals under 0.09 GRAM" } : {}),
+            ...(drain.results.length === 0 ? { note: "no pending withdrawals of 0.05 GRAM or less" } : {}),
             ...(drain.stoppedUnderfunded ? { note: "stopped: payout wallet underfunded; top up and retry" } : {}),
           });
         } catch (e) {
