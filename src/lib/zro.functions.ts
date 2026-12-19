@@ -437,14 +437,11 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
   return { ...review, facts };
 }
 
-/** GRAM withdrawals, no minimum. Fee (Hamza 2026-12-19): every new
-    withdrawal by every user (already-paid and new, owner included)
-    debits amount + 5 GRAM fee; the entered amount is what is sent.
-    <=0.05 GRAM still auto-pays on-chain at once (no caps/fraud/pool/
-    global hold; max 2/user/24h still applies) and only an actual send
-    failure leaves it pending-processing for retry. >0.05 GRAM is
-    review-only (owner_hold); reject refunds amount + fee. */
-export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number }>(i))
+/** GRAM withdrawals, no minimum. Fee (Hamza 2026-12-19 corrected):
+    5 GRAM paid from CONNECTED WALLET on-chain (kind W memo, verified
+    + consumed once below), never balance. Balance debit = amount.
+    <=0.05 auto-pays, >0.05 review, max 2/24h, reject refunds amount. */
+export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number; feeMemo: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
     if (!row.wallet_address || !/^((EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}|-?\d+:[0-9a-fA-F]{64})$/.test(row.wallet_address))
@@ -452,7 +449,11 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     const amount = round(Number(data.amount));
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new Error("اكتب مبلغ صحيح");
     const debit = withdrawalDebitGram(amount);
-    if (Number(row.gram) < debit) throw new Error("رصيدك مش كفاية للسحب ورسوم السحب 5 GRAM");
+    if (Number(row.gram) < debit) throw new Error("رصيدك مش كفاية لمبلغ السحب");
+    const feeMemo = String(data.feeMemo ?? "");
+    if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("ادفع رسوم السحب 5 GRAM من محفظتك الأول");
+    const { data: feePay } = await sb.from("hor_payments").select("memo,tg_id,kind,ref,amount").eq("memo", feeMemo).maybeSingle();
+    if (!feePay || feePay.kind !== "W" || Number(feePay.tg_id) !== Number(row.tg_id) || Number(feePay.amount) < WITHDRAWAL_FEE_GRAM || feePay.ref) throw new Error("رسوم السحب مش مؤكدة أو اتستخدمت قبل كده");
     // Max 2 withdrawals/user/24h (Hamza 2026-12-19), counting sent +
     // queued + processing; rejected/refunded don't count. Pre-check for
     // a friendly error, then a post-insert rank check below closes the
@@ -471,20 +472,22 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     // balance if the insert failed; insert-then-debit can only leave a
     // visible 'checking' row, which we reject on debit failure.
     let w = await sb.from("hor_withdrawals")
-      .insert({ tg_id: row.tg_id, coin: "gram", amount, fee_gram: WITHDRAWAL_FEE_GRAM, address: row.wallet_address, status: "pending", review_verdict: "checking" } as any)
+      .insert({ tg_id: row.tg_id, coin: "gram", amount, fee_gram: WITHDRAWAL_FEE_GRAM, fee_source: "wallet", fee_memo: feeMemo, address: row.wallet_address, status: "pending", review_verdict: "checking" } as any)
       .select("id").single();
-    if (w.error && /fee_gram/i.test(w.error.message)) {
-      // SQL not applied yet: fee still debited below; marker in
-      // risk_reasons lets a reject refund amount + fee (see
-      // withdrawalFeeOf). Apply bo-gift-3000-withdrawal-fee.sql.
+    if (w.error && /fee_(gram|source|memo)/i.test(w.error.message)) {
       w = await sb.from("hor_withdrawals")
-        .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending", review_verdict: "checking", risk_reasons: `withdrawal_fee:${WITHDRAWAL_FEE_GRAM}` } as any)
+        .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending", review_verdict: "checking", risk_reasons: `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}` } as any)
         .select("id").single();
     }
     if (w.error) {
       // SQL trigger (bo-security-hardening.sql §6) enforces the same cap.
       if (/max 2 withdrawals/i.test(w.error.message)) throw new Error("وصلت لحد السحب: مرتين كل 24 ساعة");
       throw new Error(w.error.message);
+    }
+    const { data: feeClaim } = await sb.from("hor_payments").update({ ref: w.data.id } as any).eq("memo", feeMemo).eq("kind", "W").eq("tg_id", row.tg_id).eq("ref", "").select("memo");
+    if (!feeClaim?.length) {
+      await sb.from("hor_withdrawals").update({ status: "rejected", payout_error: "fee memo already consumed" } as any).eq("id", w.data.id).eq("status", "pending");
+      throw new Error("رسوم السحب اتستخدمت قبل كده");
     }
     if (!ownerOwnEarly) {
       const { data: recentRows } = await sb.from("hor_withdrawals")
@@ -512,7 +515,7 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
       await sb.from("hor_withdrawals")
         .update({ status: "rejected", payout_error: "debit failed: insufficient balance or contention" } as any)
         .eq("id", w.data.id).eq("status", "pending");
-      throw new Error("رصيدك مش كفاية للسحب ورسوم السحب 5 GRAM");
+      throw new Error("رصيدك مش كفاية لمبلغ السحب");
     }
     // Hamza rule (2026-12-19): <=0.05 GRAM sends immediately — no fraud
     // review, caps, pool/reserve or global hold is even evaluated for it
@@ -536,7 +539,7 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     const verdict = held ? "owner_hold" : "approve";
     await sb.from("hor_withdrawals").update({
       risk_score: riskScore,
-      risk_reasons: [riskReasons, `withdrawal_fee:${WITHDRAWAL_FEE_GRAM}`].filter(Boolean).join(" · "),
+      risk_reasons: [riskReasons, `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}`].filter(Boolean).join(" · "),
       review_verdict: verdict, payout_error: null,
     } as any).eq("id", w.data.id).eq("status", "pending");
     if (held) {
@@ -1036,6 +1039,7 @@ async function paidOnChain(memo: string, minTon: number) {
  *  entry, P = Miner Pass (cosmetic/storage only). Nothing else. */
 function payPrice(kind: string, ref: string): number {
   if (kind === "V") return VERIFY_FEE_GRAM;
+  if (kind === "W") return WITHDRAWAL_FEE_GRAM;
   if (kind === "P") {
     if (ref !== MINER_PASS_REF) throw new Error("دفع غير معروف");
     return MINER_PASS_PRICE_GRAM;
@@ -1094,9 +1098,13 @@ export const OWNER_USERNAMES = ["eigiza", "torker", "torekr"];
  *  pre-SQL risk_reasons marker, else 0 (rows created before the fee
  *  rule are never charged retroactively). */
 export function withdrawalFeeOf(w: Row): number {
-  if (w.fee_gram != null) return Math.max(0, round(Number(w.fee_gram) || 0));
-  const m = /withdrawal_fee:([0-9.]+)/.exec(String(w.risk_reasons ?? ""));
+  if (w.fee_gram != null && Number(w.fee_gram) > 0) return Math.max(0, round(Number(w.fee_gram) || 0));
+  const m = /withdrawal_fee(?:_wallet)?:([0-9.]+)/.exec(String(w.risk_reasons ?? ""));
   return m ? Math.max(0, round(Number(m[1]) || 0)) : 0;
+}
+export function withdrawalFeeSourceOf(w: Row): string {
+  if (w.fee_source) return String(w.fee_source);
+  return /withdrawal_fee_wallet:/.test(String(w.risk_reasons ?? "")) ? "wallet" : "balance";
 }
 
 export async function decideWithdrawal(id: string, approve: boolean): Promise<{ ok: boolean; status: string; amount?: number }> {
@@ -1117,7 +1125,7 @@ export async function decideWithdrawal(id: string, approve: boolean): Promise<{ 
     .update({ status: "rejected", payout_error: "rejected by owner, refunded" })
     .eq("id", id).eq("status", "pending").eq("review_verdict", w.review_verdict).select("id");
   if (!claimed?.length) return { ok: false, status: "already decided", amount: Number(w.amount) };
-  const refunded = await creditGram(sb, Number(w.tg_id), withdrawalRefundGram(Number(w.amount), withdrawalFeeOf(w)));
+  const refunded = await creditGram(sb, Number(w.tg_id), withdrawalRefundGram(Number(w.amount), withdrawalFeeOf(w), withdrawalFeeSourceOf(w)));
   return { ok: refunded, status: refunded ? "rejected & refunded" : "rejected, REFUND FAILED - credit manually", amount: Number(w.amount) };
 }
 
@@ -1137,13 +1145,13 @@ async function notifyOwners(html: string, replyMarkup?: unknown) {
 /**
  * Called right after the wallet sends GRAM. Looks for the transfer on the TON chain
  * (comment = memo) and applies it once; returns { paid:false } until it lands.
- * Memo: GRAM-<kind>-<ref>-<tg>-<nonce>, kind V/S/T/C/P (C = paid contest
+ * Memo: GRAM-<kind>-<ref>-<tg>-<nonce>, kind V/S/T/C/P/W (C = paid contest
  * entry, P = Miner Pass).
  */
 export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ memo: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
-    const m = /^GRAM-([VSTCP])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
+    const m = /^GRAM-([VSTCPW])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
     if (!m || Number(m[3]) !== Number(row.tg_id)) throw new Error("دفع غير صالح");
     const [, kind, ref] = m as unknown as [string, string, string];
     const amount = payPrice(kind, ref);
@@ -1156,10 +1164,10 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
       if (ins.error) firstTime = false; // parallel confirm won; fall through to idempotent apply
     }
     if (firstTime || kind === "P") {
-      await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "C" ? "contest-entry" : kind === "P" ? "miner-pass" : "task-listing", amount, Number(row.tg_id), data.memo);
+      await recordProfit(sb, kind === "V" ? "activation" : kind === "S" ? "server" : kind === "C" ? "contest-entry" : kind === "P" ? "miner-pass" : kind === "W" ? "withdrawal-fee" : "task-listing", amount, Number(row.tg_id), data.memo);
     }
     if (firstTime) {
-      const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing", C:"Contest entry", P:"Miner Pass" };
+      const LABEL: Record<string,string> = { V:"Verification", S:"Server", T:"Task listing", C:"Contest entry", P:"Miner Pass", W:"Withdrawal fee" };
       await notifyOwners(`💎 <b>Bo payment</b>\n${LABEL[kind] ?? kind}${ref ? ` ${ref}` : ""} · <b>${amount} GRAM (TON)</b>\n👤 ${row.username ? "@" + row.username : row.tg_id}`);
     }
     // Apply effects idempotently even on a seen memo: a crash/race after

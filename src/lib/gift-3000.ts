@@ -1,8 +1,7 @@
 // Bo gift announcement (Hamza 2026-12-19): one clean community post to
 // @oraien plus a one-time broadcast to every Bo user. Every account —
 // existing and new, already-paid and not — gets +3,000 GRAM balance
-// once, and every new withdrawal pays a 5 GRAM fee from balance on top
-// of the amount sent. House style: spaced, bold, no emoji, no raw link
+// once, and every new withdrawal pays a 5 GRAM fee from connected wallet on-chain. House style: spaced, bold, no emoji, no raw link
 // and no bot username in the text; link only on the inline button.
 import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM } from "./hor-economy";
 
@@ -18,7 +17,7 @@ export const GIFT_TEXT = [
   `<b>Withdrawal fee: ${WITHDRAWAL_FEE_GRAM} GRAM</b>`,
   "",
   "The amount you enter is the amount sent.",
-  `The ${WITHDRAWAL_FEE_GRAM} GRAM fee is deducted from your balance on top,`,
+  `The ${WITHDRAWAL_FEE_GRAM} GRAM fee is paid from your connected wallet,`,
   "for every withdrawal.",
   "",
   "Open Bo and check your balance.",

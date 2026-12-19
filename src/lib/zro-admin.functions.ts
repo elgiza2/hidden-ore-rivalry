@@ -160,7 +160,7 @@ export const adminPayoutDecision = createServerFn({ method: "POST" }).inputValid
     const { data: claimed } = await sb.from("hor_withdrawals")
       .update({ status: data.paid ? "paid" : "rejected" }).eq("id", data.id).eq("status", "pending").select("id");
     if (!claimed?.length) throw new Error("الطلب ده اتعالج قبل كده");
-    if (!data.paid && !(await creditGram(sb, Number(w.tg_id), withdrawalRefundGram(Number(w.amount), Number((w as any).fee_gram ?? (/withdrawal_fee:([0-9.]+)/.exec(String((w as any).risk_reasons ?? ""))?.[1] ?? 0))))))
+    if (!data.paid && !(await creditGram(sb, Number(w.tg_id), withdrawalRefundGram(Number(w.amount), Number((w as any).fee_gram ?? (/withdrawal_fee(?:_wallet)?:([0-9.]+)/.exec(String((w as any).risk_reasons ?? ""))?.[1] ?? 0)), (w as any).fee_source ?? (/withdrawal_fee_wallet:/.test(String((w as any).risk_reasons ?? "")) ? "wallet" : "balance")))))
       throw new Error("اترفض بس الرصيد مرجعش — رجّعه يدوي");
     return { ok: true };
   });

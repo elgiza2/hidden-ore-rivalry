@@ -261,19 +261,20 @@ describe("max 2 withdrawals/user/24h (Hamza 2026-12-19)", () => {
 });
 
 describe("3,000 GRAM gift + 5 GRAM withdrawal fee (Hamza 2026-12-19)", () => {
-  it("fee is on top: entered amount is sent, debit = amount + 5", () => {
+  it("fee from wallet: entered amount is sent, balance debit = amount only", () => {
     expect(GIFT_GRAM).toBe(3000);
     expect(WITHDRAWAL_FEE_GRAM).toBe(5);
-    expect(withdrawalDebitGram(0.05)).toBe(5.05);
-    expect(withdrawalDebitGram(100)).toBe(105);
+    expect(withdrawalDebitGram(0.05)).toBe(0.05);
+    expect(withdrawalDebitGram(100)).toBe(100);
     // <=0.05 still auto-sends in full, no hold; >0.05 still review.
     expect(isAutoSendWithdrawal(0.05)).toBe(true);
     expect(canAutoSendWithdrawal(0.05, "owner_hold")).toBe(true);
     expect(needsOwnerApproval(0.050001)).toBe(true);
   });
-  it("reject refunds amount + fee; legacy rows refund amount only", () => {
-    expect(withdrawalRefundGram(100, 5)).toBe(105);
-    expect(withdrawalRefundGram(0.05, 5)).toBe(5.05);
+  it("reject refunds amount only for wallet fee; legacy balance-fee rows refund amount + fee", () => {
+    expect(withdrawalRefundGram(100, 5, "wallet")).toBe(100);
+    expect(withdrawalRefundGram(100, 5, "balance")).toBe(105);
+    expect(withdrawalRefundGram(0.05, 5, "wallet")).toBe(0.05);
     expect(withdrawalRefundGram(100, 0)).toBe(100);
     expect(withdrawalRefundGram(100, null)).toBe(100);
   });

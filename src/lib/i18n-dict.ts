@@ -1213,6 +1213,6 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "رسوم السحب": {"en": "Withdrawal fee", "ru": "Комиссия за вывод", "fa": "کارمزد برداشت"},
  "المبلغ اللي تكتبه هو اللي هيتبعت لمحفظتك، ورسوم السحب": {"en": "The amount you enter is what is sent to your wallet, and the withdrawal fee of", "ru": "Сумма, которую вы вводите, отправляется на ваш кошелёк, а комиссия за вывод", "fa": "مبلغی که وارد می‌کنید به کیف پول شما ارسال می‌شود و کارمزد برداشت"},
  "GRAM بتتخصم من رصيدك فوقه في كل سحب. الحد الأقصى مرتين سحب كل 24 ساعة.": {"en": "GRAM is deducted from your balance on top, for every withdrawal. Maximum two withdrawals per 24 hours.", "ru": "GRAM списывается с вашего баланса сверх суммы при каждом выводе. Максимум два вывода за 24 часа.", "fa": "GRAM در هر برداشت علاوه بر مبلغ از موجودی شما کسر می‌شود. حداکثر دو برداشت در ۲۴ ساعت."},
- "رصيدك مش كفاية للسحب ورسوم السحب 5 GRAM": {"en": "Your balance does not cover the withdrawal plus the 5 GRAM fee", "ru": "Баланса не хватает на вывод и комиссию 5 GRAM", "fa": "موجودی شما برای برداشت و کارمزد ۵ GRAM کافی نیست"},
+ "رصيدك مش كفاية للسحب ورسوم السحب 5 GRAM": {"en": "Your balance does not cover the withdrawal amount", "ru": "Баланса не хватает на вывод и комиссию 5 GRAM", "fa": "موجودی شما برای برداشت و کارمزد ۵ GRAM کافی نیست"},
 };
 export default DICT;
