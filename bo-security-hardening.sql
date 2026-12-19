@@ -104,3 +104,34 @@ revoke all on function public.hor_debit_gram(bigint, numeric) from public, anon,
 grant execute on function public.hor_debit_gram(bigint, numeric) to service_role;
 
 notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- 6) Max 2 withdrawals per user per rolling 24h (Hamza 2026-12-19),
+--    counting sent (paid) + queued (pending, incl. held/frozen) +
+--    processing; rejected/refunded rows don't count. The advisory lock
+--    serializes concurrent inserts for the same user so parallel taps
+--    cannot both pass the count. Owner tg_id exempt (matches server).
+-- =====================================================================
+create or replace function public.hor_withdrawal_24h_cap()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if new.status not in ('paid', 'pending', 'processing') then return new; end if;
+  if new.tg_id = 6657246146 then return new; end if;
+  perform pg_advisory_xact_lock(hashtext('hor_wd_' || new.tg_id::text));
+  select count(*) into n from public.hor_withdrawals
+   where tg_id = new.tg_id
+     and status in ('paid', 'pending', 'processing')
+     and created_at >= now() - interval '24 hours';
+  if n >= 2 then
+    raise exception 'max 2 withdrawals per user per 24h';
+  end if;
+  return new;
+end $$;
+revoke all on function public.hor_withdrawal_24h_cap() from public, anon, authenticated;
+drop trigger if exists hor_withdrawals_24h_cap on public.hor_withdrawals;
+create trigger hor_withdrawals_24h_cap
+  before insert on public.hor_withdrawals
+  for each row execute function public.hor_withdrawal_24h_cap();
+
+notify pgrst, 'reload schema';

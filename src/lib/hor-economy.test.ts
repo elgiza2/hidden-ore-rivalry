@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -225,11 +225,27 @@ describe("emergency auto-payout caps (2026-12-19)", () => {
     expect(autoPayoutBlock({ ...base, amount: 0.089, address24h: 0.089 })).toMatch(/address 24h/);
     expect(autoPayoutBlock({ ...base, amount: 0.089, global24h: 0.95 })).toMatch(/global 24h/);
     expect(autoPayoutBlock({ ...base, globalSends24h: 100 })).toMatch(/send cap/);
-    expect(autoPayoutBlock({ ...base, accountSends24h: 3 })).toMatch(/repeat/);
+    expect(autoPayoutBlock({ ...base, accountSends24h: 2 })).toMatch(/repeat/);
   });
   it("stops auto-send when the pool is low and freezes dust", () => {
     expect(autoPayoutBlock({ ...base, poolTotal: 0.04 })).toMatch(/pool low/);
     expect(autoPayoutBlock({ ...base, paidOut: 9.99 })).toMatch(/pool low/);
     expect(autoPayoutBlock({ ...base, amount: 0.001 })).toMatch(/minimum/);
+  });
+});
+
+describe("max 2 withdrawals/user/24h (Hamza 2026-12-19)", () => {
+  it("counts sent + queued + processing, not rejected or old rows", () => {
+    const now = Date.parse("2026-12-19T12:00:00Z");
+    const at = (h: number) => new Date(now - h * 3_600_000).toISOString();
+    expect(WITHDRAWALS_PER_USER_24H_MAX).toBe(2);
+    expect(countWithdrawals24h([
+      { status: "paid", created_at: at(1) },
+      { status: "pending", created_at: at(2) },
+      { status: "processing", created_at: at(3) },
+      { status: "rejected", created_at: at(1) },
+      { status: "paid", created_at: at(25) },
+    ], now)).toBe(3);
+    expect(countWithdrawals24h([{ status: "paid", created_at: at(23) }], now)).toBe(1);
   });
 });

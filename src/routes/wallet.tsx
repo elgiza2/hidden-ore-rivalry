@@ -9,6 +9,7 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
 import { zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
+import { WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
 export const Route = createFileRoute("/wallet")({
@@ -49,6 +50,12 @@ function WalletPage() {
     }
   }, [wallet.address, me?.wallet]);
 
+  // Max 2 withdrawals/24h (sent + queued + processing); server enforces
+  // the same cap, this only keeps the UI honest before the tap.
+  const withdrawals24h = countWithdrawals24h(
+    history.map((w) => ({ status: w.status, created_at: w.createdAt })));
+  const withdrawLimitReached = withdrawals24h >= WITHDRAWALS_PER_USER_24H_MAX;
+
   const withdraw = async () => {
     setBusy(true);
     const m = await act(() => zroWithdraw({ data: { initData: initData(), amount: Number(amount) } }));
@@ -80,13 +87,17 @@ function WalletPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" onClick={() => setSheet(true)} className="surface pressable flex h-14 items-center justify-center gap-2 rounded-[20px] font-display font-bold">
+        <button type="button" disabled={withdrawLimitReached} onClick={() => setSheet(true)} className="surface pressable flex h-14 items-center justify-center gap-2 rounded-[20px] font-display font-bold disabled:opacity-40">
           <ArrowUpFromLine className="h-5 w-5" /> سحب
         </button>
         <button type="button" onClick={wallet.address ? () => toast("المحفظة مربوطة، أي دفع بيتم منها على طول") : wallet.connect} className="surface pressable flex h-14 items-center justify-center gap-2 rounded-[20px] font-display font-bold">
           <ArrowDownToLine className="h-5 w-5" /> إيداع
         </button>
       </div>
+
+      {withdrawLimitReached && (
+        <p className="text-center text-xs text-muted-foreground">وصلت لحد السحب: مرتين كل 24 ساعة</p>
+      )}
 
       <div className="surface flex items-center gap-3 rounded-[26px] p-4">
         <img src={WALLET_ICON} alt="" className="h-12 w-12 object-contain" />
@@ -142,8 +153,8 @@ function WalletPage() {
               <button type="button" aria-label="إغلاق" onClick={() => setSheet(false)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
             </div>
             <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
-            <p className="text-xs text-muted-foreground">السحب بلا حد أدنى، وبيتبعت تلقائيًا على محفظتك المربوطة.</p>
-            <button type="button" disabled={busy} onClick={withdraw} className="btn-glossy btn-accent pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>
+            <p className="text-xs text-muted-foreground">السحب بلا حد أدنى، وبيتبعت تلقائيًا على محفظتك المربوطة. الحد الأقصى مرتين سحب كل 24 ساعة.</p>
+            <button type="button" disabled={busy || withdrawLimitReached} onClick={withdraw} className="btn-glossy btn-accent pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>
           </div>
         </div>
       )}

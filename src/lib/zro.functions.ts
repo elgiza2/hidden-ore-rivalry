@@ -14,7 +14,7 @@ import {
 } from "./frost";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
-  AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, autoPayoutBlock, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
+  AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, autoPayoutBlock, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
@@ -421,6 +421,19 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     const amount = round(Number(data.amount));
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new Error("اكتب مبلغ صحيح");
     if (Number(row.gram) < amount) throw new Error("رصيدك مش كفاية");
+    // Max 2 withdrawals/user/24h (Hamza 2026-12-19), counting sent +
+    // queued + processing; rejected/refunded don't count. Pre-check for
+    // a friendly error, then a post-insert rank check below closes the
+    // parallel-tap race. Owner's own exempt.
+    const ownerOwnEarly = OWNER_TG_IDS.includes(Number(row.tg_id));
+    if (!ownerOwnEarly) {
+      const { count: recent } = await sb.from("hor_withdrawals")
+        .select("id", { count: "exact", head: true })
+        .eq("tg_id", row.tg_id).in("status", [...WITHDRAWAL_COUNTED_STATUSES])
+        .gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
+      if ((recent ?? 0) >= WITHDRAWALS_PER_USER_24H_MAX)
+        throw new Error("وصلت لحد السحب: مرتين كل 24 ساعة");
+    }
     // Reserve the withdrawal row FIRST (verdict 'checking': no drain/retry
     // path touches it), then debit. The old debit-then-insert lost the
     // balance if the insert failed; insert-then-debit can only leave a
@@ -428,7 +441,24 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     const w = await sb.from("hor_withdrawals")
       .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending", review_verdict: "checking" } as any)
       .select("id").single();
-    if (w.error) throw new Error(w.error.message);
+    if (w.error) {
+      // SQL trigger (bo-security-hardening.sql §6) enforces the same cap.
+      if (/max 2 withdrawals/i.test(w.error.message)) throw new Error("وصلت لحد السحب: مرتين كل 24 ساعة");
+      throw new Error(w.error.message);
+    }
+    if (!ownerOwnEarly) {
+      const { data: recentRows } = await sb.from("hor_withdrawals")
+        .select("id").eq("tg_id", row.tg_id).in("status", [...WITHDRAWAL_COUNTED_STATUSES])
+        .gte("created_at", new Date(Date.now() - 86_400_000).toISOString())
+        .order("created_at").order("id");
+      const rank = (recentRows ?? []).findIndex((r: Row) => r.id === w.data.id);
+      if (rank >= WITHDRAWALS_PER_USER_24H_MAX) {
+        await sb.from("hor_withdrawals")
+          .update({ status: "rejected", payout_error: "blocked: max 2 withdrawals per 24h" } as any)
+          .eq("id", w.data.id).eq("status", "pending");
+        throw new Error("وصلت لحد السحب: مرتين كل 24 ساعة");
+      }
+    }
     let saved: Row | null = null;
     for (let i = 0; i < 10 && !saved; i++) {
       const { data: u } = await sb.from("hor_users").select("*").eq("tg_id", row.tg_id).maybeSingle();

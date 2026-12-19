@@ -30,7 +30,20 @@ export const isAutoSendWithdrawal = (amount: number) => amount > 0 && amount < O
 export const AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM = 1;
 export const AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM = 0.09;
 export const AUTO_PAYOUT_ADDRESS_24H_CAP_GRAM = 0.09;
-export const AUTO_PAYOUT_ACCOUNT_24H_MAX_SENDS = 3;
+export const AUTO_PAYOUT_ACCOUNT_24H_MAX_SENDS = 2;
+/** Hamza rule (2026-12-19): at most 2 withdrawals per user per rolling
+ *  24h, counting sent (paid) + queued (pending, incl. held/frozen) +
+ *  processing. A third is blocked at creation (server + SQL trigger);
+ *  rejected/refunded rows do not count. Owner's own exempt. */
+export const WITHDRAWALS_PER_USER_24H_MAX = 2;
+export const WITHDRAWAL_COUNTED_STATUSES = ["paid", "pending", "processing"] as const;
+export function countWithdrawals24h(
+  rows: readonly { status: string; created_at: string }[], now = Date.now(),
+): number {
+  return rows.filter((r) =>
+    (WITHDRAWAL_COUNTED_STATUSES as readonly string[]).includes(r.status) &&
+    now - new Date(r.created_at).getTime() < 86_400_000).length;
+}
 export const AUTO_PAYOUT_GLOBAL_24H_MAX_SENDS = 100;
 /** Dust auto-sends cost a ~0.002 network fee each; below this a withdrawal
  *  waits for review / a larger amount instead of burning fees. */
