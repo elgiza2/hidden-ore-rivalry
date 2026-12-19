@@ -86,7 +86,7 @@ function WalletPage() {
           {formatGram(me?.gram ?? 0)} <span className="text-2xl text-accent">GRAM</span>
         </p>
         {me?.giftClaimed && (
-          <p className="text-xs font-bold text-accent">هدية +{GIFT_GRAM.toLocaleString("en-US")} GRAM اتضافت لرصيدك</p>
+          <p className="text-xs font-bold text-accent">Gift +{GIFT_GRAM.toLocaleString("en-US")} GRAM added to your balance</p>
         )}
       </div>
 
@@ -137,7 +137,7 @@ function WalletPage() {
                   <p dir="ltr" className="text-right font-display text-base font-extrabold tabular-nums">
                     {formatGram(w.amount)} <span className="text-xs text-accent">GRAM</span>
                   </p>
-                  {w.feeGram > 0 && <p className="text-[11px] text-muted-foreground">رسوم السحب {formatGram(w.feeGram)} GRAM من المحفظة</p>}
+                  {w.feeGram > 0 && <p className="text-[11px] text-muted-foreground">Withdrawal fee {formatGram(w.feeGram)} GRAM from your wallet</p>}
                   <p className="text-[11px] text-muted-foreground">
                     {new Date(w.createdAt).toLocaleString(dateLocale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                   </p>
@@ -147,7 +147,7 @@ function WalletPage() {
                     {label}
                   </span>
                   {w.status === "pending" && !w.feePaid && (
-                    <button type="button" className="text-[11px] font-bold text-accent underline" onClick={async () => { let memo=""; const ok=await pay("W", WITHDRAWAL_FEE_GRAM, "", (m)=>{memo=m;}); if(ok){ await act(()=>zroAttachWithdrawalFee({data:{initData:initData(),id:w.id,feeMemo:memo}})); loadHistory(); } }}>ادفع رسوم السحب {WITHDRAWAL_FEE_GRAM} GRAM من محفظتك</button>
+                    <button type="button" className="text-[11px] font-bold text-accent underline" onClick={async () => { let memo=""; const ok=await pay("W", WITHDRAWAL_FEE_GRAM, "", (m)=>{memo=m;}); if(ok){ await act(()=>zroAttachWithdrawalFee({data:{initData:initData(),id:w.id,feeMemo:memo}})); loadHistory(); } }}>Pay the {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee from your wallet</button>
                   )}
                   {w.status === "paid" && w.txHash && (
                     <a href={`https://tonviewer.com/transaction/${w.txHash}`} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-accent underline">
@@ -169,7 +169,7 @@ function WalletPage() {
               <button type="button" aria-label="إغلاق" onClick={() => setSheet(false)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
             </div>
             <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
-            <p className="text-xs text-muted-foreground">المبلغ اللي تكتبه هو اللي هيتبعت لمحفظتك، ورسوم السحب {WITHDRAWAL_FEE_GRAM} GRAM بتتدفع من محفظتك المتصلة في كل سحب، ومش بتتخصم من رصيدك. الحد الأقصى مرتين سحب كل 24 ساعة.</p>
+            <p className="text-xs text-muted-foreground">The amount you enter is what will be sent to your wallet. The {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee is paid from your connected wallet on every withdrawal and is not deducted from your balance. Maximum 2 withdrawals every 24 hours.</p>
             {Number(amount) > 0 && (
               <p dir="ltr" className="text-right font-display text-sm font-bold tabular-nums">
                 {formatGram(Number(amount))} GRAM from balance + {WITHDRAWAL_FEE_GRAM} GRAM fee from wallet

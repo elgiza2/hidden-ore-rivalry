@@ -157,7 +157,7 @@ export const adminPayoutDecision = createServerFn({ method: "POST" }).inputValid
     const sb = await db();
     const { data: w } = await sb.from("hor_withdrawals").select("*").eq("id", data.id).eq("status", "pending").maybeSingle();
     if (!w) throw new Error("الطلب ده اتعالج قبل كده");
-    if (data.paid && !((w as any).fee_source === "wallet" && ((w as any).fee_memo || /withdrawal_fee_wallet:/.test(String((w as any).risk_reasons ?? ""))))) throw new Error("المستخدم لازم يدفع رسوم 5 GRAM من محفظته الأول");
+    if (data.paid && !((w as any).fee_source === "wallet" && ((w as any).fee_memo || /withdrawal_fee_wallet:/.test(String((w as any).risk_reasons ?? ""))))) throw new Error("The user must pay the 5 GRAM fee from their wallet first");
     const { data: claimed } = await sb.from("hor_withdrawals")
       .update({ status: data.paid ? "paid" : "rejected" }).eq("id", data.id).eq("status", "pending").select("id");
     if (!claimed?.length) throw new Error("الطلب ده اتعالج قبل كده");

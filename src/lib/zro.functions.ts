@@ -449,11 +449,11 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     const amount = round(Number(data.amount));
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new Error("اكتب مبلغ صحيح");
     const debit = withdrawalDebitGram(amount);
-    if (Number(row.gram) < debit) throw new Error("رصيدك مش كفاية لمبلغ السحب");
+    if (Number(row.gram) < debit) throw new Error("Your balance is not enough for this withdrawal amount");
     const feeMemo = String(data.feeMemo ?? "");
-    if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("ادفع رسوم السحب 5 GRAM من محفظتك الأول");
+    if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("Pay the 5 GRAM withdrawal fee from your wallet first");
     const { data: feePay } = await sb.from("hor_payments").select("memo,tg_id,kind,ref,amount").eq("memo", feeMemo).maybeSingle();
-    if (!feePay || feePay.kind !== "W" || Number(feePay.tg_id) !== Number(row.tg_id) || Number(feePay.amount) < WITHDRAWAL_FEE_GRAM || feePay.ref) throw new Error("رسوم السحب مش مؤكدة أو اتستخدمت قبل كده");
+    if (!feePay || feePay.kind !== "W" || Number(feePay.tg_id) !== Number(row.tg_id) || Number(feePay.amount) < WITHDRAWAL_FEE_GRAM || feePay.ref) throw new Error("The withdrawal fee is not confirmed or was already used");
     // Max 2 withdrawals/user/24h (Hamza 2026-12-19), counting sent +
     // queued + processing; rejected/refunded don't count. Pre-check for
     // a friendly error, then a post-insert rank check below closes the
@@ -487,7 +487,7 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     const { data: feeClaim } = await sb.from("hor_payments").update({ ref: w.data.id } as any).eq("memo", feeMemo).eq("kind", "W").eq("tg_id", row.tg_id).eq("ref", "").select("memo");
     if (!feeClaim?.length) {
       await sb.from("hor_withdrawals").update({ status: "rejected", payout_error: "fee memo already consumed" } as any).eq("id", w.data.id).eq("status", "pending");
-      throw new Error("رسوم السحب اتستخدمت قبل كده");
+      throw new Error("The withdrawal fee was already used");
     }
     if (!ownerOwnEarly) {
       const { data: recentRows } = await sb.from("hor_withdrawals")
@@ -515,7 +515,7 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
       await sb.from("hor_withdrawals")
         .update({ status: "rejected", payout_error: "debit failed: insufficient balance or contention" } as any)
         .eq("id", w.data.id).eq("status", "pending");
-      throw new Error("رصيدك مش كفاية لمبلغ السحب");
+      throw new Error("Your balance is not enough for this withdrawal amount");
     }
     // Hamza rule (2026-12-19): <=0.05 GRAM sends immediately — no fraud
     // review, caps, pool/reserve or global hold is even evaluated for it
@@ -885,17 +885,17 @@ export const zroAttachWithdrawalFee = createServerFn({ method: "POST" }).inputVa
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
     const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", data.id).eq("tg_id", row.tg_id).eq("status", "pending").maybeSingle();
-    if (!w) throw new Error("طلب السحب مش موجود");
+    if (!w) throw new Error("Withdrawal request not found");
     if (withdrawalFeePaid(w)) return { ok: true, already: true };
     const feeMemo = String(data.feeMemo ?? "");
-    if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("ادفع رسوم السحب 5 GRAM من محفظتك الأول");
+    if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("Pay the 5 GRAM withdrawal fee from your wallet first");
     const { data: pay } = await sb.from("hor_payments").select("memo,tg_id,kind,ref,amount").eq("memo", feeMemo).maybeSingle();
-    if (!pay || pay.kind !== "W" || Number(pay.tg_id) !== Number(row.tg_id) || Number(pay.amount) < WITHDRAWAL_FEE_GRAM || pay.ref) throw new Error("رسوم السحب مش مؤكدة أو اتستخدمت");
+    if (!pay || pay.kind !== "W" || Number(pay.tg_id) !== Number(row.tg_id) || Number(pay.amount) < WITHDRAWAL_FEE_GRAM || pay.ref) throw new Error("The withdrawal fee is not confirmed or was already used");
     const { data: claim } = await sb.from("hor_payments").update({ ref: w.id } as any).eq("memo", feeMemo).eq("ref", "").select("memo");
-    if (!claim?.length) throw new Error("رسوم السحب اتستخدمت قبل كده");
+    if (!claim?.length) throw new Error("The withdrawal fee was already used");
     let upd = await (sb.from("hor_withdrawals") as any).update({ fee_gram: WITHDRAWAL_FEE_GRAM, fee_source: "wallet", fee_memo: feeMemo, payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
     if (upd.error) upd = await (sb.from("hor_withdrawals") as any).update({ risk_reasons: [w.risk_reasons, `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}`].filter(Boolean).join(" · "), payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
-    if (!upd.data?.length) throw new Error("مقدرناش نربط الرسوم بالسحب");
+    if (!upd.data?.length) throw new Error("Could not attach the fee to this withdrawal");
     return { ok: true, already: false };
   });
 
