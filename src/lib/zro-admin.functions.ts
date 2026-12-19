@@ -2,6 +2,7 @@
 // task admins (hor_admins rows) can only list, add, edit and delete tasks.
 import { createServerFn } from "@tanstack/react-start";
 import { withdrawalProofTestText } from "./withdrawal-proof";
+import { withdrawalRefundGram } from "./hor-economy";
 import { OWNER_TG_IDS, PREVIEW_PLAYER_ID, creditGram, db, loadPool, recordProfit, recoverStuckPayout, tryAutoPayout, verifyUser } from "./zro.functions";
 import { APP_VERSION } from "./zro-brand";
 import { profitSummary } from "./admin-profit";
@@ -118,7 +119,7 @@ export const adminPool = createServerFn({ method: "POST" }).inputValidator((i: I
     const sb = await db();
     const pool = await loadPool(sb);
     let { data: pending, error } = await (sb.from("hor_withdrawals") as any)
-      .select("id,tg_id,coin,amount,address,created_at,risk_score,risk_reasons,review_verdict,payout_error")
+      .select("id,tg_id,coin,amount,fee_gram,address,created_at,risk_score,risk_reasons,review_verdict,payout_error")
       .in("status", ["pending", "processing"]).order("created_at");
     if (error) { // payout_error column not migrated yet
       ({ data: pending } = await (sb.from("hor_withdrawals") as any)
@@ -159,7 +160,7 @@ export const adminPayoutDecision = createServerFn({ method: "POST" }).inputValid
     const { data: claimed } = await sb.from("hor_withdrawals")
       .update({ status: data.paid ? "paid" : "rejected" }).eq("id", data.id).eq("status", "pending").select("id");
     if (!claimed?.length) throw new Error("الطلب ده اتعالج قبل كده");
-    if (!data.paid && !(await creditGram(sb, Number(w.tg_id), Number(w.amount))))
+    if (!data.paid && !(await creditGram(sb, Number(w.tg_id), withdrawalRefundGram(Number(w.amount), Number((w as any).fee_gram ?? (/withdrawal_fee:([0-9.]+)/.exec(String((w as any).risk_reasons ?? ""))?.[1] ?? 0))))))
       throw new Error("اترفض بس الرصيد مرجعش — رجّعه يدوي");
     return { ok: true };
   });

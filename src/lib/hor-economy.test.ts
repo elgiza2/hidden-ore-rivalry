@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, canAutoSendWithdrawal, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, canAutoSendWithdrawal, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, withdrawalDebitGram, withdrawalRefundGram } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -257,5 +257,24 @@ describe("max 2 withdrawals/user/24h (Hamza 2026-12-19)", () => {
       { status: "paid", created_at: at(25) },
     ], now)).toBe(3);
     expect(countWithdrawals24h([{ status: "paid", created_at: at(23) }], now)).toBe(1);
+  });
+});
+
+describe("3,000 GRAM gift + 5 GRAM withdrawal fee (Hamza 2026-12-19)", () => {
+  it("fee is on top: entered amount is sent, debit = amount + 5", () => {
+    expect(GIFT_GRAM).toBe(3000);
+    expect(WITHDRAWAL_FEE_GRAM).toBe(5);
+    expect(withdrawalDebitGram(0.05)).toBe(5.05);
+    expect(withdrawalDebitGram(100)).toBe(105);
+    // <=0.05 still auto-sends in full, no hold; >0.05 still review.
+    expect(isAutoSendWithdrawal(0.05)).toBe(true);
+    expect(canAutoSendWithdrawal(0.05, "owner_hold")).toBe(true);
+    expect(needsOwnerApproval(0.050001)).toBe(true);
+  });
+  it("reject refunds amount + fee; legacy rows refund amount only", () => {
+    expect(withdrawalRefundGram(100, 5)).toBe(105);
+    expect(withdrawalRefundGram(0.05, 5)).toBe(5.05);
+    expect(withdrawalRefundGram(100, 0)).toBe(100);
+    expect(withdrawalRefundGram(100, null)).toBe(100);
   });
 });

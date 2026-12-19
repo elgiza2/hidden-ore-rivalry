@@ -1208,5 +1208,11 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "Miner Pass شغال لحد": {"en": "Miner Pass active until", "ru": "Miner Pass активен до", "fa": "Miner Pass تا این تاریخ فعال است:"},
  "Miner Pass — إطار ذهبي وتخزين أطول": {"en": "Miner Pass — gold frame and longer storage", "ru": "Miner Pass — золотая рамка и дополнительное хранилище", "fa": "Miner Pass — قاب طلایی و ذخیره بیشتر"},
  "ساعة لمدة": {"en": "h storage for", "ru": "ч. хранилища на", "fa": "ساعت ذخیره برای"},
+ "هدية +": {"en": "Gift +", "ru": "Подарок +", "fa": "هدیه +"},
+ "GRAM اتضافت لرصيدك": {"en": "GRAM added to your balance", "ru": "GRAM добавлено на ваш баланс", "fa": "GRAM به موجودی شما اضافه شد"},
+ "رسوم السحب": {"en": "Withdrawal fee", "ru": "Комиссия за вывод", "fa": "کارمزد برداشت"},
+ "المبلغ اللي تكتبه هو اللي هيتبعت لمحفظتك، ورسوم السحب": {"en": "The amount you enter is what is sent to your wallet, and the withdrawal fee of", "ru": "Сумма, которую вы вводите, отправляется на ваш кошелёк, а комиссия за вывод", "fa": "مبلغی که وارد می‌کنید به کیف پول شما ارسال می‌شود و کارمزد برداشت"},
+ "GRAM بتتخصم من رصيدك فوقه في كل سحب. الحد الأقصى مرتين سحب كل 24 ساعة.": {"en": "GRAM is deducted from your balance on top, for every withdrawal. Maximum two withdrawals per 24 hours.", "ru": "GRAM списывается с вашего баланса сверх суммы при каждом выводе. Максимум два вывода за 24 часа.", "fa": "GRAM در هر برداشت علاوه بر مبلغ از موجودی شما کسر می‌شود. حداکثر دو برداشت در ۲۴ ساعت."},
+ "رصيدك مش كفاية للسحب ورسوم السحب 5 GRAM": {"en": "Your balance does not cover the withdrawal plus the 5 GRAM fee", "ru": "Баланса не хватает на вывод и комиссию 5 GRAM", "fa": "موجودی شما برای برداشت و کارمزد ۵ GRAM کافی نیست"},
 };
 export default DICT;

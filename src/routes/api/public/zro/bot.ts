@@ -73,7 +73,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    deduped result post/broadcast + owner approval notice.
       //    Nothing is sent before the SQL exists, and the prize is
       //    never auto-paid (owner approval + funded wallet required).
-      // 4) Drains pending auto-send withdrawals: hitting this URL after
+      // 4) Gift announcement (Hamza 2026-12-19): first hit after
+      //    bo-gift-3000-withdrawal-fee.sql is applied + publish posts
+      //    once to @oraien (+3,000 GRAM gift, 5 GRAM withdrawal fee)
+      //    and broadcasts the next batch of at most 100 Bo users; hit
+      //    again while giftAnnouncement.broadcast.remaining > 0.
+      //    Deduped; sends nothing until the SQL claim table exists.
+      // 5) Drains pending auto-send withdrawals: hitting this URL after
       //    publish sends the oldest 10 pending rows of 0.05 GRAM OR LESS
       //    now (Hamza 2026-12-19: no caps/fraud/pool/global hold, legacy
       //    frozen/held rows included), sequentially, to their stored
@@ -103,6 +109,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) {
           referralContest = { error: e instanceof Error ? e.message : String(e) };
         }
+        let giftAnnouncement: unknown = null;
+        try {
+          const { sendGiftAnnouncementTick } = await import("@/lib/gift-3000-broadcast.server");
+          giftAnnouncement = await sendGiftAnnouncementTick();
+        } catch (e) {
+          giftAnnouncement = { error: e instanceof Error ? e.message : String(e) };
+        }
         let payoutDrain: unknown = null;
         try {
           const { db, drainAutoSendWithdrawals } = await import("@/lib/zro.functions");
@@ -128,7 +141,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest,
+          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement,
         });
       },
       POST: async ({ request }) => {

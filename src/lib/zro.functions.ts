@@ -15,7 +15,7 @@ import {
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, canAutoSendWithdrawal, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, withdrawalDebitGram, withdrawalRefundGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -78,6 +78,10 @@ async function loadUser(initData: string) {
       if (!again.data) throw new Error(ins.error.message);
       row = again.data;
     } else row = ins.data;
+    // Gift trigger (bo-gift-3000-withdrawal-fee.sql) credits +3,000
+    // after insert; reload so the first screen already shows it.
+    const fresh = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
+    if (fresh.data) row = fresh.data;
   }
   const profile: Row = {};
   if (user.username && row.username !== user.username) profile.username = user.username;
@@ -97,6 +101,14 @@ async function loadUser(initData: string) {
     if (!passRes.error) passUntil = (passRes.data as Row | null)?.expires_at ?? null;
   } catch { /* pre-SQL: no pass */ }
   (row as Row)._minerPassUntil = passUntil;
+  // Gift claim probe: missing table (SQL not applied) reads as not
+  // claimed instead of breaking every screen.
+  let giftClaimed = false;
+  try {
+    const giftRes = await tbl(sb, "hor_gift_3000_claims").select("tg_id").eq("tg_id", user.id).maybeSingle();
+    if (!giftRes.error) giftClaimed = !!giftRes.data;
+  } catch { /* pre-SQL: no gift yet */ }
+  (row as Row)._giftClaimed = giftClaimed;
   (row as Row)._verificationExempt = isVerificationExempt(user.id, user.username ?? row.username, OWNER_TG_IDS, OWNER_USERNAMES, adminRow ? [user.id] : []);
   // Timed BOOST/TURBO servers mine 7 days from purchase only: the end is
   // derived from the latest server payment (no schema change needed).
@@ -130,6 +142,9 @@ function dto(r: Row) {
     server: tier.id,
     mined: (r.verified || r._verificationExempt) && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null, effectiveStorageHours(tier, minerPassActive(r._minerPassUntil))) : 0,
     minerPassActive: minerPassActive(r._minerPassUntil),
+    giftGram: GIFT_GRAM,
+    giftClaimed: !!r._giftClaimed,
+    withdrawalFeeGram: WITHDRAWAL_FEE_GRAM,
     minerPassUntil: (r._minerPassUntil as string | null) ?? null,
     serverEndsAt: (r._serverEndsAt as number | null) ?? null,
     adMilestone: milestoneProgress(Number(r.ads_watched ?? 0)),
@@ -422,10 +437,13 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
   return { ...review, facts };
 }
 
-/** GRAM withdrawals, no minimum. <=0.05 GRAM auto-pays on-chain at once
-    (no caps/fraud/pool/global hold; max 2/user/24h still applies) and
-    only an actual send failure leaves it pending-processing for retry.
-    >0.05 GRAM is review-only (owner_hold). Pool numbers never leak. */
+/** GRAM withdrawals, no minimum. Fee (Hamza 2026-12-19): every new
+    withdrawal by every user (already-paid and new, owner included)
+    debits amount + 5 GRAM fee; the entered amount is what is sent.
+    <=0.05 GRAM still auto-pays on-chain at once (no caps/fraud/pool/
+    global hold; max 2/user/24h still applies) and only an actual send
+    failure leaves it pending-processing for retry. >0.05 GRAM is
+    review-only (owner_hold); reject refunds amount + fee. */
 export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
@@ -433,7 +451,8 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
       throw new Error("اربط محفظتك الأول");
     const amount = round(Number(data.amount));
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new Error("اكتب مبلغ صحيح");
-    if (Number(row.gram) < amount) throw new Error("رصيدك مش كفاية");
+    const debit = withdrawalDebitGram(amount);
+    if (Number(row.gram) < debit) throw new Error("رصيدك مش كفاية للسحب ورسوم السحب 5 GRAM");
     // Max 2 withdrawals/user/24h (Hamza 2026-12-19), counting sent +
     // queued + processing; rejected/refunded don't count. Pre-check for
     // a friendly error, then a post-insert rank check below closes the
@@ -451,9 +470,17 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     // path touches it), then debit. The old debit-then-insert lost the
     // balance if the insert failed; insert-then-debit can only leave a
     // visible 'checking' row, which we reject on debit failure.
-    const w = await sb.from("hor_withdrawals")
-      .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending", review_verdict: "checking" } as any)
+    let w = await sb.from("hor_withdrawals")
+      .insert({ tg_id: row.tg_id, coin: "gram", amount, fee_gram: WITHDRAWAL_FEE_GRAM, address: row.wallet_address, status: "pending", review_verdict: "checking" } as any)
       .select("id").single();
+    if (w.error && /fee_gram/i.test(w.error.message)) {
+      // SQL not applied yet: fee still debited below; marker in
+      // risk_reasons lets a reject refund amount + fee (see
+      // withdrawalFeeOf). Apply bo-gift-3000-withdrawal-fee.sql.
+      w = await sb.from("hor_withdrawals")
+        .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending", review_verdict: "checking", risk_reasons: `withdrawal_fee:${WITHDRAWAL_FEE_GRAM}` } as any)
+        .select("id").single();
+    }
     if (w.error) {
       // SQL trigger (bo-security-hardening.sql §6) enforces the same cap.
       if (/max 2 withdrawals/i.test(w.error.message)) throw new Error("وصلت لحد السحب: مرتين كل 24 ساعة");
@@ -475,9 +502,9 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     let saved: Row | null = null;
     for (let i = 0; i < 10 && !saved; i++) {
       const { data: u } = await sb.from("hor_users").select("*").eq("tg_id", row.tg_id).maybeSingle();
-      if (!u || Number(u.gram) < amount) break;
+      if (!u || Number(u.gram) < debit) break;
       const { data: done } = await sb.from("hor_users")
-        .update({ gram: round(Number(u.gram) - amount) } as any)
+        .update({ gram: round(Number(u.gram) - debit) } as any)
         .eq("tg_id", row.tg_id).eq("updated_at", u.updated_at).select("*");
       if (done?.length) saved = { ...(done[0] as Row), _serverEndsAt: row._serverEndsAt ?? null };
     }
@@ -485,7 +512,7 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
       await sb.from("hor_withdrawals")
         .update({ status: "rejected", payout_error: "debit failed: insufficient balance or contention" } as any)
         .eq("id", w.data.id).eq("status", "pending");
-      throw new Error("رصيدك مش كفاية");
+      throw new Error("رصيدك مش كفاية للسحب ورسوم السحب 5 GRAM");
     }
     // Hamza rule (2026-12-19): <=0.05 GRAM sends immediately — no fraud
     // review, caps, pool/reserve or global hold is even evaluated for it
@@ -508,7 +535,8 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     }
     const verdict = held ? "owner_hold" : "approve";
     await sb.from("hor_withdrawals").update({
-      risk_score: riskScore, risk_reasons: riskReasons,
+      risk_score: riskScore,
+      risk_reasons: [riskReasons, `withdrawal_fee:${WITHDRAWAL_FEE_GRAM}`].filter(Boolean).join(" · "),
       review_verdict: verdict, payout_error: null,
     } as any).eq("id", w.data.id).eq("status", "pending");
     if (held) {
@@ -820,13 +848,20 @@ export const zroRetryWithdrawals = createServerFn({ method: "POST" }).inputValid
 export const zroWithdrawals = createServerFn({ method: "POST" }).inputValidator((i: Input) => i)
   .handler(async ({ data }) => {
     const { sb, tg } = await loadUser(data.initData);
-    const { data: rows } = await (sb.from("hor_withdrawals") as any)
-      .select("id,amount,status,created_at,tx_hash,review_verdict")
+    let { data: rows, error: rowsError } = await (sb.from("hor_withdrawals") as any)
+      .select("id,amount,fee_gram,status,created_at,tx_hash,review_verdict,risk_reasons")
       .eq("tg_id", tg).eq("coin", "gram")
       .order("created_at", { ascending: false }).limit(50);
+    if (rowsError) { // fee_gram not migrated yet
+      ({ data: rows } = await (sb.from("hor_withdrawals") as any)
+        .select("id,amount,status,created_at,tx_hash,review_verdict,risk_reasons")
+        .eq("tg_id", tg).eq("coin", "gram")
+        .order("created_at", { ascending: false }).limit(50));
+    }
     return (rows ?? []).map((w: Row) => ({
       id: w.id as string,
       amount: Number(w.amount),
+      feeGram: withdrawalFeeOf(w),
       status: w.status as string,
       reason: w.status === "pending" && !isAutoSendWithdrawal(Number(w.amount)) && w.review_verdict && w.review_verdict !== "approve" ? "review" : null,
       createdAt: w.created_at as string,
@@ -1053,8 +1088,17 @@ export const OWNER_USERNAMES = ["eigiza", "torker", "torekr"];
  *  approve/reject buttons. Approve: verdict -> approve, then the send
  *  runs (owner override; if it can't send now it stays pending-approved
  *  for retry). Reject: claim pending->rejected once and
- *  refund the full amount to the user's balance. Idempotent: a row no
+ *  refund amount + fee to the user's balance. Idempotent: a row no
  *  longer pending+owner_hold is reported as already decided. */
+/** Fee recorded on a withdrawal row: fee_gram column, else the
+ *  pre-SQL risk_reasons marker, else 0 (rows created before the fee
+ *  rule are never charged retroactively). */
+export function withdrawalFeeOf(w: Row): number {
+  if (w.fee_gram != null) return Math.max(0, round(Number(w.fee_gram) || 0));
+  const m = /withdrawal_fee:([0-9.]+)/.exec(String(w.risk_reasons ?? ""));
+  return m ? Math.max(0, round(Number(m[1]) || 0)) : 0;
+}
+
 export async function decideWithdrawal(id: string, approve: boolean): Promise<{ ok: boolean; status: string; amount?: number }> {
   const sb = await db();
   const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", id).maybeSingle();
@@ -1073,7 +1117,7 @@ export async function decideWithdrawal(id: string, approve: boolean): Promise<{ 
     .update({ status: "rejected", payout_error: "rejected by owner, refunded" })
     .eq("id", id).eq("status", "pending").eq("review_verdict", w.review_verdict).select("id");
   if (!claimed?.length) return { ok: false, status: "already decided", amount: Number(w.amount) };
-  const refunded = await creditGram(sb, Number(w.tg_id), Number(w.amount));
+  const refunded = await creditGram(sb, Number(w.tg_id), withdrawalRefundGram(Number(w.amount), withdrawalFeeOf(w)));
   return { ok: refunded, status: refunded ? "rejected & refunded" : "rejected, REFUND FAILED - credit manually", amount: Number(w.amount) };
 }
 

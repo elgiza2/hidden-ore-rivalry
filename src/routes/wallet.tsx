@@ -9,7 +9,7 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
 import { zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
-import { WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
+import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h, withdrawalDebitGram } from "@/lib/hor-economy";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
 export const Route = createFileRoute("/wallet")({
@@ -32,7 +32,7 @@ function WalletPage() {
   const [sheet, setSheet] = useState(false);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<Array<{ id: string; amount: number; status: string; reason: string | null; createdAt: string; txHash: string | null }>>([]);
+  const [history, setHistory] = useState<Array<{ id: string; amount: number; feeGram: number; status: string; reason: string | null; createdAt: string; txHash: string | null }>>([]);
 
   const loadHistory = () => {
     act(() => zroWithdrawals({ data: { initData: initData() } })).then((rows) => rows && setHistory(rows));
@@ -76,6 +76,9 @@ function WalletPage() {
         <p dir="ltr" className="font-display text-5xl font-extrabold tabular-nums">
           {formatGram(me?.gram ?? 0)} <span className="text-2xl text-accent">GRAM</span>
         </p>
+        {me?.giftClaimed && (
+          <p className="text-xs font-bold text-accent">هدية +{GIFT_GRAM.toLocaleString("en-US")} GRAM اتضافت لرصيدك</p>
+        )}
       </div>
 
       {me && !me.verified && <ActivationCard />}
@@ -125,6 +128,7 @@ function WalletPage() {
                   <p dir="ltr" className="text-right font-display text-base font-extrabold tabular-nums">
                     {formatGram(w.amount)} <span className="text-xs text-accent">GRAM</span>
                   </p>
+                  {w.feeGram > 0 && <p className="text-[11px] text-muted-foreground">رسوم السحب {formatGram(w.feeGram)} GRAM</p>}
                   <p className="text-[11px] text-muted-foreground">
                     {new Date(w.createdAt).toLocaleString(dateLocale(), { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                   </p>
@@ -153,7 +157,12 @@ function WalletPage() {
               <button type="button" aria-label="إغلاق" onClick={() => setSheet(false)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
             </div>
             <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
-            <p className="text-xs text-muted-foreground">السحب بلا حد أدنى، وبيتبعت تلقائيًا على محفظتك المربوطة. الحد الأقصى مرتين سحب كل 24 ساعة.</p>
+            <p className="text-xs text-muted-foreground">المبلغ اللي تكتبه هو اللي هيتبعت لمحفظتك، ورسوم السحب {WITHDRAWAL_FEE_GRAM} GRAM بتتخصم من رصيدك فوقه في كل سحب. الحد الأقصى مرتين سحب كل 24 ساعة.</p>
+            {Number(amount) > 0 && (
+              <p dir="ltr" className="text-right font-display text-sm font-bold tabular-nums">
+                {formatGram(Number(amount))} + {WITHDRAWAL_FEE_GRAM} fee = {formatGram(withdrawalDebitGram(Number(amount)))} GRAM
+              </p>
+            )}
             <button type="button" disabled={busy || withdrawLimitReached} onClick={withdraw} className="btn-glossy btn-accent pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>
           </div>
         </div>

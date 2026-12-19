@@ -19,6 +19,24 @@ export const VERIFY_FEE_GRAM = 0.05;
  *  auto-send. Owner's own exempt from review. The 0.05 verification
  *  fee above is separate and unchanged. */
 export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.05;
+/** Hamza gift (2026-12-19): every Bo account gets this balance ONCE —
+ *  existing users by the SQL backfill, new users by the SQL insert
+ *  trigger (bo-gift-3000-withdrawal-fee.sql). Claim row per tg_id makes
+ *  re-running SQL / reopening the app / re-registering never re-credit. */
+export const GIFT_GRAM = 3_000;
+/** Hamza withdrawal fee (2026-12-19): EVERY new withdrawal by EVERY
+ *  user — already-paid/verified and brand-new alike, owner included —
+ *  pays this fee from balance ON TOP of the entered amount. The amount
+ *  entered is the amount sent on-chain; total debit = amount + fee.
+ *  So a <=0.05 auto-send still sends in full with no hold (debit
+ *  <=5.05), >0.05 is still owner review, max 2/user/24h unchanged, and
+ *  a rejected withdrawal refunds amount + fee. Rows created before this
+ *  rule carry fee_gram = 0 and are never charged retroactively. */
+export const WITHDRAWAL_FEE_GRAM = 5;
+export const withdrawalDebitGram = (amount: number): number =>
+  round(round(amount) + WITHDRAWAL_FEE_GRAM);
+export const withdrawalRefundGram = (amount: number, feeGram?: number | null): number =>
+  round(round(amount) + Math.max(0, round(Number(feeGram ?? 0))));
 export const needsOwnerApproval = (amount: number) => round(amount) > OWNER_APPROVAL_THRESHOLD_GRAM;
 export const isAutoSendWithdrawal = (amount: number) =>
   round(amount) > 0 && round(amount) <= OWNER_APPROVAL_THRESHOLD_GRAM;
