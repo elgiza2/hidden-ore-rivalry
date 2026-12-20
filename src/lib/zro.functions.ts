@@ -15,7 +15,7 @@ import {
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, canAutoSendWithdrawal, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, withdrawalDebitGram, withdrawalRefundGram, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWAL_SERVER_HOLD_REASON, withdrawalDebitGram, withdrawalRefundGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -437,6 +437,28 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
   return { ...review, facts };
 }
 
+/** Server gate (Hamza 2026-12-20): a withdrawal is accepted/released
+ *  only after the user bought a 5 GRAM server (MEGA is exactly 5; a
+ *  higher-priced server also qualifies). Owner's own exempt. */
+export async function hasWithdrawalServer(sb: Sb, tgId: number | null | undefined): Promise<boolean> {
+  if (tgId == null) return false;
+  if (OWNER_TG_IDS.includes(Number(tgId))) return true;
+  const { data } = await sb.from("hor_payments").select("memo")
+    .eq("tg_id", tgId).eq("kind", "S").gte("amount", WITHDRAWAL_SERVER_GRAM)
+    .limit(1).maybeSingle();
+  return !!data;
+}
+
+/** Best-effort immediate server-gate message for one fee-paid pending
+ *  withdrawal (deduped per withdrawal; the health tick is the backstop
+ *  and can never repeat it). Never fails the withdrawal itself. */
+async function notifyServerGate(sb: Sb, id: string, tgId: number) {
+  try {
+    const { sendServerGateNoticeForWithdrawal } = await import("./server-gate-notice.server");
+    await sendServerGateNoticeForWithdrawal(sb, { id, tg_id: tgId });
+  } catch (e) { console.error("server gate notice failed", id, e); }
+}
+
 /** GRAM withdrawals, no minimum. Fee (Hamza 2026-12-19 corrected):
     5 GRAM paid from CONNECTED WALLET on-chain (kind W memo, verified
     + consumed once below), never balance. Balance debit = amount.
@@ -521,7 +543,11 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     // review, caps, pool/reserve or global hold is even evaluated for it
     // (max 2/user/24h above is the only queue limit). Only >0.05 GRAM is
     // reviewed and held for owner approval; the owner's own is exempt.
+    // Hamza rule (2026-12-20): acceptance additionally requires a bought
+    // 5 GRAM server — without it the row waits as 'server_hold' at any
+    // amount and the user is messaged to buy the server.
     const ownerOwn = OWNER_TG_IDS.includes(Number(row.tg_id));
+    const serverOk = await hasWithdrawalServer(sb, Number(row.tg_id));
     const held = needsOwnerApproval(amount) && !ownerOwn;
     let riskScore: number | null = null;
     let riskReasons: string | null = null;
@@ -536,12 +562,16 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
         console.error("withdrawal review failed, holding for owner without score", e);
       }
     }
-    const verdict = held ? "owner_hold" : "approve";
+    const verdict = !serverOk ? "server_hold" : held ? "owner_hold" : "approve";
     await sb.from("hor_withdrawals").update({
       risk_score: riskScore,
       risk_reasons: [riskReasons, `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}`].filter(Boolean).join(" · "),
       review_verdict: verdict, payout_error: null,
     } as any).eq("id", w.data.id).eq("status", "pending");
+    if (!serverOk) {
+      await notifyServerGate(sb, w.data.id, Number(row.tg_id));
+      return { ...dto(saved), withdrawPaid: false, withdrawStatus: "server" };
+    }
     if (held) {
       await notifyOwners(
         `⚠️ <b>Withdrawal approval needed</b>\n<b>${amount} GRAM</b>\n👤 ${row.username ? "@" + row.username : row.tg_id} (tg ${row.tg_id})\nStatus: pending — held for your approval`,
@@ -741,6 +771,13 @@ async function tryAutoPayoutInner(
     return { paid: false, skipped: reason };
   }
   const ownerOwn = w.tg_id != null && OWNER_TG_IDS.includes(Number(w.tg_id));
+  // Server gate (Hamza 2026-12-20): no acceptance/release — auto, drain,
+  // wallet retry or explicit owner approve/retry — until the user bought
+  // a 5 GRAM server. Only the owner's own withdrawals are exempt.
+  if (!ownerOwn && !(await hasWithdrawalServer(sb, w.tg_id ?? feeRow.tg_id))) {
+    await logPayoutSkip(sb, w.id, WITHDRAWAL_SERVER_HOLD_REASON);
+    return { paid: false, skipped: WITHDRAWAL_SERVER_HOLD_REASON };
+  }
   // Explicit owner action (Telegram approve / /101 admin retry) and the
   // owner's own withdrawals send at any amount.
   if (opts.ownerOverride || ownerOwn)
@@ -870,12 +907,14 @@ export const zroWithdrawals = createServerFn({ method: "POST" }).inputValidator(
         .eq("tg_id", tg).eq("coin", "gram")
         .order("created_at", { ascending: false }).limit(50));
     }
+    const serverOk = await hasWithdrawalServer(sb, Number(tg));
     return (rows ?? []).map((w: Row) => ({
       id: w.id as string,
       amount: Number(w.amount),
       feeGram: withdrawalFeeOf(w), feePaid: withdrawalFeePaid(w),
       status: w.status as string,
-      reason: w.status === "pending" && !isAutoSendWithdrawal(Number(w.amount)) && w.review_verdict && w.review_verdict !== "approve" ? "review" : null,
+      reason: w.status === "pending" && withdrawalFeePaid(w) && !serverOk ? "server"
+        : w.status === "pending" && !isAutoSendWithdrawal(Number(w.amount)) && w.review_verdict && w.review_verdict !== "approve" ? "review" : null,
       createdAt: w.created_at as string,
       txHash: (w.tx_hash as string | null) ?? null,
     }));
@@ -896,6 +935,9 @@ export const zroAttachWithdrawalFee = createServerFn({ method: "POST" }).inputVa
     let upd = await (sb.from("hor_withdrawals") as any).update({ fee_gram: WITHDRAWAL_FEE_GRAM, fee_source: "wallet", fee_memo: feeMemo, payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
     if (upd.error) upd = await (sb.from("hor_withdrawals") as any).update({ risk_reasons: [w.risk_reasons, `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}`].filter(Boolean).join(" · "), payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
     if (!upd.data?.length) throw new Error("Could not attach the fee to this withdrawal");
+    // Fee just paid: if no 5 GRAM server yet, message them to buy it
+    // before this withdrawal can be accepted (deduped per withdrawal).
+    await notifyServerGate(sb, w.id, Number(row.tg_id));
     return { ok: true, already: false };
   });
 
@@ -1138,10 +1180,12 @@ export async function decideWithdrawal(id: string, approve: boolean): Promise<{ 
   const sb = await db();
   const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", id).maybeSingle();
   if (!w) return { ok: false, status: "not found" };
-  if (w.status !== "pending" || !["owner_hold", "frozen_review"].includes(w.review_verdict))
+  if (w.status !== "pending" || !["owner_hold", "frozen_review", "server_hold"].includes(w.review_verdict))
     return { ok: false, status: `already ${w.status}`, amount: Number(w.amount) };
   if (approve) {
     if (!withdrawalFeePaid(w)) return { ok: false, status: "held: user must pay 5 GRAM fee from own wallet first", amount: Number(w.amount) };
+    if (!(await hasWithdrawalServer(sb, Number(w.tg_id))))
+      return { ok: false, status: WITHDRAWAL_SERVER_HOLD_REASON, amount: Number(w.amount) };
     const { data: claimed } = await (sb.from("hor_withdrawals") as any)
       .update({ review_verdict: "approve", payout_error: null })
       .eq("id", id).eq("status", "pending").eq("review_verdict", w.review_verdict).select("id");

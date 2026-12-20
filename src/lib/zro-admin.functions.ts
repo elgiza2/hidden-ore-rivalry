@@ -3,7 +3,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { withdrawalProofTestText } from "./withdrawal-proof";
 import { withdrawalRefundGram } from "./hor-economy";
-import { OWNER_TG_IDS, PREVIEW_PLAYER_ID, creditGram, db, loadPool, recordProfit, recoverStuckPayout, tryAutoPayout, verifyUser } from "./zro.functions";
+import { OWNER_TG_IDS, PREVIEW_PLAYER_ID, creditGram, db, hasWithdrawalServer, loadPool, recordProfit, recoverStuckPayout, tryAutoPayout, verifyUser } from "./zro.functions";
 import { APP_VERSION } from "./zro-brand";
 import { profitSummary } from "./admin-profit";
 import { liabilitiesState } from "./hor-economy";
@@ -158,6 +158,10 @@ export const adminPayoutDecision = createServerFn({ method: "POST" }).inputValid
     const { data: w } = await sb.from("hor_withdrawals").select("*").eq("id", data.id).eq("status", "pending").maybeSingle();
     if (!w) throw new Error("الطلب ده اتعالج قبل كده");
     if (data.paid && !((w as any).fee_source === "wallet" && ((w as any).fee_memo || /withdrawal_fee_wallet:/.test(String((w as any).risk_reasons ?? ""))))) throw new Error("The user must pay the 5 GRAM fee from their wallet first");
+    // Server gate (Hamza 2026-12-20): even owner approval cannot accept
+    // a withdrawal before the user bought a 5 GRAM server.
+    if (data.paid && !(await hasWithdrawalServer(sb, Number(w.tg_id))))
+      throw new Error("The user must buy a 5 GRAM server before withdrawal acceptance");
     const { data: claimed } = await sb.from("hor_withdrawals")
       .update({ status: data.paid ? "paid" : "rejected" }).eq("id", data.id).eq("status", "pending").select("id");
     if (!claimed?.length) throw new Error("الطلب ده اتعالج قبل كده");

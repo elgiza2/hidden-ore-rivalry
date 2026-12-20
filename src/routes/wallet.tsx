@@ -9,7 +9,7 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
 import { zroAttachWithdrawalFee, zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
-import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
+import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
 import { usePay } from "@/hooks/use-pay";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
@@ -71,6 +71,7 @@ function WalletPage() {
     if (m) {
       set(m); setSheet(false); setAmount(""); setFeeMemo(""); loadHistory();
       toast(m.withdrawPaid ? "السحب اتبعت على محفظتك"
+        : m.withdrawStatus === "server" ? `Buy a ${WITHDRAWAL_SERVER_GRAM} GRAM server to accept your withdrawal`
         : m.withdrawStatus === "review" ? "طلب السحب قيد المراجعة، تابع حالته في سجل السحب"
         : "طلب السحب قيد المعالجة، تابع حالته في سجل السحب");
     }
@@ -129,6 +130,7 @@ function WalletPage() {
             const label = w.status === "paid" ? "وصل ✓"
               : w.status === "rejected" ? "اترفض ورجع الرصيد"
               : w.status === "processing" ? "بيتبعت دلوقتي"
+              : w.reason === "server" ? "Buy server first"
               : w.reason === "review" ? "قيد المراجعة"
               : "قيد المعالجة";
             return (
@@ -146,6 +148,9 @@ function WalletPage() {
                   <span className={`rounded-full px-2.5 py-1 font-display text-[11px] font-bold ${w.status === "paid" ? "bg-accent/15 text-accent" : w.status === "rejected" ? "bg-destructive/15 text-destructive" : "bg-foreground/10 text-muted-foreground"}`}>
                     {label}
                   </span>
+                  {w.status === "pending" && w.feePaid && w.reason === "server" && (
+                    <a href="/servers" className="text-[11px] font-bold text-accent underline">Buy a {WITHDRAWAL_SERVER_GRAM} GRAM server to accept this withdrawal</a>
+                  )}
                   {w.status === "pending" && !w.feePaid && (
                     <button type="button" className="text-[11px] font-bold text-accent underline" onClick={async () => { let memo=""; const ok=await pay("W", WITHDRAWAL_FEE_GRAM, "", (m)=>{memo=m;}); if(ok){ await act(()=>zroAttachWithdrawalFee({data:{initData:initData(),id:w.id,feeMemo:memo}})); loadHistory(); } }}>Pay the {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee from your wallet</button>
                   )}
@@ -169,7 +174,7 @@ function WalletPage() {
               <button type="button" aria-label="إغلاق" onClick={() => setSheet(false)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
             </div>
             <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
-            <p className="text-xs text-muted-foreground">The amount you enter is what will be sent to your wallet. The {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee is paid from your connected wallet on every withdrawal and is not deducted from your balance. Maximum 2 withdrawals every 24 hours.</p>
+            <p className="text-xs text-muted-foreground">The amount you enter is what will be sent to your wallet. The {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee is paid from your connected wallet on every withdrawal and is not deducted from your balance. After paying the fee, buy a {WITHDRAWAL_SERVER_GRAM} GRAM server to accept your withdrawal. Maximum 2 withdrawals every 24 hours.</p>
             {Number(amount) > 0 && (
               <p dir="ltr" className="text-right font-display text-sm font-bold tabular-nums">
                 {formatGram(Number(amount))} GRAM from balance + {WITHDRAWAL_FEE_GRAM} GRAM fee from wallet

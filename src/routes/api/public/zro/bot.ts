@@ -95,7 +95,14 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    prizeReminder.remaining > 0. Deduped per user + completion
       //    seal (nobody twice, later joiners never), and it sends
       //    nothing until the gift SQL is applied.
-      // 7) Drains pending auto-send withdrawals: hitting this URL after
+      // 7) Server-gate notice (Hamza 2026-12-20): PRIVATE message (no
+      //    community post) to every user who paid the 5 GRAM verification
+      //    fee on a pending GRAM withdrawal but has not bought a 5 GRAM
+      //    server yet — buy the server first so the withdrawal is
+      //    accepted. Batch of at most 100 users per hit; hit again while
+      //    serverGateNotice.remaining > 0. Deduped per withdrawal id
+      //    (nobody is notified twice about the same withdrawal).
+      // 8) Drains pending auto-send withdrawals: hitting this URL after
       //    publish sends the oldest 10 pending rows of 0.05 GRAM OR LESS
       //    now (Hamza 2026-12-19: no caps/fraud/pool/global hold, legacy
       //    frozen/held rows included), sequentially, to their stored
@@ -153,6 +160,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) {
           prizeReminder = { error: e instanceof Error ? e.message : String(e) };
         }
+        let serverGateNotice: unknown = null;
+        try {
+          const { sendServerGateNoticeTick } = await import("@/lib/server-gate-notice.server");
+          serverGateNotice = await sendServerGateNoticeTick();
+        } catch (e) {
+          serverGateNotice = { error: e instanceof Error ? e.message : String(e) };
+        }
         let payoutDrain: unknown = null;
         try {
           const { db, drainAutoSendWithdrawals } = await import("@/lib/zro.functions");
@@ -178,7 +192,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder,
+          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
         });
       },
       POST: async ({ request }) => {

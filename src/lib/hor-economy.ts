@@ -31,6 +31,26 @@ export const GIFT_GRAM = 3_000;
  *  Reject refunds amount only (wallet fee is not balance-refunded).
  *  Legacy balance-fee rows are distinguished by fee_source/marker. */
 export const WITHDRAWAL_FEE_GRAM = 5;
+/** Hamza rule (2026-12-20): after paying the 5 GRAM verification /
+ *  withdrawal fee, a withdrawal is accepted/released only once the user
+ *  has bought a mining server for 5 GRAM (the MEGA server is exactly
+ *  5 GRAM; a higher-priced server purchase also qualifies — nobody who
+ *  already paid more is forced to buy again). One qualifying purchase
+ *  opens acceptance; the fee itself is still per withdrawal. */
+export const WITHDRAWAL_SERVER_GRAM = 5;
+export const WITHDRAWAL_SERVER_HOLD_REASON =
+  "held: user must buy a 5 GRAM server before withdrawal acceptance";
+/** A server payment qualifies when it is a real server purchase
+ *  (kind S) of at least WITHDRAWAL_SERVER_GRAM. Pure, so the gate rule
+ *  is unit-tested without a database. */
+export function isQualifyingServerPayment(p: { kind?: string | null; amount?: number | string | null }): boolean {
+  return p.kind === "S" && round(Number(p.amount ?? 0)) >= WITHDRAWAL_SERVER_GRAM;
+}
+export function hasQualifyingServerPurchase(
+  payments: readonly { kind?: string | null; amount?: number | string | null }[],
+): boolean {
+  return payments.some(isQualifyingServerPayment);
+}
 export const withdrawalDebitGram = (amount: number): number => round(amount);
 export const withdrawalRefundGram = (amount: number, feeGram?: number | null, feeSource?: string | null): number =>
   round(round(amount) + (feeSource === "wallet" ? 0 : Math.max(0, round(Number(feeGram ?? 0)))));

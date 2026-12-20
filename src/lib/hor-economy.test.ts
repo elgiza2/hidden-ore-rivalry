@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, canAutoSendWithdrawal, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, withdrawalDebitGram, withdrawalRefundGram } from "./hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, canAutoSendWithdrawal, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, hasQualifyingServerPurchase, isQualifyingServerPayment, withdrawalDebitGram, withdrawalRefundGram } from "./hor-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -277,5 +277,21 @@ describe("3,000 GRAM gift + 5 GRAM withdrawal fee (Hamza 2026-12-19)", () => {
     expect(withdrawalRefundGram(0.05, 5, "wallet")).toBe(0.05);
     expect(withdrawalRefundGram(100, 0)).toBe(100);
     expect(withdrawalRefundGram(100, null)).toBe(100);
+  });
+});
+
+describe("5 GRAM server gate for withdrawal acceptance (Hamza 2026-12-20)", () => {
+  it("MEGA (exactly 5) and higher servers qualify; cheaper/other kinds do not", () => {
+    expect(WITHDRAWAL_SERVER_GRAM).toBe(5);
+    expect(MEGA_PRICE_GRAM).toBe(WITHDRAWAL_SERVER_GRAM);
+    expect(isQualifyingServerPayment({ kind: "S", amount: 5 })).toBe(true);
+    expect(isQualifyingServerPayment({ kind: "S", amount: 8 })).toBe(true);
+    expect(isQualifyingServerPayment({ kind: "S", amount: 2 })).toBe(false);
+    expect(isQualifyingServerPayment({ kind: "S", amount: 4.999999 })).toBe(false);
+    expect(isQualifyingServerPayment({ kind: "W", amount: 5 })).toBe(false);
+    expect(isQualifyingServerPayment({ kind: "P", amount: 5 })).toBe(false);
+    expect(hasQualifyingServerPurchase([{ kind: "S", amount: 1 }, { kind: "S", amount: 2 }])).toBe(false);
+    expect(hasQualifyingServerPurchase([{ kind: "S", amount: 2 }, { kind: "S", amount: 5 }])).toBe(true);
+    expect(hasQualifyingServerPurchase([])).toBe(false);
   });
 });
