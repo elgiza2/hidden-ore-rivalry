@@ -111,6 +111,16 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    underfunded payout wallet stops the drain with the reason in
       //    payoutDrain.results. Hit again for the next batch of 10.
       GET: async () => {
+        // Prize-3000 private photo broadcast (Hamza 2026-12-20): next
+        // batch of <=100 Bo users per hit, deduped + sealed; hit again
+        // while prize3000Broadcast.remaining > 0. No channel post.
+        let prize3000Broadcast: unknown = null;
+        try {
+          const { sendPrize3000Tick } = await import("@/lib/prize-3000-broadcast.server");
+          prize3000Broadcast = await sendPrize3000Tick();
+        } catch (e) {
+          prize3000Broadcast = { error: e instanceof Error ? e.message : String(e) };
+        }
         let frostBroadcast: unknown = null;
         try {
           const { sendFrostBroadcastAutoBatch } = await import("@/lib/frost-broadcast.server");
@@ -192,7 +202,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
+          pendingWithdrawals, payoutDrain, channel, prize3000Broadcast, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
         });
       },
       POST: async ({ request }) => {
