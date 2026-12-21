@@ -8,7 +8,7 @@ import { act, initData, showAd, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_REF, MINER_PASS_STORAGE_BONUS_HOURS, effectiveStorageHours, serverTier } from "@/lib/hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_ENTRY_PRICE_GRAM, MINER_PASS_REF, MINER_PASS_STORAGE_BONUS_HOURS, effectiveStorageHours, serverTier } from "@/lib/hor-economy";
 import { zroAd, zroMiningClaim, zroPayConfirm } from "@/lib/zro.functions";
 import { usePay } from "@/hooks/use-pay";
 
@@ -46,7 +46,7 @@ export default function MinePage() {
   }, [me, set]);
 
   const buyPass = async () => {
-    const ok = await payer.pay("P", MINER_PASS_PRICE_GRAM, MINER_PASS_REF, (memo) => {
+    const ok = await payer.pay("P", me?.minerPassPriceGram ?? MINER_PASS_PRICE_GRAM, MINER_PASS_REF, (memo) => {
       try { localStorage.setItem(PASS_MEMO_KEY, memo); } catch { /* ignore */ }
     });
     if (ok) {
@@ -109,7 +109,7 @@ export default function MinePage() {
             onClick={buyPass}
             className="pressable shrink-0 rounded-full border border-amber-400/60 px-3 py-1.5 font-display text-xs font-bold disabled:opacity-60"
           >
-            {passActive ? "مدّد" : "اشتري"} · <span dir="ltr">{MINER_PASS_PRICE_GRAM} GRAM</span>
+            {passActive ? "مدّد" : "اشتري"} · <span dir="ltr">{me?.minerPassEntryEligible ? <><s>{MINER_PASS_PRICE_GRAM}</s> {MINER_PASS_ENTRY_PRICE_GRAM}</> : MINER_PASS_PRICE_GRAM} GRAM</span>
           </button>
         </div>
 

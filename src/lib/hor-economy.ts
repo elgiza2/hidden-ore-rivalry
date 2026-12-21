@@ -317,6 +317,20 @@ export function minedGram(tier: ServerTier, fromMs: number, nowMs: number, endsA
  *  GRAM, rounded to the clean price below. 30 days per purchase; buying
  *  again while active extends from the current expiry. */
 export const MINER_PASS_PRICE_GRAM = 1.75;
+/** Entry offer (2026-12-21): first Miner Pass purchase per account is
+ *  90% off the real 1.75 GRAM price = 0.175 GRAM, server-enforced in
+ *  zroPayConfirm by checking for any prior kind-P payment. Renewals and
+ *  purchases after the window pay the full price. No fake strikethrough:
+ *  1.75 is the price every renewal actually pays. */
+export const MINER_PASS_ENTRY_PRICE_GRAM = 0.175;
+export const ENTRY_OFFER_START = "2026-12-21T00:00:00.000Z";
+export const ENTRY_OFFER_END = "2027-01-04T00:00:00.000Z";
+export const entryOfferActive = (now = Date.now()) =>
+  now >= Date.parse(ENTRY_OFFER_START) && now < Date.parse(ENTRY_OFFER_END);
+export const minerPassEntryEligible = (everBought: boolean, now = Date.now()) =>
+  !everBought && entryOfferActive(now);
+export const minerPassPriceGram = (everBought: boolean, now = Date.now()) =>
+  minerPassEntryEligible(everBought, now) ? MINER_PASS_ENTRY_PRICE_GRAM : MINER_PASS_PRICE_GRAM;
 export const MINER_PASS_DAYS = 30;
 export const MINER_PASS_STORAGE_BONUS_HOURS = 24;
 export const MINER_PASS_REF = "pass";

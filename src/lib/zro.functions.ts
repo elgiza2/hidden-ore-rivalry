@@ -15,7 +15,7 @@ import {
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
   AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, canAutoSendWithdrawal, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, contestPrize, contestShare,
-  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWAL_SERVER_HOLD_REASON, withdrawalDebitGram, withdrawalRefundGram, poolState, round, serverTier, type PoolState,
+  isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, minerPassPriceGram, minerPassEntryEligible, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWAL_SERVER_HOLD_REASON, withdrawalDebitGram, withdrawalRefundGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
 /** Test player used only in the browser preview (never in the published app). */
@@ -100,6 +100,10 @@ async function loadUser(initData: string) {
     if (!passRes.error) passUntil = (passRes.data as Row | null)?.expires_at ?? null;
   } catch { /* pre-SQL: no pass */ }
   (row as Row)._minerPassUntil = passUntil;
+  // Entry offer: eligible only with no prior Miner Pass payment ever.
+  const { data: priorPass } = await sb.from("hor_payments").select("memo")
+    .eq("tg_id", user.id).eq("kind", "P").limit(1).maybeSingle();
+  (row as Row)._minerPassEver = !!priorPass;
   // Gift claim probe: missing table (SQL not applied) reads as not
   // claimed instead of breaking every screen.
   let giftClaimed = false;
@@ -153,6 +157,8 @@ function dto(r: Row) {
     giftClaimed: !!r._giftClaimed,
     withdrawalFeeGram: WITHDRAWAL_FEE_GRAM,
     minerPassUntil: (r._minerPassUntil as string | null) ?? null,
+    minerPassEntryEligible: minerPassEntryEligible(!!r._minerPassEver),
+    minerPassPriceGram: minerPassPriceGram(!!r._minerPassEver),
     serverEndsAt: (r._serverEndsAt as number | null) ?? null,
     adMilestone: milestoneProgress(Number(r.ads_watched ?? 0)),
   };
@@ -1234,8 +1240,20 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
     const m = /^GRAM-([VSTCPW])-([a-z0-9]*)-(\d+)-([a-z0-9]{6,16})$/.exec(data.memo ?? "");
     if (!m || Number(m[3]) !== Number(row.tg_id)) throw new Error("دفع غير صالح");
     const [, kind, ref] = m as unknown as [string, string, string];
-    const amount = payPrice(kind, ref);
-    const seen = await sb.from("hor_payments").select("memo").eq("memo", data.memo).maybeSingle();
+    const seen = await sb.from("hor_payments").select("memo,amount").eq("memo", data.memo).maybeSingle();
+    // Entry offer: first Miner Pass payment ever pays 0.175 GRAM (90% off
+    // the real 1.75 renewal price) inside the window; the server decides
+    // from payment history, never from a client-sent price. A replayed
+    // memo keeps its originally recorded amount.
+    let amount = payPrice(kind, ref);
+    if (kind === "P") {
+      if (seen.data) amount = Number(seen.data.amount);
+      else {
+        const { data: prior } = await sb.from("hor_payments").select("memo")
+          .eq("tg_id", row.tg_id).eq("kind", "P").limit(1).maybeSingle();
+        amount = minerPassPriceGram(!!prior);
+      }
+    }
     let firstTime = !seen.data;
     if (firstTime) {
       if (!(await paidOnChain(data.memo, amount))) return { paid: false, me: dto(row) };
