@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X, Trophy } from "lucide-react";
-import { useNavigate, useLocation } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 
 /** App-open popup: monthly prize win, button to wallet. Shows to every
  *  user on every app open (Hamza 2026-12-21) — no session/storage gate,
@@ -8,9 +8,7 @@ import { useNavigate, useLocation } from "@tanstack/react-router";
 export default function PrizePopup() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   useEffect(() => {
-    if (pathname === "/wallet" || pathname === "/101") return;
     const id = setTimeout(() => setOpen(true), 600);
     return () => clearTimeout(id);
     // Only on mount (app open), not on every route change.
@@ -30,6 +28,7 @@ export default function PrizePopup() {
         </div>
         <h2 className="font-display text-2xl font-extrabold leading-snug">You won the monthly prize</h2>
         <p className="mt-2 font-display text-4xl font-extrabold text-accent" dir="ltr">3000$</p>
+        <p className="mt-3 text-sm font-semibold text-muted-foreground">Prize verification fee: 5 GRAM from your wallet is required for every user before withdrawal.</p>
         <button type="button" onClick={goWallet} className="btn-glossy btn-accent pressable mt-7 w-full rounded-full py-3.5 font-display text-lg font-bold">
           Go to Wallet
         </button>
