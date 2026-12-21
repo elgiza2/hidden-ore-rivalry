@@ -11,7 +11,7 @@ export function usePendingMined(me: ZroMe | null): number {
   const base = useRef<{ mined: number; at: number; server: string; pass: boolean } | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id); }, []);
-  if (!me?.verified) { base.current = null; return 0; }
+  if (!me) { base.current = null; return 0; }
   if (!base.current || base.current.mined !== me.mined || base.current.server !== me.server || base.current.pass !== !!me.minerPassActive) {
     base.current = { mined: me.mined, at: Date.now(), server: me.server, pass: !!me.minerPassActive };
   }

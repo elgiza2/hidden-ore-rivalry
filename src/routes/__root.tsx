@@ -17,7 +17,6 @@ import { InlineNotices } from "@/lib/notify";
 import { startI18n } from "@/lib/i18n";
 import BottomNav from "@/components/zro/BottomNav";
 import AutoAds from "@/components/zro/AutoAds";
-import VerificationSheet from "@/components/zro/VerificationSheet";
 import PrizePopup from "@/components/zro/PrizePopup";
 
 import { runBackOverride } from "@/lib/tg-back";
@@ -117,7 +116,6 @@ function RootComponent() {
       <TelegramChrome />
       <Outlet />
       <AutoAds />
-      <VerificationSheet />
       <PrizePopup />
       <BottomNav />
     </QueryClientProvider>

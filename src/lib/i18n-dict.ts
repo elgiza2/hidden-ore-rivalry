@@ -1198,6 +1198,8 @@ const DICT: Record<string, { en: string; ru: string; fa: string }> = {
  "مستخدم.": {"en": "users.", "ru": "пользователей.", "fa": "کاربر."},
  "ادفع رسوم التوثيق 0.05 GRAM عشان تبدأ التعدين": {"en": "Pay the 0.05 GRAM verification fee to start mining", "ru": "Оплатите проверку 0.05 GRAM, чтобы начать майнинг", "fa": "برای شروع استخراج هزینه تأیید 0.05 GRAM را پرداخت کنید"},
  "رسوم توثيق مرة واحدة من محفظتك، وبعدها التعدين يبدأ. باقي التطبيق شغال عادي.": {"en": "One-time verification fee from your wallet, then mining starts. The rest of the app works normally.", "ru": "Разовая плата за проверку с вашего кошелька, затем начнётся майнинг. Остальное приложение работает как обычно.", "fa": "هزینه تأیید یک‌باره از کیف پول شما، سپس استخراج شروع می‌شود. بقیه برنامه عادی کار می‌کند."},
+ "التوثيق اتشال، التعدين مفتوح للكل": {"en": "Verification was removed, mining is open to everyone", "ru": "Проверка убрана, майнинг открыт всем", "fa": "تأیید حذف شد، استخراج برای همه باز است"},
+ "سيرفرك بيعدّن GRAM على طول من أول ما تفتح.": {"en": "Your server mines GRAM right away from the moment you open the app.", "ru": "Ваш сервер майнит GRAM сразу после открытия приложения.", "fa": "سرور شما از همان لحظه باز کردن برنامه GRAM استخراج می‌کند."},
  "Miner Pass شغال لحد ": {"en": "Miner Pass active until ", "ru": "Miner Pass активен до ", "fa": "Miner Pass تا این تاریخ فعال است: "},
  "Miner Pass — إطار ذهبي وتخزين أطول ": {"en": "Miner Pass — gold frame and ", "ru": "Miner Pass — золотая рамка и ", "fa": "Miner Pass — قاب طلایی و "},
  " ساعة لمدة ": {"en": "h longer storage for ", "ru": " ч. дополнительного хранилища на ", "fa": " ساعت ذخیره بیشتر برای "},

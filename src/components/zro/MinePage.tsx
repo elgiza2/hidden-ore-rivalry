@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router";
 import { Server, Trophy, Tv } from "lucide-react";
 import { toast } from "@/lib/notify";
 import ZroPage from "./ZroPage";
-import ActivationCard from "./ActivationCard";
 import CrossPromo from "./CrossPromo";
 import { act, initData, showAd, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
@@ -82,8 +81,6 @@ export default function MinePage() {
         </p>
       </div>
 
-      {me && !me.verified && <ActivationCard />}
-
       <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
         <div className="flex items-center gap-3">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-foreground/5">
@@ -125,11 +122,11 @@ export default function MinePage() {
 
         <button
           type="button"
-          disabled={busy || !me?.verified || pending <= 0}
+          disabled={busy || pending <= 0}
           onClick={claim}
           className="btn-glossy btn-accent pressable flex h-14 items-center justify-center rounded-full font-display text-lg font-extrabold disabled:opacity-60"
         >
-          {me?.verified ? "اجمع التعدين" : "فعّل حسابك الأول عشان تعدّن"}
+          اجمع التعدين
         </button>
       </div>
 

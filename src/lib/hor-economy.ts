@@ -5,8 +5,9 @@
 /** Round a GRAM amount to 6 decimal places (the balance precision). */
 export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
-/** One-time GRAM activation fee; mining/earning starts after it is paid. */
-export const VERIFY_FEE_GRAM = 0.05;
+/** Historical activation fee, removed 2026-12-21: no verification payment.
+ *  Kept at 0 only so legacy imports/tests cannot reintroduce a charge. */
+export const VERIFY_FEE_GRAM = 0;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
 /** Hamza rule (2026-12-19, supersedes the 0.09 rule): withdrawals of
  *  0.05 GRAM OR LESS auto-send immediately. They must NOT queue or hold
@@ -16,8 +17,8 @@ export const VERIFY_FEE_GRAM = 0.05;
  *  (below). Amounts OVER 0.05 (0.050001+) are review-only: they stay
  *  pending for owner/admin approval (Telegram approve/reject or /101;
  *  reject refunds the balance) and never auto-send. Exact 0.05 is
- *  auto-send. Owner's own exempt from review. The 0.05 verification
- *  fee above is separate and unchanged. */
+ *  auto-send. Owner's own exempt from review. Account verification was removed
+ *  2026-12-21; this threshold is only the withdrawal auto-send limit. */
 export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.05;
 /** Hamza gift (2026-12-19): every Bo account gets this balance ONCE —
  *  existing users by the SQL backfill, new users by the SQL insert
@@ -268,7 +269,7 @@ export const isTimedServer = (id: string | null | undefined) => id === "boost" |
 export const timedServerEndsAt = (boughtMs: number) => boughtMs + TIMED_SERVER_DAYS * 86_400_000;
 
 export type ServerTier = { id: string; name: string; priceGram: number; ratePerHour: number; storageHours: number };
-/** Mining servers. Tier 0 is free once the 0.05 GRAM activation is paid.
+/** Mining servers. Tier 0 is free for every user (no activation fee).
  *  Rates rebalanced 2026-12-15 (economics recalculation): every paid tier
  *  pays back in ~21 days of mining (was 4.7-17 days — the big tiers mined
  *  600 GRAM/day against a 10%-of-profit payout pool, pure loss). Actual

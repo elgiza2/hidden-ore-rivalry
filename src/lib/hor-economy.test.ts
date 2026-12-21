@@ -178,7 +178,7 @@ describe("MEGA server offer", () => {
 describe("owner approval hold", () => {
   it("auto-sends 0.05 GRAM and less, holds anything over 0.05 (Hamza 2026-12-19)", () => {
     expect(OWNER_APPROVAL_THRESHOLD_GRAM).toBe(0.05);
-    expect(VERIFY_FEE_GRAM).toBe(0.05); // verification fee unchanged
+    expect(VERIFY_FEE_GRAM).toBe(0); // verification fee removed
     expect(needsOwnerApproval(0.001)).toBe(false);
     expect(needsOwnerApproval(0.05)).toBe(false); // exact 0.05 auto-sends
     expect(needsOwnerApproval(0.050001)).toBe(true);

@@ -1,7 +1,7 @@
 import { describe,it,expect } from "vitest";
-import { isVerificationExempt, verificationState } from "./verification";
-describe("Bo verification",()=>{
- it("existing unpaid non-admin is asked and mining blocked",()=>{expect(verificationState(false,false)).toMatchObject({required:true,miningBlocked:true,feeGram:0.05})});
+import { isVerificationExempt, verificationState, VERIFICATION_FEE_GRAM } from "./verification";
+describe("Bo verification removed",()=>{
+ it("unpaid non-admin is not asked and mining is open",()=>{expect(verificationState(false,false)).toMatchObject({required:false,miningBlocked:false,feeGram:0,verified:true})});
  it("paid user not asked",()=>{expect(verificationState(true,false).required).toBe(false)});
- it("owner/admin exempt",()=>{expect(isVerificationExempt(1,null,[1],[])).toBe(true);expect(isVerificationExempt(2,null,[],[],[2])).toBe(true);expect(verificationState(false,true).required).toBe(false)});
+ it("everyone exempt, fee is zero",()=>{expect(isVerificationExempt(2,null,[],[])).toBe(true);expect(VERIFICATION_FEE_GRAM).toBe(0)});
 });

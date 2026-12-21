@@ -1,7 +1,10 @@
-export const VERIFICATION_FEE_GRAM = 0.05;
-export function isVerificationExempt(tgId:number, username:string|null|undefined, ownerIds:number[], ownerUsernames:string[], adminIds:number[]=[]){
-  return ownerIds.includes(Number(tgId)) || adminIds.includes(Number(tgId)) || (!!username && ownerUsernames.includes(username.toLowerCase()));
+/** Account verification fee removed (Hamza 2026-12-21): mining is open
+ *  to every user with no 0.05 GRAM activation payment. The historical
+ *  `verified` DB flag only records who paid before removal. */
+export const VERIFICATION_FEE_GRAM = 0;
+export function isVerificationExempt(_tgId:number, _username?:string|null, _ownerIds?:number[], _ownerUsernames?:string[], _adminIds:number[]=[]){
+  return true;
 }
-export function verificationState(verified:boolean, exempt:boolean){
-  return { required: !verified && !exempt, verified: !!verified, exempt: !!exempt, feeGram: VERIFICATION_FEE_GRAM, miningBlocked: !verified && !exempt };
+export function verificationState(_verified:boolean, _exempt:boolean){
+  return { required: false, verified: true, exempt: true, feeGram: 0, miningBlocked: false };
 }

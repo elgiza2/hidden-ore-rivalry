@@ -5,7 +5,7 @@
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
-import { isVerificationExempt, verificationState } from "./verification";
+import { verificationState } from "./verification";
 import { classifyChatMember, isCrossPromoJoinChat } from "./task-verify";
 import {
   FROST_COMMUNITY_CHAT, FROST_COMMUNITY_TASK_TITLE, FROST_COMMUNITY_URL,
@@ -14,7 +14,7 @@ import {
 } from "./frost";
 import {
   AD_MILESTONE_ADS, AD_MILESTONE_GRAM, CONTEST_DAYS, milestoneProgress, SERVERS, megaActive, boostActive, isTimedServer, timedServerEndsAt,
-  AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, canAutoSendWithdrawal, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, VERIFY_FEE_GRAM, contestPrize, contestShare,
+  AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, canAutoSendWithdrawal, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWAL_SERVER_HOLD_REASON, withdrawalDebitGram, withdrawalRefundGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
 
@@ -72,8 +72,8 @@ async function loadUser(initData: string) {
   if (!row) {
     const ins = await sb.from("hor_users").insert({
       tg_id: user.id, username: user.username ?? null, first_name: user.first_name ?? null,
-      photo_url: user.photo_url ?? null, ref_by: ref,
-    }).select("*").single();
+      photo_url: user.photo_url ?? null, ref_by: ref, mining_from: new Date().toISOString(),
+    } as any).select("*").single();
     if (ins.error) { // parallel first-open race: row may now exist
       const again = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
       if (!again.data) throw new Error(ins.error.message);
@@ -103,7 +103,6 @@ async function loadUser(initData: string) {
     await sb.from("hor_users").update(profile as any).eq("tg_id", user.id);
     Object.assign(row, profile);
   }
-  const { data: adminRow } = await sb.from("hor_admins").select("tg_id").eq("tg_id", user.id).maybeSingle();
   // Miner Pass entitlement (bo-miner-pass.sql). A missing table (SQL not
   // applied yet) reads as no pass instead of breaking every screen; the
   // purchase grant itself fails closed and retries via confirm replay.
@@ -121,7 +120,15 @@ async function loadUser(initData: string) {
     if (!giftRes.error) giftClaimed = !!giftRes.data;
   } catch { /* pre-SQL: no gift yet */ }
   (row as Row)._giftClaimed = giftClaimed;
-  (row as Row)._verificationExempt = isVerificationExempt(user.id, user.username ?? row.username, OWNER_TG_IDS, OWNER_USERNAMES, adminRow ? [user.id] : []);
+  (row as Row)._verificationExempt = true; // verification fee removed: everyone mines
+  if (!(row as Row).mining_from) {
+    // Users who never paid the old 0.05 activation had no mining clock;
+    // start it on first open after removal (no backdated earnings).
+    const startedAt = new Date().toISOString();
+    const { data: started } = await sb.from("hor_users").update({ mining_from: startedAt } as any)
+      .eq("tg_id", user.id).is("mining_from", null).select("mining_from").maybeSingle();
+    (row as Row).mining_from = (started as Row | null)?.mining_from ?? startedAt;
+  }
   // Timed BOOST/TURBO servers mine 7 days from purchase only: the end is
   // derived from the latest server payment (no schema change needed).
   if (isTimedServer((row as Row).mining_server)) {
@@ -146,13 +153,13 @@ function dto(r: Row) {
   const tier = serverTier(r.mining_server as string | null);
   return {
     gram: Number(r.gram),
-    verified: !!(r.verified || r._verificationExempt),
+    verified: true,
     verification: verificationState(!!r.verified, !!r._verificationExempt),
     ads: r.ads_watched as number,
     wallet: (r.wallet_address as string | null) ?? null,
     tgId: Number(r.tg_id),
     server: tier.id,
-    mined: (r.verified || r._verificationExempt) && r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null, effectiveStorageHours(tier, minerPassActive(r._minerPassUntil))) : 0,
+    mined: r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null, effectiveStorageHours(tier, minerPassActive(r._minerPassUntil))) : 0,
     minerPassActive: minerPassActive(r._minerPassUntil),
     giftGram: GIFT_GRAM,
     giftClaimed: !!r._giftClaimed,
@@ -164,7 +171,8 @@ function dto(r: Row) {
 }
 export type ZroMe = ReturnType<typeof dto>;
 
-const needVerified = (r: Row) => { if (!r.verified && !r._verificationExempt) throw new Error("ادفع رسوم التوثيق 0.05 GRAM عشان تبدأ التعدين"); };
+// Verification gate removed (2026-12-21): mining claim is open to all.
+const needVerified = (_r: Row) => {};
 
 // --- Internal payout layer: profit ledger, pool, biweekly contests (hor_*) ---
 // Pool numbers are internal data: server + admin /101 only, never the UI.
@@ -1119,7 +1127,7 @@ async function paidOnChain(memo: string, minTon: number) {
  *  V = activation, S = mining server, T = task listing, C = contest
  *  entry, P = Miner Pass (cosmetic/storage only). Nothing else. */
 function payPrice(kind: string, ref: string): number {
-  if (kind === "V") return VERIFY_FEE_GRAM;
+  if (kind === "V") throw new Error("التوثيق اتشال، التعدين مفتوح للكل");
   if (kind === "W") return WITHDRAWAL_FEE_GRAM;
   if (kind === "P") {
     if (ref !== MINER_PASS_REF) throw new Error("دفع غير معروف");
@@ -1279,8 +1287,8 @@ export const zroPayConfirm = createServerFn({ method: "POST" }).inputValidator((
       }
       // Buying a server first claims whatever the old one mined.
       const oldTier = serverTier(row.mining_server);
-      const mined = row.verified && row.mining_from ? minedGram(oldTier, new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null, effectiveStorageHours(oldTier, minerPassActive(row._minerPassUntil))) : 0;
-      patch = { mining_server: ref, mining_from: (row.verified || row._verificationExempt) ? new Date().toISOString() : null, gram: round(Number(row.gram) + mined) };
+      const mined = row.mining_from ? minedGram(oldTier, new Date(row.mining_from).getTime(), Date.now(), row._serverEndsAt ?? null, effectiveStorageHours(oldTier, minerPassActive(row._minerPassUntil))) : 0;
+      patch = { mining_server: ref, mining_from: new Date().toISOString(), gram: round(Number(row.gram) + mined) };
     }
     if (kind === "P") {
       // Atomic, idempotent grant (bo-miner-pass.sql): the memo is the grant

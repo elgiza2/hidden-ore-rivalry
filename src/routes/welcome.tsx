@@ -19,7 +19,7 @@ export const Route = createFileRoute("/welcome")({
 });
 
 const TABS = [
-  { icon: GRAM_ICON, title: "عدّن GRAM", body: "فعّل حسابك مرة واحدة وسيرفرك يعدّن GRAM على طول." },
+  { icon: GRAM_ICON, title: "عدّن GRAM", body: "سيرفرك بيعدّن GRAM على طول من أول ما تفتح." },
   { icon: GIFT, title: "رقّي واكسب أكتر", body: "سيرفرات أسرع، مهام، ومسابقتين كل أسبوعين لحد 10,000 GRAM." },
   { icon: WALLET_ICON, title: "اسحب على محفظتك", body: "اجمع تعدينك واسحب GRAM على محفظتك وقت ما تحب." },
 ];
