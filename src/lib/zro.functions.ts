@@ -68,6 +68,7 @@ async function loadUser(initData: string) {
   const { user, ref } = await verifyUser(initData);
   const sb = await db();
   let { data: row } = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
+  const isNewUser = !row;
   if (!row) {
     const ins = await sb.from("hor_users").insert({
       tg_id: user.id, username: user.username ?? null, first_name: user.first_name ?? null,
@@ -82,6 +83,17 @@ async function loadUser(initData: string) {
     // after insert; reload so the first screen already shows it.
     const fresh = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
     if (fresh.data) row = fresh.data;
+  }
+  if (isNewUser) {
+    // Prize notice to new users (Hamza 2026-12-21): one deduped
+    // private bot message — 3,000 GRAM prize, 5 GRAM verification
+    // fee from their own wallet, buy a server for 5 GRAM or more.
+    // Never breaks first open; a failed send releases the marker so
+    // their next /start retries.
+    try {
+      const { notifyPrizeNewUser } = await import("./prize-new-user-notice.server");
+      await notifyPrizeNewUser(user.id);
+    } catch { /* notice only; the prize popup still shows in-app */ }
   }
   const profile: Row = {};
   if (user.username && row.username !== user.username) profile.username = user.username;
