@@ -121,16 +121,6 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) {
           prize3000Broadcast = { error: e instanceof Error ? e.message : String(e) };
         }
-        // Prize notice to NEW users (Hamza 2026-12-21): catch-up batch
-        // of joiners since the sealed prize-3000 broadcast, deduped;
-        // caption includes the 5 GRAM fee + buy-a-server requirement.
-        let prizeNewUserNotice: unknown = null;
-        try {
-          const { sendPrizeNewUserTick } = await import("@/lib/prize-new-user-notice.server");
-          prizeNewUserNotice = await sendPrizeNewUserTick();
-        } catch (e) {
-          prizeNewUserNotice = { error: e instanceof Error ? e.message : String(e) };
-        }
         let frostBroadcast: unknown = null;
         try {
           const { sendFrostBroadcastAutoBatch } = await import("@/lib/frost-broadcast.server");
@@ -212,7 +202,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
           botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, prize3000Broadcast, prizeNewUserNotice, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
+          pendingWithdrawals, payoutDrain, channel, prize3000Broadcast, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
         });
       },
       POST: async ({ request }) => {
@@ -306,17 +296,6 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           console.error("gram miner bot fancy send failed", r.status, await r.text());
           const r2 = await send(false);
           if (!r2.ok) console.error("gram miner bot plain send failed", r2.status, await r2.text());
-        }
-        // Prize notice for new users (Hamza 2026-12-21): deduped, so
-        // calling it on every /start only ever messages a user once —
-        // and never someone who already got the prize-3000 broadcast.
-        // Caption includes the 5 GRAM verification fee (own wallet)
-        // and the buy-a-server (5 GRAM+) requirement.
-        try {
-          const { notifyPrizeNewUser } = await import("@/lib/prize-new-user-notice.server");
-          await notifyPrizeNewUser(from.id);
-        } catch (e) {
-          console.error("prize new-user notice failed", e instanceof Error ? e.message : e);
         }
         return Response.json({ ok: true });
       },
