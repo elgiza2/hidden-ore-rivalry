@@ -2,22 +2,22 @@ import { useEffect, useState } from "react";
 import { X, Trophy } from "lucide-react";
 import { useNavigate, useLocation } from "@tanstack/react-router";
 
-const KEY = "bo_monthly_prize_popup";
-
-/** App-open popup: monthly prize win, button to wallet. Once per session. */
+/** App-open popup: monthly prize win, button to wallet. Shows to every
+ *  user on every app open (Hamza 2026-12-21) — no session/storage gate,
+ *  so nobody misses it because of an earlier dismissed session. */
 export default function PrizePopup() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   useEffect(() => {
     if (pathname === "/wallet" || pathname === "/101") return;
-    if (!sessionStorage.getItem(KEY)) {
-      const id = setTimeout(() => setOpen(true), 600);
-      return () => clearTimeout(id);
-    }
-  }, [pathname]);
+    const id = setTimeout(() => setOpen(true), 600);
+    return () => clearTimeout(id);
+    // Only on mount (app open), not on every route change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (!open) return null;
-  const close = () => { sessionStorage.setItem(KEY, "1"); setOpen(false); };
+  const close = () => { setOpen(false); };
   const goWallet = () => { close(); navigate({ to: "/wallet" }); };
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-5" onClick={close} dir="ltr">
