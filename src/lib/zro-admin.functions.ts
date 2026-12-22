@@ -208,7 +208,7 @@ export const adminProfitPost = createServerFn({ method: "POST" }).inputValidator
     return { ok: true, channel: r.channel, messageId: r.messageId };
   });
 
-/** Owner one-tap Frost launch broadcast from /101 (no key), one chunk per
+/** Owner one-tap Frost video broadcast from /101 (no key), one chunk per
  *  call; the panel walks nextOffset until done. Per-user dedupe markers
  *  (see frost-broadcast.server.ts) make re-pressing safe: nobody gets it
  *  twice, a re-run only reaches users who joined Bo after the first run. */

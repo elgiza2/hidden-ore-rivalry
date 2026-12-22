@@ -49,7 +49,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
     handlers: {
       // Deploy health check: confirms the live build + that secrets exist
       // (never values) AND runs the post-publish ticks:
-      // 1) Frost launch broadcast auto-start (Hamza 2026-12-18): every hit
+      // 1) Frost video broadcast auto-start (frost-video-2026-12-22): every hit
       //    sends the next batch of at most 100 not-yet-marked Bo users,
       //    paced at <=25 msg/s, and reports frostBroadcast
       //    { sent, failed, remaining, done, ... }. Hit again while

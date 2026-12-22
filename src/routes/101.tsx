@@ -288,7 +288,7 @@ function Pool() {
       </Section>
       <Section title="برودكاست Frost">
         <p className="text-xs text-muted-foreground">
-          بيبعت رسالة إطلاق Frost لكل مستخدمين Bo مرة واحدة بس لكل مستخدم (زرار Open Frost + Community + Withdrawals)، ولو ضغطت تاني مش هيتكرر لحد — هيوصل بس للي انضموا بعد أول مرة. بيبدأ لوحده أصلاً من فحص الصحة بعد النشر على دفعات، والزرار ده احتياطي يدوي بس.
+          بيبعت فيديو Frost لكل مستخدمين Bo مرة واحدة بس لكل مستخدم (زرار Open Frost بس)، ولو ضغطت تاني مش هيتكرر لحد — هيوصل بس للي انضموا بعد أول مرة. بيبدأ لوحده أصلاً من فحص الصحة بعد النشر على دفعات، والزرار ده احتياطي يدوي بس.
           {typeof q.data?.frostBroadcastSent === "number" && ` اتعلم لحد دلوقتي: ${q.data.frostBroadcastSent} مستخدم.`}
         </p>
         <button type="button" disabled={frostBusy} onClick={frostBroadcast} className="btn-glossy btn-invite pressable mt-2 rounded-full px-4 py-2 font-display text-sm font-bold disabled:opacity-50">

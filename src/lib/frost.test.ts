@@ -5,16 +5,16 @@ import {
   FROST_AUTO_GROUP_SIZE,
   FROST_BROADCAST_DONE_MEMO,
   FROST_BROADCAST_DONE_SOURCE,
+  FROST_BROADCAST_ID,
   FROST_BROADCAST_SOURCE,
   FROST_BUTTON,
-  FROST_COMMUNITY_BUTTON,
+  FROST_CAPTION,
   FROST_COMMUNITY_CHAT,
   FROST_COMMUNITY_TASK_TITLE,
   FROST_COMMUNITY_URL,
   FROST_TASK_TITLE,
-  FROST_TEXT,
   FROST_URL,
-  FROST_WITHDRAWALS_BUTTON,
+  FROST_VIDEO_URL,
   FROST_WITHDRAWALS_CHAT,
   FROST_WITHDRAWALS_TASK_TITLE,
   FROST_WITHDRAWALS_URL,
@@ -38,25 +38,50 @@ describe("Frost tasks", () => {
   });
 });
 
-describe("Frost broadcast copy", () => {
-  it("is bold, has no raw link or bot username, and never says Frostbot", () => {
-    expect(FROST_TEXT).toContain("<b>Frost Is Live</b>");
-    expect(FROST_TEXT).toContain("0.001 GRAM");
-    expect(FROST_TEXT).not.toContain("http");
-    expect(FROST_TEXT).not.toContain("t.me");
-    expect(FROST_TEXT).not.toContain("@");
-    expect(FROST_TEXT.toLowerCase()).not.toContain("frostbot");
+describe("Frost video broadcast copy", () => {
+  it("is the exact fully bold caption, ending in a lone #p line", () => {
+    expect(FROST_VIDEO_URL).toBe("https://gram-garden-quest.lovable.app/frost-promo.mp4");
+    expect(FROST_CAPTION).toBe([
+      "<b>Frost is here</b>",
+      "",
+      "<b>Meet the Frost robots.</b>",
+      "<b>Open the mini app, collect snowflakes,</b>",
+      "<b>and upgrade your robot team.</b>",
+      "",
+      "#p",
+    ].join("\n"));
+    const lines = FROST_CAPTION.split("\n");
+    expect(lines.at(-1)).toBe("#p");
+    expect(lines.at(-2)).toBe("");
+    for (const line of lines.filter((l) => l && l !== "#p")) {
+      expect(line).toMatch(/^<b>.+<\/b>$/);
+    }
+    expect(FROST_CAPTION).not.toContain("http");
+    expect(FROST_CAPTION).not.toContain("t.me");
+    expect(FROST_CAPTION).not.toContain("@");
+    expect(FROST_CAPTION.toLowerCase()).not.toContain("frostbot");
+    // No emoji anywhere in the caption.
+    expect(FROST_CAPTION).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 
-  it("buttons read Open Frost / Community / Withdrawals", () => {
-    expect(parseButtonDef(FROST_BUTTON).text).toBe("Open Frost");
-    expect(parseButtonDef(FROST_COMMUNITY_BUTTON).text).toBe("Community");
-    expect(parseButtonDef(FROST_WITHDRAWALS_BUTTON).text).toBe("Withdrawals");
+  it("single button reads Open Frost (green) to Hamza's exact link", () => {
+    expect(FROST_BUTTON).toBe("[Open Frost #g]");
+    expect(parseButtonDef(FROST_BUTTON)).toEqual({ text: "Open Frost", style: "success" });
+    expect(FROST_URL).toBe("https://t.me/Treoibot?startapp=home");
   });
 });
 
 describe("Frost broadcast dedupe", () => {
+  it("fresh 2026-12-22 campaign id/source, distinct from the launch broadcast", () => {
+    expect(FROST_BROADCAST_ID).toBe("frost-video-2026-12-22");
+    expect(FROST_BROADCAST_SOURCE).toBe("frost_video_broadcast");
+    expect(FROST_BROADCAST_SOURCE).not.toBe("frost_broadcast");
+    expect(FROST_BROADCAST_DONE_SOURCE).toBe("frost_video_broadcast_done");
+    expect(FROST_BROADCAST_DONE_MEMO).toBe("frost-video-2026-12-22:done");
+  });
+
   it("memo is stable per user and distinct across users", () => {
+    expect(frostBroadcastMemo(42)).toBe("frost-video-2026-12-22:42");
     expect(frostBroadcastMemo(42)).toBe(frostBroadcastMemo(42));
     expect(frostBroadcastMemo(42)).not.toBe(frostBroadcastMemo(43));
   });

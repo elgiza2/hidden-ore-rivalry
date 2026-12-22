@@ -1,4 +1,6 @@
-// One-time Frost launch broadcast to every Bo user (hor_users).
+// One-time Frost video broadcast (frost-video-2026-12-22) to every Bo
+// user (hor_users): sendVideo + bold caption + single [Open Frost #g]
+// button. No community/withdrawal buttons and no channel post.
 //
 // Auto-start: the existing post-publish health tick
 // (GET /api/public/zro/bot) calls sendFrostBroadcastAutoBatch() on every
@@ -12,16 +14,17 @@
 // the same dedupe, so mixing triggers can never double-send.
 //
 // Idempotency: before sending to anyone we insert a per-user dedupe marker
-// into hor_profit_ledger (source "frost_broadcast", amount_gram 0, unique
-// memo "frost-launch-2026-12-18:<tg_id>"). Only users whose marker was
-// newly inserted get a message, so parallel ticks racing on the same
-// users split them via the unique memo instead of duplicating. Markers
+// into hor_profit_ledger (source "frost_video_broadcast", amount_gram 0,
+// unique memo "frost-video-2026-12-22:<tg_id>") — fresh id/source, so the
+// 2026-12-18 launch markers/seal do not block this campaign. Only users
+// whose marker was newly inserted get a message, so parallel ticks
+// racing on the same users split them via the unique memo instead of duplicating. Markers
 // are written BEFORE sending (at-most-once): if a send fails (blocked bot,
 // transient Telegram error) that user is counted as failed and is not
 // retried automatically — deliberate, so a lost Telegram response can
 // never turn into a duplicate message. If the marker insert itself fails,
 // nothing is sent (fail closed).
-import { broadcastSend } from "./broadcast-send";
+import { broadcastSendVideo } from "./broadcast-send";
 import { tgButton } from "./tg-buttons";
 import { broadcastChunkMeta } from "./offer";
 import {
@@ -32,12 +35,9 @@ import {
   FROST_BROADCAST_DONE_SOURCE,
   FROST_BROADCAST_SOURCE,
   FROST_BUTTON,
-  FROST_COMMUNITY_BUTTON,
-  FROST_COMMUNITY_URL,
-  FROST_TEXT,
+  FROST_CAPTION,
   FROST_URL,
-  FROST_WITHDRAWALS_BUTTON,
-  FROST_WITHDRAWALS_URL,
+  FROST_VIDEO_URL,
   frostAutoBatchPlan,
   frostBroadcastMemo,
   frostRecipientsToSend,
@@ -80,13 +80,7 @@ export type FrostBroadcastAutoBatch = {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function frostButtons() {
-  return [
-    [tgButton(FROST_BUTTON, { url: FROST_URL })],
-    [
-      tgButton(FROST_COMMUNITY_BUTTON, { url: FROST_COMMUNITY_URL }),
-      tgButton(FROST_WITHDRAWALS_BUTTON, { url: FROST_WITHDRAWALS_URL }),
-    ],
-  ];
+  return [[tgButton(FROST_BUTTON, { url: FROST_URL })]];
 }
 
 /** Claim `slice` via dedupe markers, then send to the newly claimed only.
@@ -120,14 +114,14 @@ async function claimAndSend(
 
   const buttons = frostButtons();
   if (!paced) {
-    const { sent, failed } = await broadcastSend(token, recipients, FROST_TEXT, buttons);
+    const { sent, failed } = await broadcastSendVideo(token, recipients, FROST_VIDEO_URL, FROST_CAPTION, buttons);
     return { sent, failed, skippedAlreadySent };
   }
   let sent = 0, failed = 0;
   for (let i = 0; i < recipients.length; i += FROST_AUTO_GROUP_SIZE) {
     const started = Date.now();
     const group = recipients.slice(i, i + FROST_AUTO_GROUP_SIZE);
-    const r = await broadcastSend(token, group, FROST_TEXT, buttons, FROST_AUTO_GROUP_SIZE);
+    const r = await broadcastSendVideo(token, group, FROST_VIDEO_URL, FROST_CAPTION, buttons, FROST_AUTO_GROUP_SIZE);
     sent += r.sent;
     failed += r.failed;
     if (i + FROST_AUTO_GROUP_SIZE < recipients.length) {

@@ -1,4 +1,5 @@
-// Keyed one-time Frost launch broadcast to hor_users members, in chunks
+// Keyed one-time Frost video broadcast (frost-video-2026-12-22) to
+// hor_users members, in chunks
 // (same pattern as contest-broadcast; the owner can also use the /101
 // button instead of this endpoint):
 //   POST /api/public/offer/frost-broadcast   header: x-retry-key: PAYOUT_RETRY_KEY
