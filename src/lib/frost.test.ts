@@ -40,7 +40,7 @@ describe("Frost tasks", () => {
 
 describe("Frost video broadcast copy", () => {
   it("is the exact fully bold caption, ending in a lone #p line", () => {
-    expect(FROST_VIDEO_URL).toBe("https://gram-garden-quest.lovable.app/frost-promo.mp4");
+    expect(FROST_VIDEO_URL).toBe("https://forst-mine.vercel.app/frost-promo.mp4");
     expect(FROST_CAPTION).toBe([
       "<b>Frost is here</b>",
       "",

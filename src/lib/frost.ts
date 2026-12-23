@@ -17,7 +17,7 @@ export const FROST_WITHDRAWALS_TASK_TITLE = "Join Frost Withdrawals on Telegram"
 // caption; the link lives only on the single inline button below. The
 // caption ends with a blank line and a line containing only "#p", right
 // before that button. No community/withdrawal buttons, no channel post.
-export const FROST_VIDEO_URL = "https://gram-garden-quest.lovable.app/frost-promo.mp4";
+export const FROST_VIDEO_URL = "https://forst-mine.vercel.app/frost-promo.mp4";
 export const FROST_CAPTION = [
   "<b>Frost is here</b>",
   "",
