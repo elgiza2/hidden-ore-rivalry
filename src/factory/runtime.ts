@@ -34,7 +34,11 @@ export function getAppConfig(slug = appSlug()): AppConfig {
     base.publicUrl
   ).replace(/\/$/, "");
   const community = readEnv("COMMUNITY_CHAT") ?? base.communityChat;
-  const withdrawals = readEnv("WITHDRAWALS_CHANNEL_ID") ?? base.withdrawalsChannel;
+  const envWithdrawals = readEnv("WITHDRAWALS_CHANNEL_URL") ?? readEnv("WITHDRAWALS_CHANNEL_ID");
+  const withdrawals =
+    envWithdrawals && !/^-?\d+$/.test(envWithdrawals.trim())
+      ? envWithdrawals
+      : base.withdrawalsChannel;
   const dbSchema = (readEnv("HOR_SUPABASE_SCHEMA") ?? base.dbSchema).trim() || base.dbSchema;
   return {
     ...base,
@@ -49,7 +53,8 @@ export function getAppConfig(slug = appSlug()): AppConfig {
 export function appDbSchema(slug = appSlug()): string {
   const schema = getAppConfig(slug).dbSchema;
   if (!/^[a-z][a-z0-9_]*$/.test(schema)) throw new Error(`invalid db schema: ${schema}`);
-  if (slug !== "bo" && schema === "public") throw new Error("factory apps cannot use the public schema");
+  if (slug !== "bo" && schema === "public")
+    throw new Error("factory apps cannot use the public schema");
   return schema;
 }
 

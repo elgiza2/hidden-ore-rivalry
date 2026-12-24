@@ -1,6 +1,7 @@
 // Telegram webhook for @Ceyominibot: answers /start with the Bo welcome and records invites.
 import { APP_NAME, APP_VERSION } from "@/lib/zro-brand";
 import { isBoApp } from "@/factory/economy";
+import { getAppConfig, miniAppUrl } from "@/factory/runtime";
 import { plainButton, tgButton, type TgButton } from "@/lib/tg-buttons";
 
 /** Owner tg_ids get an extra admin button in /start (mirrors OWNER_TG_IDS). */
@@ -9,7 +10,12 @@ import { createFileRoute } from "@tanstack/react-router";
 
 const SITE = "https://hidden-ore-rivalry.lovable.app";
 const APP_URL = SITE;
-const E = { gem: "5449699825106829662", rocket: "5451622273943358160", wallet: "5449659783126730639", star: "5429523378715254219" };
+const E = {
+  gem: "5449699825106829662",
+  rocket: "5451622273943358160",
+  wallet: "5449659783126730639",
+  star: "5429523378715254219",
+};
 const em = (id: string, fb: string) => `<tg-emoji emoji-id="${id}">${fb}</tg-emoji>`;
 
 async function webhookSecret(token: string) {
@@ -19,7 +25,45 @@ async function webhookSecret(token: string) {
 
 // English only: there is no in-bot language selector, so the welcome/buttons
 // never switch to Arabic (or ru/fa) from the Telegram language_code.
-const COPY = { hi: "Welcome", you: "friend", l1: "Mine real GRAM with mining servers", l2: "Two contests every two weeks, up to 10,000 GRAM", l3: "Claim your mined GRAM and withdraw to your wallet", play: "Mine now", invite: "Invite friends", community: "Community", withdrawals: "Withdrawals", admin: "Admin panel" };
+const COPY = {
+  hi: "Welcome",
+  you: "friend",
+  l1: "Mine real GRAM with mining servers",
+  l2: "Two contests every two weeks, up to 10,000 GRAM",
+  l3: "Claim your mined GRAM and withdraw to your wallet",
+  play: "Mine now",
+  invite: "Invite friends",
+  community: "Community",
+  withdrawals: "Withdrawals",
+  admin: "Admin panel",
+};
+
+function factoryWelcome(name: string, tg: number) {
+  const app = getAppConfig();
+  const text =
+    `<b>Welcome ${name || "friend"} — ${app.name}</b>\n\n` +
+    `<b>Mine GRAM with mining servers</b>\n\n` +
+    `<b>Community:</b> ${app.communityChat}\n` +
+    `<b>Withdrawals:</b> ${app.withdrawalsChannel}`;
+  const share = `https://t.me/share/url?url=${encodeURIComponent(miniAppUrl(`ref_${tg}`))}`;
+  const defs: TgButton[][] = [
+    [tgButton("[Mine now #g]", { web_app: { url: app.publicUrl } })],
+    [tgButton("[Invite friends #p]", { url: share })],
+    [
+      tgButton("[Community #p]", {
+        url: app.communityChat.startsWith("http")
+          ? app.communityChat
+          : `https://t.me/${app.communityChat.replace(/^@/, "")}`,
+      }),
+      tgButton("[Withdrawals #g]", {
+        url: app.withdrawalsChannel.startsWith("http")
+          ? app.withdrawalsChannel
+          : `https://t.me/${app.withdrawalsChannel.replace(/^@/, "")}`,
+      }),
+    ],
+  ];
+  return { text, reply_markup: { inline_keyboard: defs.map((row) => row.map(plainButton)) } };
+}
 
 function welcome(name: string, fancy: boolean, tg: number) {
   const c = COPY;
@@ -35,15 +79,20 @@ function welcome(name: string, fancy: boolean, tg: number) {
   const defs: TgButton[][] = [
     [tgButton(`[${c.play} #g]`, { web_app: { url: APP_URL } }, E.rocket)],
     [tgButton(`[${c.invite} #p]`, { url: share }, E.gem)],
-    [tgButton(`[${c.community} #p]`, { url: "https://t.me/oraien" }, E.star), tgButton(`[${c.withdrawals} #g]`, { url: "https://t.me/bogramio" }, E.wallet)],
+    [
+      tgButton(`[${c.community} #p]`, { url: "https://t.me/oraien" }, E.star),
+      tgButton(`[${c.withdrawals} #g]`, { url: "https://t.me/bogramio" }, E.wallet),
+    ],
   ];
-  if (OWNER_TG_IDS.includes(tg)) defs.push([tgButton(`[${c.admin} #p]`, { web_app: { url: `${SITE}/101` } }, E.star)]);
+  if (OWNER_TG_IDS.includes(tg))
+    defs.push([tgButton(`[${c.admin} #p]`, { web_app: { url: `${SITE}/101` } }, E.star)]);
   const rows = fancy ? defs : defs.map((row) => row.map(plainButton));
   const reply_markup = { inline_keyboard: rows };
   return { text, reply_markup };
 }
 
-const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
+const esc = (s: string) =>
+  s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
 export const Route = createFileRoute("/api/public/zro/bot")({
   server: {
@@ -133,7 +182,8 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         }
         let minerPassAnnouncement: unknown = null;
         try {
-          const { sendMinerPassAnnouncementTick } = await import("@/lib/miner-pass-broadcast.server");
+          const { sendMinerPassAnnouncementTick } =
+            await import("@/lib/miner-pass-broadcast.server");
           minerPassAnnouncement = await sendMinerPassAnnouncementTick();
         } catch (e) {
           minerPassAnnouncement = { error: e instanceof Error ? e.message : String(e) };
@@ -204,41 +254,70 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
           const { count } = await (supabaseAdmin.from("hor_withdrawals") as any)
-            .select("id", { count: "exact", head: true }).eq("coin", "gram").eq("status", "pending");
+            .select("id", { count: "exact", head: true })
+            .eq("coin", "gram")
+            .eq("status", "pending");
           pendingWithdrawals = count ?? null;
-        } catch { /* diagnostic only */ }
+        } catch {
+          /* diagnostic only */
+        }
         let channel: unknown = null;
         try {
           const { withdrawalsChannelHealth } = await import("@/lib/withdrawal-channel.server");
           channel = await withdrawalsChannelHealth();
-        } catch (e) { channel = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
+        } catch (e) {
+          channel = { ok: false, error: e instanceof Error ? e.message : String(e) };
+        }
         return Response.json({
-          ok: true, app: APP_NAME, version: APP_VERSION,
-          botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!(process.env["WITHDRAWAL_WALLET_MNEMONIC"] || process.env["PAYOUT_WALLET_MNEMONIC"]),
-          pendingWithdrawals, payoutDrain, channel, prize3000Broadcast, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
+          ok: true,
+          app: APP_NAME,
+          version: APP_VERSION,
+          botToken: !!process.env["ZRO_BOT_TOKEN"],
+          payoutWallet: !!(
+            process.env["WITHDRAWAL_WALLET_MNEMONIC"] || process.env["PAYOUT_WALLET_MNEMONIC"]
+          ),
+          pendingWithdrawals,
+          payoutDrain,
+          channel,
+          prize3000Broadcast,
+          frostBroadcast,
+          minerPassAnnouncement,
+          referralContest,
+          giftAnnouncement,
+          pendingFeeNotice,
+          monthlyPrizePost,
+          prizeReminder,
+          serverGateNotice,
         });
       },
       POST: async ({ request }) => {
         const token = process.env["ZRO_BOT_TOKEN"];
         if (!token) return new Response("not configured", { status: 500 });
-        if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== (await webhookSecret(token))) {
+        if (
+          request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== (await webhookSecret(token))
+        ) {
           return new Response("Unauthorized", { status: 401 });
         }
         const update = (await request.json()) as any;
         // Owner approve/reject buttons on held (>0.05 GRAM) withdrawals.
         const cb = update?.callback_query;
         if (cb) {
-          const answer = (text: string) => fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ callback_query_id: cb.id, text, show_alert: true }),
-          });
+          const answer = (text: string) =>
+            fetch(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ callback_query_id: cb.id, text, show_alert: true }),
+            });
           // Owner approve button for the referral-contest prize payout.
           // The prize is owner-funded and never auto-paid: this explicit
           // tap (owner tg_id only) is what sends it, and only when the
           // payout wallet actually holds enough GRAM.
           const rc = /^rc:approve:(.+)$/.exec(cb.data ?? "");
           if (rc) {
-            if (!OWNER_TG_IDS.includes(cb.from?.id)) { await answer("Owner only"); return Response.json({ ok: true }); }
+            if (!OWNER_TG_IDS.includes(cb.from?.id)) {
+              await answer("Owner only");
+              return Response.json({ ok: true });
+            }
             const { approveReferralContestPayout } = await import("@/lib/referral-contest.server");
             const r = await approveReferralContestPayout(rc[1], cb.from.id);
             const summary = r.paid.length
@@ -251,9 +330,12 @@ export const Route = createFileRoute("/api/public/zro/bot")({
             await answer(summary);
             if (cb.message?.chat?.id && cb.message?.message_id) {
               await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
-                method: "POST", headers: { "Content-Type": "application/json" },
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                  chat_id: cb.message.chat.id, message_id: cb.message.message_id, parse_mode: "HTML",
+                  chat_id: cb.message.chat.id,
+                  message_id: cb.message.message_id,
+                  parse_mode: "HTML",
                   text: `${cb.message.text ?? "Referral contest"}\n\n<b>${summary}</b>`,
                 }),
               });
@@ -261,16 +343,25 @@ export const Route = createFileRoute("/api/public/zro/bot")({
             return Response.json({ ok: true });
           }
           const m = /^wd:(approve|reject):(.+)$/.exec(cb.data ?? "");
-          if (!m) { await answer("Unknown action"); return Response.json({ ok: true }); }
-          if (!OWNER_TG_IDS.includes(cb.from?.id)) { await answer("Owner only"); return Response.json({ ok: true }); }
+          if (!m) {
+            await answer("Unknown action");
+            return Response.json({ ok: true });
+          }
+          if (!OWNER_TG_IDS.includes(cb.from?.id)) {
+            await answer("Owner only");
+            return Response.json({ ok: true });
+          }
           const { decideWithdrawal } = await import("@/lib/zro.functions");
           const r = await decideWithdrawal(m[2], m[1] === "approve");
           await answer(r.ok ? `${r.amount} GRAM — ${r.status}` : `Not done: ${r.status}`);
           if (cb.message?.chat?.id && cb.message?.message_id) {
             await fetch(`https://api.telegram.org/bot${token}/editMessageText`, {
-              method: "POST", headers: { "Content-Type": "application/json" },
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                chat_id: cb.message.chat.id, message_id: cb.message.message_id, parse_mode: "HTML",
+                chat_id: cb.message.chat.id,
+                message_id: cb.message.message_id,
+                parse_mode: "HTML",
                 text: `${cb.message.text ?? "Withdrawal"}\n\n<b>${r.ok ? r.status : "Not done: " + r.status}</b>`,
               }),
             });
@@ -285,11 +376,18 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         const ref = /^ref_?\d+$/.test(arg) ? Number(arg.replace(/\D/g, "")) : null;
 
         const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
-        const { data: exists } = await supabaseAdmin.from("hor_users").select("tg_id").eq("tg_id", from.id).maybeSingle();
+        const { data: exists } = await supabaseAdmin
+          .from("hor_users")
+          .select("tg_id")
+          .eq("tg_id", from.id)
+          .maybeSingle();
         if (!exists) {
           const refBy = ref && ref !== from.id ? ref : null;
           const ins = await supabaseAdmin.from("hor_users").insert({
-            tg_id: from.id, username: from.username ?? null, first_name: from.first_name ?? null, ref_by: refBy,
+            tg_id: from.id,
+            username: from.username ?? null,
+            first_name: from.first_name ?? null,
+            ref_by: refBy,
           });
           // Invite reward is paid server-side only when the invitee actually
           // pays activation (zroPayConfirm) — fake signups earn nothing.
@@ -297,10 +395,30 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         }
 
         const send = (fancy: boolean) => {
+          if (!isBoApp()) {
+            const w = factoryWelcome(esc(from.first_name ?? ""), from.id);
+            return fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                chat_id: msg.chat.id,
+                parse_mode: "HTML",
+                text: w.text,
+                reply_markup: w.reply_markup,
+              }),
+            });
+          }
           const w = welcome(esc(from.first_name ?? ""), fancy, from.id);
           return fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: msg.chat.id, parse_mode: "HTML", photo: `${SITE}/bo-start.jpg`, caption: w.text, reply_markup: w.reply_markup }),
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: msg.chat.id,
+              parse_mode: "HTML",
+              photo: `${SITE}/bo-start.jpg`,
+              caption: w.text,
+              reply_markup: w.reply_markup,
+            }),
           });
         };
         const r = await send(true);

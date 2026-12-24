@@ -8,13 +8,23 @@ import { withdrawalProofMarkup } from "./withdrawal-proof";
 import { getAppConfig, miniAppUrl } from "@/factory/runtime";
 import { withdrawalProofButtons, withdrawalProofCaption } from "@/factory/proof-image";
 
-export const withdrawalsChannel = () => process.env["WITHDRAWALS_CHANNEL_ID"]?.trim() || getAppConfig().withdrawalsChannel;
+/** Public invite / username shown in the UI. Private proof channels keep this URL. */
+export const withdrawalsInviteUrl = () => getAppConfig().withdrawalsChannel;
+
+/** Chat the bot posts proofs to. Private channels use WITHDRAWAL_PROOF_CHAT_ID (-100…). */
+export const withdrawalsChannel = () =>
+  process.env["WITHDRAWAL_PROOF_CHAT_ID"]?.trim() ||
+  process.env["WITHDRAWALS_CHANNEL_ID"]?.trim() ||
+  getAppConfig().withdrawalsChannel;
 
 /** "@bogramio" / "bogramio" / "-100123…" / "https://t.me/bogramio" ->
     chat_id Telegram accepts (username string or numeric id). */
 export function normalizeChannelId(raw: string): string | number {
-  const v = raw.trim().replace(/^https?:\/\/t\.me\//i, "").replace(/\/$/, "");
+  const trimmed = raw.trim();
+  if (/^-?\d+$/.test(trimmed)) return Number(trimmed);
+  const v = trimmed.replace(/^https?:\/\/t\.me\//i, "").replace(/\/$/, "");
   if (/^-?\d+$/.test(v)) return Number(v);
+  if (v.startsWith("+")) return trimmed;
   return v.startsWith("@") ? v : `@${v}`;
 }
 
@@ -22,20 +32,30 @@ type TgResult = { ok: boolean; result?: any; error?: string };
 async function tg(token: string, method: string, body: Record<string, unknown>): Promise<TgResult> {
   try {
     const r = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
     });
     const j = (await r.json().catch(() => ({}))) as any;
     if (r.ok && j.ok) return { ok: true, result: j.result };
-    return { ok: false, error: `Telegram ${method} ${r.status}: ${j.description ?? "unknown error"}` };
+    return {
+      ok: false,
+      error: `Telegram ${method} ${r.status}: ${j.description ?? "unknown error"}`,
+    };
   } catch (e) {
-    return { ok: false, error: `Telegram ${method} network: ${e instanceof Error ? e.message : e}` };
+    return {
+      ok: false,
+      error: `Telegram ${method} network: ${e instanceof Error ? e.message : e}`,
+    };
   }
 }
 
 /** Post one proof message. Coloured (#g style) button first; if Telegram
     refuses the style field, retry once with a plain button. */
-export async function postToWithdrawalsChannel(text: string): Promise<{ ok: boolean; messageId?: number; error?: string }> {
+export async function postToWithdrawalsChannel(
+  text: string,
+): Promise<{ ok: boolean; messageId?: number; error?: string }> {
   const token = process.env["ZRO_BOT_TOKEN"];
   if (!token) return { ok: false, error: "ZRO_BOT_TOKEN secret missing" };
   const chat_id = normalizeChannelId(withdrawalsChannel());
@@ -43,13 +63,20 @@ export async function postToWithdrawalsChannel(text: string): Promise<{ ok: bool
   const fancy = await tg(token, "sendMessage", { ...base, reply_markup: withdrawalProofMarkup() });
   if (fancy.ok) return { ok: true, messageId: fancy.result?.message_id };
   const plain = withdrawalProofMarkup().inline_keyboard.map((row) => row.map(plainButton));
-  const retry = await tg(token, "sendMessage", { ...base, reply_markup: { inline_keyboard: plain } });
+  const retry = await tg(token, "sendMessage", {
+    ...base,
+    reply_markup: { inline_keyboard: plain },
+  });
   if (retry.ok) return { ok: true, messageId: retry.result?.message_id };
   return { ok: false, error: retry.error ?? fancy.error };
 }
 
 /** Factory proof: generated PNG with "سحب جديد" + username, caption, two URL buttons. */
-export async function postWithdrawalProofCard(amountGram: number, who: string, txHash: string): Promise<{ ok: boolean; messageId?: number; error?: string }> {
+export async function postWithdrawalProofCard(
+  amountGram: number,
+  who: string,
+  txHash: string,
+): Promise<{ ok: boolean; messageId?: number; error?: string }> {
   const token = process.env["ZRO_BOT_TOKEN"];
   if (!token) return { ok: false, error: "ZRO_BOT_TOKEN secret missing" };
   const app = getAppConfig();
@@ -64,15 +91,31 @@ export async function postWithdrawalProofCard(amountGram: number, who: string, t
     form.set("caption", caption);
     form.set("parse_mode", "HTML");
     form.set("reply_markup", JSON.stringify(markup));
-    form.set("photo", new Blob([new Uint8Array(png)], { type: "image/png" }), "withdrawal-proof.png");
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(15_000) });
-    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; result?: { message_id?: number }; description?: string };
+    form.set(
+      "photo",
+      new Blob([new Uint8Array(png)], { type: "image/png" }),
+      "withdrawal-proof.png",
+    );
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(15_000),
+    });
+    const j = (await r.json().catch(() => ({}))) as {
+      ok?: boolean;
+      result?: { message_id?: number };
+      description?: string;
+    };
     if (r.ok && j.ok) return { ok: true, messageId: j.result?.message_id };
     const fallback = await postToWithdrawalsChannel(caption);
-    return fallback.ok ? fallback : { ok: false, error: j.description ?? fallback.error ?? "sendPhoto failed" };
+    return fallback.ok
+      ? fallback
+      : { ok: false, error: j.description ?? fallback.error ?? "sendPhoto failed" };
   } catch (e) {
     const fallback = await postToWithdrawalsChannel(caption);
-    return fallback.ok ? fallback : { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return fallback.ok
+      ? fallback
+      : { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
 
@@ -88,13 +131,27 @@ export async function withdrawalsChannelHealth() {
   if (!chat.ok) return { channel, bot: me.result?.username ?? null, ok: false, error: chat.error };
   const member = await tg(token, "getChatMember", { chat_id, user_id: me.result.id });
   if (!member.ok)
-    return { channel, bot: me.result?.username ?? null, chatTitle: chat.result?.title ?? null, ok: false, error: member.error };
+    return {
+      channel,
+      bot: me.result?.username ?? null,
+      chatTitle: chat.result?.title ?? null,
+      ok: false,
+      error: member.error,
+    };
   const status = member.result?.status ?? null;
-  const canPost = status === "creator" || (status === "administrator" && member.result?.can_post_messages !== false);
+  const canPost =
+    status === "creator" ||
+    (status === "administrator" && member.result?.can_post_messages !== false);
   return {
-    channel, bot: me.result?.username ?? null, chatTitle: chat.result?.title ?? null,
-    chatType: chat.result?.type ?? null, botStatus: status,
-    canPostMessages: member.result?.can_post_messages ?? null, ok: canPost,
-    ...(canPost ? {} : { error: `bot is ${status} in channel — must be admin with post permission` }),
+    channel,
+    bot: me.result?.username ?? null,
+    chatTitle: chat.result?.title ?? null,
+    chatType: chat.result?.type ?? null,
+    botStatus: status,
+    canPostMessages: member.result?.can_post_messages ?? null,
+    ok: canPost,
+    ...(canPost
+      ? {}
+      : { error: `bot is ${status} in channel — must be admin with post permission` }),
   };
 }

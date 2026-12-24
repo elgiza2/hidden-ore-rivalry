@@ -47,6 +47,12 @@ describe("factory defaults", () => {
     expect(FACTORY_APPS.nile!.communityChat).toBe("@ggrmini");
     expect(FACTORY_APPS.sahara!.communityChat).toBe("@noveoi");
     expect(FACTORY_APPS.cedar!.communityChat).toBe("@adeyiio");
+    expect(FACTORY_APPS.nile!.botUsername).toBe("OrbitPawsBot");
+    expect(FACTORY_APPS.sahara!.botUsername).toBe("Notmineriobot");
+    expect(FACTORY_APPS.cedar!.botUsername).toBe("Adeyappbot");
+    expect(FACTORY_APPS.nile!.withdrawalsChannel).toBe("https://t.me/+woJ49mwdo7oxNDU0");
+    expect(FACTORY_APPS.sahara!.withdrawalsChannel).toBe("https://t.me/+GxL2kLV-2VY1MGNk");
+    expect(FACTORY_APPS.cedar!.withdrawalsChannel).toBe("https://t.me/+cF1UGs-IqyNkNzhk");
   });
 });
 
