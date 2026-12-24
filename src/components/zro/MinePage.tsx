@@ -12,6 +12,7 @@ import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, MINER_PASS_DAYS, MINER_PASS_PRICE_
 import { brandedServerTier } from "@/factory/servers";
 import { zroAd, zroMiningClaim, zroPayConfirm } from "@/lib/zro.functions";
 import { usePay } from "@/hooks/use-pay";
+import VerifyGate from "./VerifyGate";
 
 /** A paid-but-unconfirmed Miner Pass memo survives reloads so the grant
  *  can be replayed (idempotent server-side) instead of paying twice. */
@@ -74,6 +75,7 @@ export default function MinePage() {
 
   return (
     <ZroPage>
+      <VerifyGate />
       <div className="flex flex-col items-center gap-1 py-6 text-center">
         <img src={GRAM_ICON} alt="GRAM" className={`h-20 w-20 rounded-full ${passActive ? "ring-4 ring-amber-400 ring-offset-2 ring-offset-background" : ""}`} />
         <p className="mt-2 text-xs text-muted-foreground">رصيدك</p>

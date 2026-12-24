@@ -6,8 +6,8 @@ and 30-day community copy from `src/factory/apps.ts`.
 
 ## Product rules kept on purpose
 
-- Mining stays open. There is **no** one-time verification / activation fee.
-- Games, spin, season, dice, and lucky draw stay removed. `/games` still redirects to `/`.
+- **Bo (`APP_SLUG=bo`)** stays unchanged: mining open, `verificationFeeTon: 0`, `gamesEnabled: false`, `/games` redirects to `/`.
+- **Factory apps** (`nile`, `sahara`, `cedar`, and later daily apps) set `verificationFeeTon` between `0.05` and `0.09` and `gamesEnabled: true`.
 - Withdrawals keep the current Bo rules: `<= 0.05` GRAM auto-send, `> 0.05` owner review, max 2 / user / 24h.
 - Receiving wallet stays `UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a`.
 - Payout mnemonic is read from `WITHDRAWAL_WALLET_MNEMONIC`, then `PAYOUT_WALLET_MNEMONIC`. Never commit a seed phrase.
@@ -22,10 +22,21 @@ and 30-day community copy from `src/factory/apps.ts`.
 
 Each Day 1 app has unique server names and prices, Monetag zone `8586235`, Arabic image withdrawal proofs, cross-app tasks, and 30 community posts.
 
+| Slug | Verification fee | Games hub |
+| --- | --- | --- |
+| `bo` | 0 (open) | off, `/games` redirects home |
+| `nile` | 0.05 TON once | on: tap race, memory match, ore catch |
+| `sahara` | 0.07 TON once | on |
+| `cedar` | 0.09 TON once | on |
+
+Factory verification is a one-time on-chain payment to `UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a` with memo `GRAM-V-verify-<tg>-<nonce>`. Mining and withdrawals stay blocked until that payment confirms. Each mini-game pays `0.0001` GRAM once per UTC day after the score bar is met.
+
+Factory apps do **not** use Bo's 3,000 GRAM gift/prize popup or the 5 GRAM withdrawal fee / 5 GRAM server gate. The only factory fee is the one-time verification payment. Do not apply `bo-gift-3000-withdrawal-fee.sql` on a factory Supabase project.
+
 ## Launch one app
 
 1. Create a **dedicated** Supabase project. Do not share Bo's `hor_*` tables with another live app.
-2. Run `hor-schema.sql` plus the existing `bo-*.sql` files the live economy still needs (gift, withdrawal auto-send, miner pass, referral contest).
+2. Run `hor-schema.sql` plus the factory-needed SQL (`bo-withdrawal-auto-005.sql`, miner pass, referral contest). Do **not** apply `bo-gift-3000-withdrawal-fee.sql` on factory apps.
 3. Create the Telegram bot, Mini App, community channel, and withdrawals proof channel. Put the bot in the proof channel as admin with post rights.
 4. Copy `.env` from `node scripts/factory-new-app.mjs nile` and fill secrets in the host (Lovable / Vercel). Set both `APP_SLUG` and `VITE_APP_SLUG`.
 5. Point TON Connect manifest `url` / `iconUrl` at the published host.

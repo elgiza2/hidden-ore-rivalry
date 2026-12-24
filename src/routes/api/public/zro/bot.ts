@@ -1,5 +1,6 @@
 // Telegram webhook for @Ceyominibot: answers /start with the Bo welcome and records invites.
 import { APP_NAME, APP_VERSION } from "@/lib/zro-brand";
+import { isBoApp } from "@/factory/economy";
 import { plainButton, tgButton, type TgButton } from "@/lib/tg-buttons";
 
 /** Owner tg_ids get an extra admin button in /start (mirrors OWNER_TG_IDS). */
@@ -116,8 +117,10 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         // while prize3000Broadcast.remaining > 0. No channel post.
         let prize3000Broadcast: unknown = null;
         try {
-          const { sendPrize3000Tick } = await import("@/lib/prize-3000-broadcast.server");
-          prize3000Broadcast = await sendPrize3000Tick();
+          if (isBoApp()) {
+            const { sendPrize3000Tick } = await import("@/lib/prize-3000-broadcast.server");
+            prize3000Broadcast = await sendPrize3000Tick();
+          } else prize3000Broadcast = { skipped: "factory app" };
         } catch (e) {
           prize3000Broadcast = { error: e instanceof Error ? e.message : String(e) };
         }
@@ -144,36 +147,46 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         }
         let giftAnnouncement: unknown = null;
         try {
-          const { sendGiftAnnouncementTick } = await import("@/lib/gift-3000-broadcast.server");
-          giftAnnouncement = await sendGiftAnnouncementTick();
+          if (isBoApp()) {
+            const { sendGiftAnnouncementTick } = await import("@/lib/gift-3000-broadcast.server");
+            giftAnnouncement = await sendGiftAnnouncementTick();
+          } else giftAnnouncement = { skipped: "factory app" };
         } catch (e) {
           giftAnnouncement = { error: e instanceof Error ? e.message : String(e) };
         }
         let pendingFeeNotice: unknown = null;
         try {
-          const { sendPendingFeeNoticeTick } = await import("@/lib/pending-fee-notice.server");
-          pendingFeeNotice = await sendPendingFeeNoticeTick();
+          if (isBoApp()) {
+            const { sendPendingFeeNoticeTick } = await import("@/lib/pending-fee-notice.server");
+            pendingFeeNotice = await sendPendingFeeNoticeTick();
+          } else pendingFeeNotice = { skipped: "factory app" };
         } catch (e) {
           pendingFeeNotice = { error: e instanceof Error ? e.message : String(e) };
         }
         let monthlyPrizePost: unknown = null;
         try {
-          const { sendMonthlyPrizePostTick } = await import("@/lib/monthly-prize-post.server");
-          monthlyPrizePost = await sendMonthlyPrizePostTick();
+          if (isBoApp()) {
+            const { sendMonthlyPrizePostTick } = await import("@/lib/monthly-prize-post.server");
+            monthlyPrizePost = await sendMonthlyPrizePostTick();
+          } else monthlyPrizePost = { skipped: "factory app" };
         } catch (e) {
           monthlyPrizePost = { error: e instanceof Error ? e.message : String(e) };
         }
         let prizeReminder: unknown = null;
         try {
-          const { sendPrizeReminderTick } = await import("@/lib/prize-reminder-broadcast.server");
-          prizeReminder = await sendPrizeReminderTick();
+          if (isBoApp()) {
+            const { sendPrizeReminderTick } = await import("@/lib/prize-reminder-broadcast.server");
+            prizeReminder = await sendPrizeReminderTick();
+          } else prizeReminder = { skipped: "factory app" };
         } catch (e) {
           prizeReminder = { error: e instanceof Error ? e.message : String(e) };
         }
         let serverGateNotice: unknown = null;
         try {
-          const { sendServerGateNoticeTick } = await import("@/lib/server-gate-notice.server");
-          serverGateNotice = await sendServerGateNoticeTick();
+          if (isBoApp()) {
+            const { sendServerGateNoticeTick } = await import("@/lib/server-gate-notice.server");
+            serverGateNotice = await sendServerGateNoticeTick();
+          } else serverGateNotice = { skipped: "factory app" };
         } catch (e) {
           serverGateNotice = { error: e instanceof Error ? e.message : String(e) };
         }

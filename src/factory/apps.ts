@@ -75,6 +75,11 @@ export const BO_APP: AppConfig = {
   servers: BO_SERVERS,
   channelDescription:
     "Bo GRAM mining community. Open the Mini App, mine with servers, and follow withdrawals.",
+  verificationFeeTon: 0,
+  gamesEnabled: false,
+  giftGram: 3000,
+  withdrawalFeeGram: 5,
+  withdrawalServerGram: 5,
 };
 
 export const NILE_APP: AppConfig = {
@@ -138,6 +143,11 @@ export const NILE_APP: AppConfig = {
   ),
   channelDescription:
     "Nile Mine community. Mine GRAM with river servers, invite friends, and follow paid withdrawals.",
+  verificationFeeTon: 0.05,
+  gamesEnabled: true,
+  giftGram: 0,
+  withdrawalFeeGram: 0,
+  withdrawalServerGram: 0,
 };
 
 export const SAHARA_APP: AppConfig = {
@@ -201,6 +211,11 @@ export const SAHARA_APP: AppConfig = {
   ),
   channelDescription:
     "Sahara Mine community. Mine GRAM with desert servers, join contests, and follow paid withdrawals.",
+  verificationFeeTon: 0.07,
+  gamesEnabled: true,
+  giftGram: 0,
+  withdrawalFeeGram: 0,
+  withdrawalServerGram: 0,
 };
 
 export const CEDAR_APP: AppConfig = {
@@ -264,6 +279,11 @@ export const CEDAR_APP: AppConfig = {
   ),
   channelDescription:
     "Cedar Mine community. Mine GRAM with highland servers, finish tasks, and follow paid withdrawals.",
+  verificationFeeTon: 0.09,
+  gamesEnabled: true,
+  giftGram: 0,
+  withdrawalFeeGram: 0,
+  withdrawalServerGram: 0,
 };
 
 export const FACTORY_APPS: Record<string, AppConfig> = {

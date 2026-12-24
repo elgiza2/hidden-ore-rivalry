@@ -8,10 +8,12 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
 import { zroAttachWithdrawalFee, zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
-import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
+import { WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
+import { appGiftGram, appWithdrawalFeeGram, appWithdrawalServerGram } from "@/factory/economy";
 import { usePay } from "@/hooks/use-pay";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 import { getAppConfig } from "@/factory/runtime";
+import VerifyGate from "@/components/zro/VerifyGate";
 
 export const Route = createFileRoute("/wallet")({
   component: WalletPage,
@@ -63,15 +65,16 @@ function WalletPage() {
     if (!wallet.address) { wallet.connect(); return; }
     setBusy(true);
     let memo = feeMemo;
-    if (!memo) {
-      const ok = await pay("W", WITHDRAWAL_FEE_GRAM, "", (m) => { memo = m; setFeeMemo(m); });
+    const feeGram = appWithdrawalFeeGram();
+    if (feeGram > 0 && !memo) {
+      const ok = await pay("W", feeGram, "", (m) => { memo = m; setFeeMemo(m); });
       if (!ok) { setBusy(false); return; }
     }
     const m = await act(() => zroWithdraw({ data: { initData: initData(), amount: Number(amount), feeMemo: memo } }));
     if (m) {
       set(m); setSheet(false); setAmount(""); setFeeMemo(""); loadHistory();
       toast(m.withdrawPaid ? "السحب اتبعت على محفظتك"
-        : m.withdrawStatus === "server" ? `Buy a ${WITHDRAWAL_SERVER_GRAM} GRAM server to accept your withdrawal`
+        : m.withdrawStatus === "server" ? `Buy a ${appWithdrawalServerGram()} GRAM server to accept your withdrawal`
         : m.withdrawStatus === "review" ? "طلب السحب قيد المراجعة، تابع حالته في سجل السحب"
         : "طلب السحب قيد المعالجة، تابع حالته في سجل السحب");
     }
@@ -80,14 +83,15 @@ function WalletPage() {
 
   return (
     <ZroPage profile={false}>
+      <VerifyGate />
       <div className="flex flex-col items-center gap-1 py-6 text-center">
         <img src={GRAM_ICON} alt="GRAM" className="h-20 w-20 rounded-full" />
         <p className="mt-2 text-xs text-muted-foreground">رصيدك</p>
         <p dir="ltr" className="font-display text-5xl font-extrabold tabular-nums">
           {formatGram(me?.gram ?? 0)} <span className="text-2xl text-accent">GRAM</span>
         </p>
-        {me?.giftClaimed && (
-          <p className="text-xs font-bold text-accent">Gift +{GIFT_GRAM.toLocaleString("en-US")} GRAM added to your balance</p>
+        {me?.giftClaimed && appGiftGram() > 0 && (
+          <p className="text-xs font-bold text-accent">Gift +{appGiftGram().toLocaleString("en-US")} GRAM added to your balance</p>
         )}
       </div>
 
@@ -147,10 +151,10 @@ function WalletPage() {
                     {label}
                   </span>
                   {w.status === "pending" && w.feePaid && w.reason === "server" && (
-                    <a href="/servers" className="text-[11px] font-bold text-accent underline">Buy a {WITHDRAWAL_SERVER_GRAM} GRAM server to accept this withdrawal</a>
+                    <a href="/servers" className="text-[11px] font-bold text-accent underline">Buy a {appWithdrawalServerGram()} GRAM server to accept this withdrawal</a>
                   )}
                   {w.status === "pending" && !w.feePaid && (
-                    <button type="button" className="text-[11px] font-bold text-accent underline" onClick={async () => { let memo=""; const ok=await pay("W", WITHDRAWAL_FEE_GRAM, "", (m)=>{memo=m;}); if(ok){ await act(()=>zroAttachWithdrawalFee({data:{initData:initData(),id:w.id,feeMemo:memo}})); loadHistory(); } }}>Pay the {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee from your wallet</button>
+                    <button type="button" className="text-[11px] font-bold text-accent underline" onClick={async () => { let memo=""; const ok=await pay("W", appWithdrawalFeeGram(), "", (m)=>{memo=m;}); if(ok){ await act(()=>zroAttachWithdrawalFee({data:{initData:initData(),id:w.id,feeMemo:memo}})); loadHistory(); } }}>Pay the {appWithdrawalFeeGram()} GRAM withdrawal fee from your wallet</button>
                   )}
                   {w.status === "paid" && w.txHash && (
                     <a href={`https://tonviewer.com/transaction/${w.txHash}`} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-accent underline">
@@ -172,10 +176,12 @@ function WalletPage() {
               <button type="button" aria-label="إغلاق" onClick={() => setSheet(false)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
             </div>
             <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
-            <p className="text-xs text-muted-foreground">The amount you enter is what will be sent to your wallet. The {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee is paid from your connected wallet on every withdrawal and is not deducted from your balance. After paying the fee, buy a {WITHDRAWAL_SERVER_GRAM} GRAM server to accept your withdrawal. Maximum 2 withdrawals every 24 hours.</p>
+            <p className="text-xs text-muted-foreground">{appWithdrawalFeeGram() > 0
+              ? `The amount you enter is what will be sent to your wallet. The ${appWithdrawalFeeGram()} GRAM withdrawal fee is paid from your connected wallet on every withdrawal and is not deducted from your balance. After paying the fee, buy a ${appWithdrawalServerGram()} GRAM server to accept your withdrawal. Maximum 2 withdrawals every 24 hours.`
+              : "The amount you enter is what will be sent to your wallet. Maximum 2 withdrawals every 24 hours."}</p>
             {Number(amount) > 0 && (
               <p dir="ltr" className="text-right font-display text-sm font-bold tabular-nums">
-                {formatGram(Number(amount))} GRAM from balance + {WITHDRAWAL_FEE_GRAM} GRAM fee from wallet
+                {formatGram(Number(amount))} GRAM from balance{appWithdrawalFeeGram() > 0 ? ` + ${appWithdrawalFeeGram()} GRAM fee from wallet` : ""}
               </p>
             )}
             <button type="button" disabled={busy || withdrawLimitReached} onClick={withdraw} className="btn-glossy btn-accent pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>

@@ -122,7 +122,7 @@ function RootComponent() {
       <TelegramChrome />
       <Outlet />
       <AutoAds />
-      <PrizePopup />
+      {getAppConfig().giftGram > 0 && <PrizePopup />}
       <BoEntryOffer />
       <BottomNav />
     </QueryClientProvider>
@@ -142,7 +142,7 @@ function TelegramChrome() {
       ["hor-contests", () => zroContests(d)],
     ] as const;
     for (const [k, fn] of pre) qc.prefetchQuery({ queryKey: [k], queryFn: fn as () => Promise<unknown> });
-    for (const r of ["/", "/servers", "/contests", "/rewards", "/wallet"]) router.preloadRoute({ to: r as any }).catch(() => {});
+    for (const r of ["/", "/servers", "/contests", "/rewards", "/wallet", ...(getAppConfig().gamesEnabled ? ["/games"] : [])]) router.preloadRoute({ to: r as any }).catch(() => {});
   }, [qc, router]);
   // Start after hydration settles so translated text never clashes with server HTML.
   useEffect(() => { const id = setTimeout(startI18n, 400); return () => clearTimeout(id); }, []);

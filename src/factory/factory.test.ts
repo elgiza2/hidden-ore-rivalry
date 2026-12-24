@@ -16,6 +16,11 @@ describe("factory defaults", () => {
     expect(VERIFY_FEE_GRAM).toBe(0);
     expect(VERIFICATION_FEE_GRAM).toBe(0);
     expect(getAppConfig().payTo).toBe(FACTORY_PAY_TO);
+    expect(getAppConfig().verificationFeeTon).toBe(0);
+    expect(getAppConfig().gamesEnabled).toBe(false);
+    expect(getAppConfig().giftGram).toBe(3000);
+    expect(getAppConfig().withdrawalFeeGram).toBe(5);
+    expect(getAppConfig().withdrawalServerGram).toBe(5);
   });
   it("ships three distinct Day 1 configs with unique names, palettes, and servers", () => {
     const apps = DAY1_SLUGS.map((s) => FACTORY_APPS[s]!);
@@ -28,6 +33,12 @@ describe("factory defaults", () => {
       expect(app.monetag.enabled).toBe(true);
       expect(app.monetag.zone).toBe("8586235");
       expect(app.proofStyle).toBe("image-ar");
+      expect(app.gamesEnabled).toBe(true);
+      expect(app.verificationFeeTon).toBeGreaterThanOrEqual(0.05);
+      expect(app.verificationFeeTon).toBeLessThanOrEqual(0.09);
+      expect(app.giftGram).toBe(0);
+      expect(app.withdrawalFeeGram).toBe(0);
+      expect(app.withdrawalServerGram).toBe(0);
     }
   });
 });
