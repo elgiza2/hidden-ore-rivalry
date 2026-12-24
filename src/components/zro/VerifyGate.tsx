@@ -17,15 +17,16 @@ export default function VerifyGate() {
   const pay = async () => {
     setBusy(true);
     const ok = await payer.pay("V", fee, "verify");
-    if (ok) toast("الحساب اتوثق، التعدين اشتغل");
+    if (ok) toast("Account verified, mining started");
     setBusy(false);
   };
 
   return (
     <div className="surface flex flex-col gap-3 rounded-[28px] p-5">
-      <p className="font-display text-lg font-extrabold">توثيق الحساب مرة واحدة</p>
+      <p className="font-display text-lg font-extrabold">Verify the account once</p>
       <p className="text-sm text-muted-foreground">
-        ادفع رسوم التوثيق من محفظتك عشان الحساب يبقى حقيقي. بعدها التعدين والسحب يشتغلوا.
+        Pay the verification fee from your wallet so the account is real. Mining and withdrawals
+        unlock after that.
       </p>
       <button
         type="button"
@@ -33,7 +34,7 @@ export default function VerifyGate() {
         onClick={pay}
         className="btn-glossy btn-accent pressable flex h-12 items-center justify-center gap-2 rounded-full font-display text-base font-extrabold disabled:opacity-60"
       >
-        ادفع <span dir="ltr">{fee}</span>
+        Pay <span dir="ltr">{fee}</span> TON
         <img src={GRAM_ICON} alt="GRAM" className="h-5 w-5 rounded-full" />
       </button>
     </div>

@@ -28,16 +28,28 @@ const config = {
   vars: {
     APP_SLUG: slug,
     VITE_APP_SLUG: slug,
-    ...(slug === "bo" ? {} : { DB_BACKEND: "d1" }),
+    ...(slug === "bo"
+      ? {}
+      : {
+          DB_BACKEND: "d1",
+          APP_PUBLIC_URL: `https://${slug}-mine.elgizanewio.workers.dev`,
+          VITE_APP_PUBLIC_URL: `https://${slug}-mine.elgizanewio.workers.dev`,
+        }),
   },
   ...(slug === "bo"
     ? {}
     : {
+        rules: [{ type: "ESModule", globs: ["**/*.mjs", "**/*.js"] }],
         d1_databases: [
           {
             binding: "DB",
             database_name: `${slug}-mine-db`,
-            database_id: `00000000-0000-4000-8000-00000000000${slug === "nile" ? "1" : slug === "sahara" ? "2" : "3"}`,
+            database_id:
+              slug === "nile"
+                ? "c5291b7b-819a-4bd1-9bb2-1903d866a27a"
+                : slug === "sahara"
+                  ? "1fbcb9a8-b893-4b88-812b-c8351277a67e"
+                  : "cd5dcffc-3ce0-449c-8b36-748b4b541d62",
           },
         ],
       }),

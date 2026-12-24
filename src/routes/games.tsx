@@ -9,8 +9,8 @@ export const Route = createFileRoute("/games")({
   component: GamesHub,
   head: () => ({
     meta: [
-      { title: `الألعاب — ${getAppConfig().name}` },
-      { name: "description", content: "ألعاب خفيفة بمكافأة تعدين صغيرة." },
+      { title: `Games — ${getAppConfig().name}` },
+      { name: "description", content: "Light games with a small mining reward." },
     ],
   }),
 });

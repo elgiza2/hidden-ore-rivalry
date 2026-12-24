@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { uiText } from "@/factory/english";
 
 /**
  * Quiet text notices shown right under the button/box the player just tapped,
@@ -12,16 +13,24 @@ const subs = new Set<(n: Note | null) => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 if (typeof window !== "undefined") {
-  window.addEventListener("pointerdown", (e) => {
-    const el = (e.target as HTMLElement | null)?.closest("button, a, input, [role=button]") as HTMLElement | null;
-    last = el?.getBoundingClientRect() ?? null;
-  }, true);
+  window.addEventListener(
+    "pointerdown",
+    (e) => {
+      const el = (e.target as HTMLElement | null)?.closest(
+        "button, a, input, [role=button]",
+      ) as HTMLElement | null;
+      last = el?.getBoundingClientRect() ?? null;
+    },
+    true,
+  );
 }
 
 function show(text: string, kind: Kind, id?: number) {
   const r = last;
   const n: Note = {
-    id: id ?? ++seq, text: String(text), kind,
+    id: id ?? ++seq,
+    text: uiText(String(text)),
+    kind,
     x: r ? r.left + r.width / 2 : window.innerWidth / 2,
     y: r ? r.bottom + window.scrollY + 6 : window.scrollY + window.innerHeight / 2,
     w: Math.max(r?.width ?? 0, 160),
@@ -43,9 +52,19 @@ export const toast = Object.assign((t: string, o?: Opt) => show(t, "info", idOf(
 
 export function InlineNotices() {
   const [n, setN] = useState<Note | null>(null);
-  useEffect(() => { subs.add(setN); return () => { subs.delete(setN); }; }, []);
+  useEffect(() => {
+    subs.add(setN);
+    return () => {
+      subs.delete(setN);
+    };
+  }, []);
   if (!n) return null;
-  const color = n.kind === "error" ? "text-destructive" : n.kind === "success" ? "text-primary" : "text-muted-foreground";
+  const color =
+    n.kind === "error"
+      ? "text-destructive"
+      : n.kind === "success"
+        ? "text-primary"
+        : "text-muted-foreground";
   return (
     <p
       className={`pointer-events-none absolute z-50 -translate-x-1/2 text-center font-display text-xs font-bold ${color}`}

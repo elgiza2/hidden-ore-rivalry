@@ -2,7 +2,12 @@ import { useMemo, useState } from "react";
 import ZroPage, { Section } from "./ZroPage";
 import VerifyGate from "./VerifyGate";
 import { GAMES_NAV, GRAM_ICON } from "@/lib/zro-assets";
-import { GAME_CATCH_MIN_SCORE, GAME_REWARD_GRAM, GAME_TAP_MIN_SCORE, type GameId } from "@/factory/games";
+import {
+  GAME_CATCH_MIN_SCORE,
+  GAME_REWARD_GRAM,
+  GAME_TAP_MIN_SCORE,
+  type GameId,
+} from "@/factory/games";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { zroGameComplete } from "@/lib/zro.functions";
 import { toast } from "@/lib/notify";
@@ -11,9 +16,17 @@ import MemoryGame from "./games/MemoryGame";
 import CatchGame from "./games/CatchGame";
 
 const GAMES: { id: GameId; title: string; body: string }[] = [
-  { id: "tap", title: "سباق الضغط", body: `اضغط الهدف ${GAME_TAP_MIN_SCORE} مرات قبل ما الوقت يخلص.` },
-  { id: "memory", title: "تطابق الذاكرة", body: "افتح الكروت وطابق كل زوج." },
-  { id: "catch", title: "صيد الخام", body: `المس الخام وهو نازل. اجمع ${GAME_CATCH_MIN_SCORE} قطع.` },
+  {
+    id: "tap",
+    title: "Tap race",
+    body: `Tap the target ${GAME_TAP_MIN_SCORE} times before time runs out.`,
+  },
+  { id: "memory", title: "Memory match", body: "Flip the cards and match every pair." },
+  {
+    id: "catch",
+    title: "Ore catch",
+    body: `Tap the ore as it falls. Collect ${GAME_CATCH_MIN_SCORE} pieces.`,
+  },
 ];
 
 export default function GamesHub() {
@@ -26,7 +39,7 @@ export default function GamesHub() {
     const r = await act(() => zroGameComplete({ data: { initData: initData(), game, score } }));
     if (r) {
       set(r.me);
-      toast(`اتضاف ${r.reward} GRAM`);
+      toast(`Added ${r.reward} GRAM`);
     }
     setActive(null);
   };
@@ -35,8 +48,10 @@ export default function GamesHub() {
     <ZroPage>
       <VerifyGate />
       {!active && (
-        <Section title="الألعاب">
-          <p className="text-sm text-muted-foreground">ثلاث ألعاب خفيفة. كل لعبة تدفع مكافأة صغيرة مرة واحدة في اليوم.</p>
+        <Section title="Games">
+          <p className="text-sm text-muted-foreground">
+            Three light games. Each game pays a small reward once a day.
+          </p>
           <div className="mt-3 flex flex-col gap-3">
             {GAMES.map((g) => (
               <button
@@ -60,9 +75,15 @@ export default function GamesHub() {
           </div>
         </Section>
       )}
-      {current?.id === "tap" && <TapGame onDone={(score) => finish("tap", score)} onExit={() => setActive(null)} />}
-      {current?.id === "memory" && <MemoryGame onDone={(score) => finish("memory", score)} onExit={() => setActive(null)} />}
-      {current?.id === "catch" && <CatchGame onDone={(score) => finish("catch", score)} onExit={() => setActive(null)} />}
+      {current?.id === "tap" && (
+        <TapGame onDone={(score) => finish("tap", score)} onExit={() => setActive(null)} />
+      )}
+      {current?.id === "memory" && (
+        <MemoryGame onDone={(score) => finish("memory", score)} onExit={() => setActive(null)} />
+      )}
+      {current?.id === "catch" && (
+        <CatchGame onDone={(score) => finish("catch", score)} onExit={() => setActive(null)} />
+      )}
     </ZroPage>
   );
 }

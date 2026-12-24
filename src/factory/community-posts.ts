@@ -10,7 +10,7 @@ export type CommunityPost = {
   buttonUrl: string;
 };
 
-const DAYS: { title: string; lines: (app: AppConfig) => string[] }[] = [
+const BO_DAYS: { title: string; lines: (app: AppConfig) => string[] }[] = [
   {
     title: "التعريف بالتطبيق",
     lines: (a) => [
@@ -215,9 +215,236 @@ const DAYS: { title: string; lines: (app: AppConfig) => string[] }[] = [
   },
 ];
 
+const EN_DAYS: { title: string; lines: (app: AppConfig) => string[] }[] = [
+  {
+    title: "Welcome",
+    lines: (a) => [
+      `<b>Welcome to ${a.name}</b>`,
+      "Mine GRAM in Telegram: start a mining server and claim every day.",
+      a.verificationFeeTon > 0
+        ? `Verify the account once with a ${a.verificationFeeTon} TON fee, then mining starts.`
+        : "Mining is open for every account.",
+      "Start with the button below.",
+    ],
+  },
+  {
+    title: "How to start",
+    lines: (a) => [
+      `<b>Start ${a.name} in 3 steps:</b>`,
+      "1. Open the app from the button below",
+      "2. Run the free starter server",
+      "3. Claim mined GRAM and finish tasks",
+    ],
+  },
+  {
+    title: "Starter server",
+    lines: () => [
+      "<b>The starter server is free and mines GRAM every hour.</b>",
+      "Open the app, claim what you mined, and upgrade when you can.",
+    ],
+  },
+  {
+    title: "Servers",
+    lines: (a) => [
+      `<b>${a.name} has server tiers, from the starter server to the top tier.</b>`,
+      "Bigger servers mine more per hour and store GRAM for longer.",
+    ],
+  },
+  {
+    title: "Claim",
+    lines: () => [
+      "<b>Mined GRAM is claimed when you open the app and tap Claim.</b>",
+      "If storage fills up, the server pauses until you claim.",
+    ],
+  },
+  {
+    title: "Ads",
+    lines: () => [
+      "<b>You can watch ads for a reward.</b>",
+      "An ad counts when you tap the ad itself.",
+      "Every 1000 clicked ads = 0.3 GRAM, and the goal repeats.",
+    ],
+  },
+  {
+    title: "Tasks",
+    lines: () => [
+      "<b>Each completed task adds 0.001 GRAM.</b>",
+      "Open the task, finish it, then tap Verify.",
+    ],
+  },
+  {
+    title: "Friends",
+    lines: () => [
+      "<b>Each friend who joins from your link adds 0.001 GRAM.</b>",
+      "Share the link and invite people to start mining.",
+    ],
+  },
+  {
+    title: "Invites contest",
+    lines: () => [
+      "<b>The invites contest runs every two weeks.</b>",
+      "Prizes go up to 10,000 GRAM for the top 10.",
+    ],
+  },
+  {
+    title: "Ads contest",
+    lines: () => [
+      "<b>The ads contest also runs every two weeks.</b>",
+      "Ranking uses clicked and verified ads.",
+      "Prizes go up to 10,000 GRAM.",
+    ],
+  },
+  {
+    title: "Wallet",
+    lines: () => [
+      "<b>Connect a TON wallet from the Wallet page.</b>",
+      "Withdrawals go to that same wallet.",
+    ],
+  },
+  {
+    title: "Withdrawals",
+    lines: (a) => [
+      `<b>${a.name} has no minimum withdrawal.</b>`,
+      "You can request any amount in your balance.",
+      "Small withdrawals send automatically. Larger amounts wait for review.",
+    ],
+  },
+  {
+    title: "Withdrawal fees",
+    lines: (a) =>
+      a.withdrawalFeeGram > 0
+        ? [
+            "<b>Each new withdrawal has a clear wallet fee before sending.</b>",
+            "The amount you enter is the amount sent on chain.",
+          ]
+        : [
+            "<b>This app has no extra withdrawal fee.</b>",
+            "The amount you enter is the amount sent on chain.",
+          ],
+  },
+  {
+    title: "Miner Pass",
+    lines: () => [
+      "<b>Miner Pass is cosmetic and convenience only.</b>",
+      "Gold frame and 24 hours of extra storage.",
+      "The mining rate stays the same.",
+    ],
+  },
+  {
+    title: "Storage",
+    lines: () => [
+      "<b>Claim mined GRAM before storage fills up.</b>",
+      "A bigger server stores GRAM for longer.",
+    ],
+  },
+  {
+    title: "Daily routine",
+    lines: () => [
+      "<b>Daily routine:</b>",
+      "Claim mining, watch an ad, finish a task, and check your rank.",
+    ],
+  },
+  {
+    title: "Contest rank",
+    lines: () => [
+      "<b>Your contest rank updates with your activity.</b>",
+      "Open Contests to see your place.",
+    ],
+  },
+  {
+    title: "Referral reward",
+    lines: () => [
+      "<b>Your referral link is on the Friends page.</b>",
+      "Each real join from your link is counted.",
+    ],
+  },
+  {
+    title: "Proof channel",
+    lines: (a) => [
+      `<b>Every paid withdrawal is posted in the ${a.name} proof channel.</b>`,
+      "The post shows the amount, username, and transaction link.",
+    ],
+  },
+  {
+    title: "Community",
+    lines: (a) => [
+      `<b>Follow the ${a.name} community for contests and updates.</b>`,
+      "Posts are daily and clear, and the button opens the app.",
+    ],
+  },
+  {
+    title: "Safety",
+    lines: () => [
+      "<b>Never share your wallet details with anyone.</b>",
+      "The app asks your wallet to pay on chain directly.",
+    ],
+  },
+  {
+    title: "Upgrade",
+    lines: () => [
+      "<b>Ready to upgrade your server?</b>",
+      "Compare rates on the Servers page and pick the tier that fits.",
+    ],
+  },
+  {
+    title: "Ad counter",
+    lines: () => [
+      "<b>The 1000-ad counter is on the home page.</b>",
+      "Reach the goal, take the reward, and the counter starts again.",
+    ],
+  },
+  {
+    title: "Paid tasks",
+    lines: () => [
+      "<b>You can list a task for 24 hours.</b>",
+      "Players see it with the other tasks.",
+    ],
+  },
+  {
+    title: "New cycle",
+    lines: () => ["<b>Each contest cycle starts from zero.</b>", "Your chance begins on day one."],
+  },
+  {
+    title: "Contest ending",
+    lines: () => ["<b>The contest is almost over.</b>", "Invite friends and finish your ads."],
+  },
+  {
+    title: "Withdrawal history",
+    lines: () => [
+      "<b>Wallet history shows status and the transaction link.</b>",
+      "Check the status after every request.",
+    ],
+  },
+  {
+    title: "Transparency",
+    lines: () => [
+      "<b>Prizes are always shown as up to 10,000 GRAM.</b>",
+      "No guaranteed profit is promised.",
+    ],
+  },
+  {
+    title: "Last invite",
+    lines: (a) => [
+      `<b>Have you tried ${a.name} yet?</b>`,
+      "Open the app, start the server, and begin mining today.",
+    ],
+  },
+  {
+    title: "Thanks",
+    lines: (a) => [
+      `<b>Thanks for mining with ${a.name}.</b>`,
+      "Keep going and invite your friends.",
+    ],
+  },
+];
+
+function daysFor(app: AppConfig) {
+  return app.slug === "bo" ? BO_DAYS : EN_DAYS;
+}
+
 export function communityPostsFor(app: AppConfig = getAppConfig()): CommunityPost[] {
   const buttonUrl = miniAppUrl("home", app.slug);
-  return DAYS.map((d, i) => {
+  return daysFor(app).map((d, i) => {
     const captionHtml = d.lines(app).join("\n");
     const post: CommunityPost = {
       day: i + 1,

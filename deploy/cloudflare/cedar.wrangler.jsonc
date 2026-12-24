@@ -6,13 +6,20 @@
   "main": "../../.output/server/index.mjs",
   "assets": { "directory": "../../.output/public", "binding": "ASSETS" },
   "no_bundle": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.mjs", "**/*.js"] }],
   "observability": { "enabled": true, "traces": { "enabled": true } },
-  "vars": { "APP_SLUG": "cedar", "VITE_APP_SLUG": "cedar", "DB_BACKEND": "d1" },
+  "vars": {
+    "APP_SLUG": "cedar",
+    "VITE_APP_SLUG": "cedar",
+    "DB_BACKEND": "d1",
+    "APP_PUBLIC_URL": "https://cedar-mine.elgizanewio.workers.dev",
+    "VITE_APP_PUBLIC_URL": "https://cedar-mine.elgizanewio.workers.dev"
+  },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "cedar-mine-db",
-      "database_id": "00000000-0000-4000-8000-000000000003"
+      "database_id": "cd5dcffc-3ce0-449c-8b36-748b4b541d62"
     }
   ]
 }

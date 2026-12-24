@@ -21,7 +21,7 @@ and 30-day community copy from `src/factory/apps.ts`.
 | `sahara` | Sahara Mine | `@Notmineriobot`  | `@noveoi`  | `https://t.me/+GxL2kLV-2VY1MGNk`    | sand / copper |
 | `cedar`  | Cedar Mine  | `@Adeyappbot`     | `@adeyiio` | `https://t.me/+cF1UGs-IqyNkNzhk`    | forest / amber |
 
-Each Day 1 app has unique server names and prices, Monetag zone `8586235`, Arabic image withdrawal proofs, cross-app tasks, and 30 community posts.
+Each Day 1 app has unique English server names and prices, Monetag zone `8586235`, English image withdrawal proofs, cross-app tasks, and 30 English community posts. Factory apps are English-only.
 
 | Slug | Verification fee | Games hub |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Private proof channels post with `WITHDRAWAL_PROOF_CHAT_ID` (`-100…`). The Min
    ```
    npx wrangler d1 create nile-mine-db
    ```
-   Replace `database_id` in `deploy/cloudflare/nile.wrangler.jsonc`.
+   The Day 1 Wrangler files already contain the live D1 ids and `https://<slug>-mine.elgizanewio.workers.dev` public URLs.
 2. Apply the SQLite schema:
    ```
    npx wrangler d1 execute nile-mine-db --remote --file=sql/factory-init-d1.sql -c deploy/cloudflare/nile.wrangler.jsonc

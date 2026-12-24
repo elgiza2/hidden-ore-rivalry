@@ -5,6 +5,7 @@ import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, TASK_REWARD_GRAM } from "@/lib/hor
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { zroAd } from "@/lib/zro.functions";
+import { uiText } from "@/factory/english";
 
 /** How many sponsored-ad task rows sit in the tasks list at once. */
 const QUEUE_ROWS = 10;
@@ -55,7 +56,16 @@ function SponsoredTaskRow({ mountDelay, onDone }: { mountDelay: number; onDone: 
       if (creditedRef.current) return;
       creditedRef.current = true;
       act(() => zroAd({ data: { initData: initData(), purpose: "task", clicked: true } }))
-        .then((m) => { if (m) { set(m); toast(m.milestone ? `كملت ${AD_MILESTONE_ADS} إعلان وخدت ${AD_MILESTONE_GRAM} GRAM` : `اتضاف ${TASK_REWARD_GRAM} GRAM`); } })
+        .then((m) => {
+          if (m) {
+            set(m);
+            toast(
+              m.milestone
+                ? uiText(`كملت ${AD_MILESTONE_ADS} إعلان وخدت ${AD_MILESTONE_GRAM} GRAM`)
+                : uiText(`اتضاف ${TASK_REWARD_GRAM} GRAM`),
+            );
+          }
+        })
         .finally(() => window.setTimeout(onDone, 800));
     };
     const onUnavailable = () => setUnavailable(true);
@@ -76,8 +86,13 @@ function SponsoredTaskRow({ mountDelay, onDone }: { mountDelay: number; onDone: 
   useEffect(() => {
     if (!mounted || unavailable) return;
     const iv = window.setInterval(() => {
-      const text = (hostRef.current as (HTMLElement & { shadowRoot?: ShadowRoot }) | null)?.shadowRoot?.textContent ?? "";
-      const clean = text.replace(/ابدأ|تحقق|خلصت ✓|Start|Verify|Done/g, " ").replace(/\s+/g, " ").trim();
+      const text =
+        (hostRef.current as (HTMLElement & { shadowRoot?: ShadowRoot }) | null)?.shadowRoot
+          ?.textContent ?? "";
+      const clean = text
+        .replace(/ابدأ|تحقق|خلصت ✓|Start|Verify|Done/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
       if (clean.length > 2) setAdTitle(clean);
       if (/\bDone\b/.test(text) && !creditedRef.current) {
         creditedRef.current = true;
@@ -92,10 +107,15 @@ function SponsoredTaskRow({ mountDelay, onDone }: { mountDelay: number; onDone: 
   // No refresh button: an unavailable row quietly retries on its own.
   useEffect(() => {
     if (!unavailable) return;
-    const t = window.setTimeout(() => { creditedRef.current = false; setOpened(false); setAdTitle(""); setUnavailable(false); setCycle((c) => c + 1); }, 60_000);
+    const t = window.setTimeout(() => {
+      creditedRef.current = false;
+      setOpened(false);
+      setAdTitle("");
+      setUnavailable(false);
+      setCycle((c) => c + 1);
+    }, 60_000);
     return () => window.clearTimeout(t);
   }, [unavailable]);
-
 
   // EXACTLY a normal task row (rewards.tsx) rendered underneath, with the
   // <adsgram-task> component itself as the real clickable layer on top
@@ -106,24 +126,34 @@ function SponsoredTaskRow({ mountDelay, onDone }: { mountDelay: number; onDone: 
   const slotFill = { display: "block", width: "100%", height: "100%" } as const;
   return (
     <div className="relative flex items-center gap-3 overflow-hidden py-3">
-      <p className="pointer-events-none min-w-0 flex-1 truncate font-display text-sm font-bold">{adTitle || "مهمة إعلانية"}</p>
+      <p className="pointer-events-none min-w-0 flex-1 truncate font-display text-sm font-bold">
+        {adTitle || uiText("مهمة إعلانية")}
+      </p>
       <span className="surface-strong pointer-events-none flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 font-display text-sm font-bold">
         <span dir="ltr">+{TASK_REWARD_GRAM}</span>
         <img src={GRAM_ICON} alt="GRAM" className="h-5 w-5 rounded-full" />
       </span>
-      <span className={`btn-glossy pressable pointer-events-none shrink-0 rounded-full px-3 py-1.5 font-display text-sm font-bold ${opened ? "btn-success" : "btn-invite"} ${!mounted || unavailable ? "opacity-50" : ""}`}>
-        {opened ? "تحقق" : "ابدأ"}
+      <span
+        className={`btn-glossy pressable pointer-events-none shrink-0 rounded-full px-3 py-1.5 font-display text-sm font-bold ${opened ? "btn-success" : "btn-invite"} ${!mounted || unavailable ? "opacity-50" : ""}`}
+      >
+        {opened ? uiText("تحقق") : uiText("ابدأ")}
       </span>
       {mounted && !unavailable && (
         <div className="absolute inset-0 z-10 opacity-[0.01]" onClick={() => setOpened(true)}>
-          {createElement("adsgram-task", {
-            key: cycle, ref: hostRef, "data-block-id": ADSGRAM_BLOCKS.task, "data-debug": "false",
-            className: "block h-full w-full", style: slotFill,
-          },
+          {createElement(
+            "adsgram-task",
+            {
+              key: cycle,
+              ref: hostRef,
+              "data-block-id": ADSGRAM_BLOCKS.task,
+              "data-debug": "false",
+              className: "block h-full w-full",
+              style: slotFill,
+            },
             createElement("span", { slot: "reward", style: slotFill }),
-            createElement("span", { slot: "button", style: slotFill }, "ابدأ"),
-            createElement("span", { slot: "claim", style: slotFill }, "تحقق"),
-            createElement("span", { slot: "done", style: slotFill }, "خلصت ✓"),
+            createElement("span", { slot: "button", style: slotFill }, uiText("ابدأ")),
+            createElement("span", { slot: "claim", style: slotFill }, uiText("تحقق")),
+            createElement("span", { slot: "done", style: slotFill }, uiText("خلصت ✓")),
           )}
         </div>
       )}

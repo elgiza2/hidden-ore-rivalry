@@ -74,24 +74,28 @@ describe("30-day community posts", () => {
       expect(containsEmoji(md)).toBe(false);
       expect(posts[0]!.buttonLabel).toBe("Open App");
       expect(posts[0]!.captionHtml).toContain("<b>");
+      if (slug !== "bo") expect(/[\u0600-\u06FF]/.test(md)).toBe(false);
     }
   });
 });
 
 describe("withdrawal proof image copy", () => {
-  it("puts سحب جديد and the username on the image, with two emoji-free buttons", () => {
+  it("puts NEW WITHDRAWAL and the username on the image, with two emoji-free English buttons", () => {
     const app = FACTORY_APPS.nile!;
     const svg = withdrawalProofSvg("@nileuser", app);
-    expect(svg).toContain("سحب جديد");
+    expect(svg).toContain("NEW WITHDRAWAL");
     expect(svg).toContain("@nileuser");
     expect(containsEmoji(svg)).toBe(false);
+    expect(/[\u0600-\u06FF]/.test(svg)).toBe(false);
     const caption = withdrawalProofCaption(0.01, "@nileuser", new Date("2026-12-24T15:00:00Z"));
-    expect(caption).toContain("سحب جديد");
+    expect(caption).toContain("NEW WITHDRAWAL");
     expect(containsEmoji(caption)).toBe(false);
-    const buttons = withdrawalProofButtons("abc123", miniAppUrl("home", "nile"));
+    expect(/[\u0600-\u06FF]/.test(caption)).toBe(false);
+    const buttons = withdrawalProofButtons("abc123", miniAppUrl("home", "nile"), app.name);
     expect(buttons.inline_keyboard[0]).toHaveLength(2);
+    expect(buttons.inline_keyboard[0]![0]!.text).toBe("View Transaction");
     expect(buttons.inline_keyboard[0]![0]!.url).toContain("tonviewer.com/transaction/abc123");
-    expect(buttons.inline_keyboard[0]![1]!.text).toBe("Open App");
+    expect(buttons.inline_keyboard[0]![1]!.text).toBe("Open Nile Mine");
     expect(containsEmoji(JSON.stringify(buttons))).toBe(false);
   });
 });
@@ -114,7 +118,7 @@ describe("branded servers", () => {
     const bo = brandedServers("bo");
     expect(bo.find((s) => s.id === "s0")?.priceGram).toBe(0);
     const nile = brandedServers("nile");
-    expect(nile.find((s) => s.id === "s1")?.name).toBe("سيرفر الدلتا");
+    expect(nile.find((s) => s.id === "s1")?.name).toBe("Delta Server");
     expect(nile.find((s) => s.id === "s1")?.ratePerHour).toBe(
       bo.find((s) => s.id === "s1")?.ratePerHour,
     );

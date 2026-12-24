@@ -71,7 +71,7 @@ export async function postToWithdrawalsChannel(
   return { ok: false, error: retry.error ?? fancy.error };
 }
 
-/** Factory proof: generated PNG with "سحب جديد" + username, caption, two URL buttons. */
+/** Factory proof: generated PNG with "NEW WITHDRAWAL" + username, English caption, two URL buttons. */
 export async function postWithdrawalProofCard(
   amountGram: number,
   who: string,
@@ -82,7 +82,7 @@ export async function postWithdrawalProofCard(
   const app = getAppConfig();
   const chat_id = normalizeChannelId(withdrawalsChannel());
   const caption = withdrawalProofCaption(amountGram, who);
-  const markup = withdrawalProofButtons(txHash, miniAppUrl("home"));
+  const markup = withdrawalProofButtons(txHash, miniAppUrl("home"), app.name);
   try {
     const { withdrawalProofPng } = await import("@/factory/proof-image.server");
     const png = await withdrawalProofPng(who, app);

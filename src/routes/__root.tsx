@@ -25,15 +25,19 @@ import { getAppConfig } from "@/factory/runtime";
 import { applyAppTheme } from "@/factory/theme";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { uiText } from "@/factory/english";
 
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <div className="max-w-md text-center">
         <h1 className="font-display text-7xl font-extrabold">404</h1>
-        <p className="mt-2 text-sm text-muted-foreground">الصفحة دي مش موجودة.</p>
-        <Link to="/" className="btn-glossy btn-accent mt-6 inline-flex rounded-full px-6 py-2.5 font-display font-bold">
-          ارجع للتعدين
+        <p className="mt-2 text-sm text-muted-foreground">{uiText("الصفحة دي مش موجودة.")}</p>
+        <Link
+          to="/"
+          className="btn-glossy btn-accent mt-6 inline-flex rounded-full px-6 py-2.5 font-display font-bold"
+        >
+          {uiText("ارجع للتعدين")}
         </Link>
       </div>
     </div>
@@ -49,7 +53,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   return (
     <div className="flex min-h-screen items-center justify-center px-4">
       <div className="max-w-md text-center">
-        <h1 className="font-display text-xl font-bold">حصلت مشكلة في التحميل</h1>
+        <h1 className="font-display text-xl font-bold">{uiText("حصلت مشكلة في التحميل")}</h1>
         <button
           onClick={() => {
             router.invalidate();
@@ -57,7 +61,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
           }}
           className="btn-glossy btn-accent mt-6 inline-flex rounded-full px-6 py-2.5 font-display font-bold"
         >
-          حاول تاني
+          {uiText("حاول تاني")}
         </button>
       </div>
     </div>
@@ -70,7 +74,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       {
         name: "viewport",
-        content: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
+        content:
+          "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
       },
       { name: "theme-color", content: getAppConfig().theme.themeColor },
       { title: getAppConfig().name },
@@ -90,7 +95,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { src: "https://telegram.org/js/telegram-web-app.js" },
       { src: "https://sad.adsgram.ai/js/sad.min.js", async: true },
       ...(getAppConfig().monetag.enabled
-        ? [{ src: "https://libtl.com/sdk.js", "data-zone": getAppConfig().monetag.zone, "data-sdk": getAppConfig().monetag.sdk }]
+        ? [
+            {
+              src: "https://libtl.com/sdk.js",
+              "data-zone": getAppConfig().monetag.zone,
+              "data-sdk": getAppConfig().monetag.sdk,
+            },
+          ]
         : []),
     ],
   }),
@@ -138,14 +149,28 @@ function TelegramChrome() {
   useEffect(() => {
     const d = { data: { initData: initData() } };
     const pre = [
-      ["zro-me", () => zroMe(d)], ["zro-tasks", () => zroTasks(d)], ["zro-invites", () => zroInvites(d)],
+      ["zro-me", () => zroMe(d)],
+      ["zro-tasks", () => zroTasks(d)],
+      ["zro-invites", () => zroInvites(d)],
       ["hor-contests", () => zroContests(d)],
     ] as const;
-    for (const [k, fn] of pre) qc.prefetchQuery({ queryKey: [k], queryFn: fn as () => Promise<unknown> });
-    for (const r of ["/", "/servers", "/contests", "/rewards", "/wallet", ...(getAppConfig().gamesEnabled ? ["/games"] : [])]) router.preloadRoute({ to: r as any }).catch(() => {});
+    for (const [k, fn] of pre)
+      qc.prefetchQuery({ queryKey: [k], queryFn: fn as () => Promise<unknown> });
+    for (const r of [
+      "/",
+      "/servers",
+      "/contests",
+      "/rewards",
+      "/wallet",
+      ...(getAppConfig().gamesEnabled ? ["/games"] : []),
+    ])
+      router.preloadRoute({ to: r as any }).catch(() => {});
   }, [qc, router]);
   // Start after hydration settles so translated text never clashes with server HTML.
-  useEffect(() => { const id = setTimeout(startI18n, 400); return () => clearTimeout(id); }, []);
+  useEffect(() => {
+    const id = setTimeout(startI18n, 400);
+    return () => clearTimeout(id);
+  }, []);
   useEffect(() => {
     const app = getAppConfig();
     applyAppTheme(app.theme);
@@ -161,7 +186,11 @@ function TelegramChrome() {
     tg?.ready?.();
     tg?.expand?.();
     tg?.disableVerticalSwipes?.();
-    try { if (tg?.isVersionAtLeast?.("8.0")) tg.requestFullscreen?.(); } catch { /* older client */ }
+    try {
+      if (tg?.isVersionAtLeast?.("8.0")) tg.requestFullscreen?.();
+    } catch {
+      /* older client */
+    }
     if (tg?.platform && tg.platform !== "unknown") document.documentElement.classList.add("tg-app");
   }, []);
   // App-open routing: startapp=101/admin (or a direct /101 web_app link)
@@ -179,26 +208,40 @@ function TelegramChrome() {
       if (stop) return true;
       const sp = parseStartParam({
         sdkStartParam: (window as any).Telegram?.WebApp?.initDataUnsafe?.start_param,
-        search: window.location.search, hash: window.location.hash,
+        search: window.location.search,
+        hash: window.location.hash,
       });
       const to = initialRoute({
-        pathname: pathnameRef.current, startParam: sp,
-        welcomed: !!localStorage.getItem("zro_welcomed"), adminHandled: adminHandled.current,
+        pathname: pathnameRef.current,
+        startParam: sp,
+        welcomed: !!localStorage.getItem("zro_welcomed"),
+        adminHandled: adminHandled.current,
       });
       if (to === "/101" || pathnameRef.current === "/101") adminHandled.current = true;
       if (to) router.navigate({ to });
       return !!sp; // keep polling only while the SDK may still deliver it
     };
     if (check()) return;
-    const id = setInterval(() => { if (check()) clearInterval(id); }, 150);
+    const id = setInterval(() => {
+      if (check()) clearInterval(id);
+    }, 150);
     const timeout = setTimeout(() => clearInterval(id), 3000);
-    return () => { stop = true; clearInterval(id); clearTimeout(timeout); };
+    return () => {
+      stop = true;
+      clearInterval(id);
+      clearTimeout(timeout);
+    };
   }, [router]);
   useEffect(() => {
     const bb = (window as any).Telegram?.WebApp?.BackButton;
     if (!bb) return;
-    const back = () => { if (runBackOverride()) return; if (window.history.length > 1) router.history.back(); else router.navigate({ to: "/" }); };
-    if (pathname === "/" || pathname === "/welcome") bb.hide(); else bb.show();
+    const back = () => {
+      if (runBackOverride()) return;
+      if (window.history.length > 1) router.history.back();
+      else router.navigate({ to: "/" });
+    };
+    if (pathname === "/" || pathname === "/welcome") bb.hide();
+    else bb.show();
     bb.onClick(back);
     return () => bb.offClick(back);
   }, [pathname, router]);

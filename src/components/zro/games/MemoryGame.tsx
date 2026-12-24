@@ -11,7 +11,13 @@ function shuffle<T>(items: T[]): T[] {
   return out;
 }
 
-export default function MemoryGame({ onDone, onExit }: { onDone: (score: number) => void; onExit: () => void }) {
+export default function MemoryGame({
+  onDone,
+  onExit,
+}: {
+  onDone: (score: number) => void;
+  onExit: () => void;
+}) {
   const deck = useMemo(() => shuffle([...FACES, ...FACES]).map((face, i) => ({ id: i, face })), []);
   const [open, setOpen] = useState<number[]>([]);
   const [matched, setMatched] = useState<string[]>([]);
@@ -35,7 +41,7 @@ export default function MemoryGame({ onDone, onExit }: { onDone: (score: number)
 
   return (
     <div className="surface flex flex-col gap-3 rounded-[28px] p-4">
-      <p className="font-display text-lg font-extrabold">تطابق الذاكرة</p>
+      <p className="font-display text-lg font-extrabold">Memory match</p>
       <div className="grid grid-cols-4 gap-2">
         {deck.map((card) => {
           const shown = open.includes(card.id) || matched.includes(card.face);
@@ -51,8 +57,12 @@ export default function MemoryGame({ onDone, onExit }: { onDone: (score: number)
           );
         })}
       </div>
-      <button type="button" onClick={onExit} className="pressable rounded-full border border-border py-2 font-display text-sm font-bold">
-        رجوع للألعاب
+      <button
+        type="button"
+        onClick={onExit}
+        className="pressable rounded-full border border-border py-2 font-display text-sm font-bold"
+      >
+        Back to games
       </button>
     </div>
   );

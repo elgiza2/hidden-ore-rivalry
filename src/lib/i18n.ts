@@ -17,7 +17,9 @@ export function explicitLang(choice?: string | null): Lang {
 /** The player's explicit saved choice, or English when there is none. */
 export function savedLang(): Lang {
   try {
-    return explicitLang(typeof localStorage !== "undefined" ? localStorage.getItem("zro_lang") : null);
+    return explicitLang(
+      typeof localStorage !== "undefined" ? localStorage.getItem("zro_lang") : null,
+    );
   } catch {
     return "en";
   }
@@ -52,6 +54,17 @@ function phrases(l: Exclude<Lang, "ar">): RegExp {
   return re;
 }
 
+/** Translate with an explicit language, without changing the active app language. */
+export function tFor(s: string, next: Lang): string {
+  const prev = lang;
+  lang = next;
+  try {
+    return t(s);
+  } finally {
+    lang = prev;
+  }
+}
+
 /** Translates one Arabic string (exact match after trimming); unknown text is returned unchanged. */
 export function t(s: string): string {
   if (lang === "ar" || !s || !AR.test(s)) return s;
@@ -60,7 +73,10 @@ export function t(s: string): string {
   if (!hit) {
     // Retry without surrounding punctuation like "=", ":" or "·".
     const core = key.replace(/^[^\p{L}\d]+|[^\p{L}\d.]+$/gu, "");
-    if (dict[core]?.[lang]) { key = core; hit = dict[core]![lang as "en"]; }
+    if (dict[core]?.[lang]) {
+      key = core;
+      hit = dict[core]![lang as "en"];
+    }
   }
   if (hit) return s.replace(key, hit);
   // Messages with a number inside, e.g. "محتاج 3 إعلان كمان": translate the pieces around numbers.
@@ -87,7 +103,10 @@ function translateNode(n: Node) {
     const v = n.nodeValue ?? "";
     if (!AR.test(v)) return;
     const next = t(v);
-    if (next !== v) { ORIG.set(n, v); n.nodeValue = next; }
+    if (next !== v) {
+      ORIG.set(n, v);
+      n.nodeValue = next;
+    }
     return;
   }
   if (n.nodeType !== 1) return;
@@ -95,14 +114,32 @@ function translateNode(n: Node) {
   if (el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
   for (const a of ["placeholder", "aria-label", "title", "alt"]) {
     const v = el.getAttribute(a);
-    if (v && AR.test(v)) { const x = t(v); if (x !== v) el.setAttribute(a, x); }
+    if (v && AR.test(v)) {
+      const x = t(v);
+      if (x !== v) el.setAttribute(a, x);
+    }
   }
   el.childNodes.forEach(translateNode);
 }
 
 /** Call once in the browser: sets the language and keeps every Arabic text on screen translated. */
 export function startI18n() {
-  lang = savedLang();
+  // Factory Mini Apps stay English-only, even if a previous Bo session saved Arabic.
+  const factoryEnglish =
+    typeof process !== "undefined" &&
+    (process.env["APP_SLUG"] ?? process.env["VITE_APP_SLUG"] ?? "bo").trim().toLowerCase() !== "bo";
+  let viteSlug = "";
+  try {
+    viteSlug = String(
+      (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env?.[
+        "VITE_APP_SLUG"
+      ] ?? "",
+    );
+  } catch {
+    viteSlug = "";
+  }
+  const englishOnly = factoryEnglish || (viteSlug !== "" && viteSlug !== "bo");
+  lang = englishOnly ? "en" : savedLang();
   const root = document.documentElement;
   root.lang = lang;
   root.dir = lang === "ar" || lang === "fa" ? "rtl" : "ltr";
@@ -113,16 +150,32 @@ export function startI18n() {
     const v = document.title;
     if (!AR.test(v)) return;
     const whole = t(v);
-    const next = whole !== v ? whole : v.split(" — ").map((p) => t(p)).join(" — ");
+    const next =
+      whole !== v
+        ? whole
+        : v
+            .split(" — ")
+            .map((p) => t(p))
+            .join(" — ");
     if (next !== v) document.title = next;
   };
   fixTitle();
-  new MutationObserver(fixTitle).observe(document.head, { subtree: true, childList: true, characterData: true });
+  new MutationObserver(fixTitle).observe(document.head, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+  });
   new MutationObserver((ms) => {
     for (const m of ms) {
       if (m.type === "characterData") translateNode(m.target);
       else if (m.type === "attributes") translateNode(m.target);
       else m.addedNodes.forEach(translateNode);
     }
-  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "aria-label", "title", "alt"] });
+  }).observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+    attributeFilter: ["placeholder", "aria-label", "title", "alt"],
+  });
 }

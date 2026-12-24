@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { GAMES_NAV, NAV_ITEMS } from "@/lib/zro-assets";
 import { getAppConfig } from "@/factory/runtime";
+import { uiText } from "@/factory/english";
 
 export default function BottomNav() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -24,10 +25,14 @@ export default function BottomNav() {
                 alt=""
                 className={`h-8 w-8 object-contain transition-transform ${active ? "scale-110" : "opacity-90"}`}
               />
-              <span className={`font-display text-[10px] leading-none ${active ? "font-bold text-foreground" : "text-muted-foreground"}`}>
-                {item.label}
+              <span
+                className={`font-display text-[10px] leading-none ${active ? "font-bold text-foreground" : "text-muted-foreground"}`}
+              >
+                {uiText(item.label)}
               </span>
-              <span className={`h-[3px] w-2 rounded-full ${active ? "bg-accent" : "bg-transparent"}`} />
+              <span
+                className={`h-[3px] w-2 rounded-full ${active ? "bg-accent" : "bg-transparent"}`}
+              />
             </Link>
           );
         })}

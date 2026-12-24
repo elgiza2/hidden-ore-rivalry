@@ -6,28 +6,103 @@ const APPS = {
     bot: "Ceyominibot",
     icon: "/bo-icon.png",
     desc: "Bo GRAM mining community. Open the Mini App, mine with servers, and follow withdrawals.",
+    english: false,
   },
   nile: {
     name: "Nile Mine",
     bot: "OrbitPawsBot",
     icon: "/factory/nile/icon.svg",
     desc: "Nile Mine community. Mine GRAM with river servers, invite friends, and follow paid withdrawals.",
+    english: true,
   },
   sahara: {
     name: "Sahara Mine",
     bot: "Notmineriobot",
     icon: "/factory/sahara/icon.svg",
     desc: "Sahara Mine community. Mine GRAM with desert servers, join contests, and follow paid withdrawals.",
+    english: true,
   },
   cedar: {
     name: "Cedar Mine",
     bot: "Adeyappbot",
     icon: "/factory/cedar/icon.svg",
     desc: "Cedar Mine community. Mine GRAM with highland servers, finish tasks, and follow paid withdrawals.",
+    english: true,
   },
 };
 
-function posts(app) {
+function englishPosts(app) {
+  const open = `https://t.me/${app.bot}?startapp=home`;
+  const days = [
+    [
+      `Welcome to ${app.name}`,
+      "Mine GRAM in Telegram: start a mining server and claim every day.",
+      `Verify the account once, then mining starts.`,
+      "Start with the button below.",
+    ],
+    [
+      `Start ${app.name} in 3 steps:`,
+      "1. Open the app from the button below",
+      "2. Run the free starter server",
+      "3. Claim mined GRAM and finish tasks",
+    ],
+    [
+      "The starter server is free and mines GRAM every hour.",
+      "Open the app, claim what you mined, and upgrade when you can.",
+    ],
+    [
+      `${app.name} has server tiers from the starter server to the top tier.`,
+      "Bigger servers mine more per hour and store GRAM for longer.",
+    ],
+    [
+      "Mined GRAM is claimed when you open the app and tap Claim.",
+      "If storage fills up, the server pauses until you claim.",
+    ],
+    [
+      "You can watch ads for a reward.",
+      "An ad counts when you tap the ad itself.",
+      "Every 1000 clicked ads = 0.3 GRAM, and the goal repeats.",
+    ],
+    ["Each completed task adds 0.001 GRAM.", "Open the task, finish it, then tap Verify."],
+    [
+      "Each friend who joins from your link adds 0.001 GRAM.",
+      "Share the link and invite people to start mining.",
+    ],
+    ["The invites contest runs every two weeks.", "Prizes go up to 10,000 GRAM for the top 10."],
+    ["The ads contest also runs every two weeks.", "Prizes go up to 10,000 GRAM."],
+    ["Connect a TON wallet from the Wallet page.", "Withdrawals go to that same wallet."],
+    [`${app.name} has no minimum withdrawal.`, "You can request any amount in your balance."],
+    ["This app has no extra withdrawal fee.", "The amount you enter is the amount sent on chain."],
+    [
+      "Miner Pass is cosmetic and convenience only.",
+      "Gold frame and 24 hours of extra storage.",
+      "The mining rate stays the same.",
+    ],
+    ["Claim mined GRAM before storage fills up."],
+    ["Daily routine: claim mining, watch an ad, finish a task, and check your rank."],
+    ["Your contest rank updates with your activity.", "Open Contests to see your place."],
+    ["Your referral link is on the Friends page."],
+    [`Every paid withdrawal is posted in the ${app.name} proof channel.`],
+    [`Follow the ${app.name} community for contests and updates.`],
+    ["Never share your wallet details with anyone."],
+    ["Ready to upgrade your server? Compare rates on the Servers page."],
+    ["The 1000-ad counter is on the home page."],
+    ["You can list a task for 24 hours."],
+    ["Each contest cycle starts from zero."],
+    ["The contest is almost over. Invite friends and finish your ads."],
+    ["Wallet history shows status and the transaction link."],
+    ["Prizes are always shown as up to 10,000 GRAM. No guaranteed profit is promised."],
+    [`Have you tried ${app.name} yet?`, "Open the app, start the server, and begin mining today."],
+    [`Thanks for mining with ${app.name}.`, "Keep going and invite your friends."],
+  ];
+  return days.map((lines, i) => ({
+    day: i + 1,
+    caption: [`<b>${lines[0]}</b>`, ...lines.slice(1)].join("\n"),
+    open,
+  }));
+}
+
+function arabicBoPosts(app) {
   const open = `https://t.me/${app.bot}?startapp=home`;
   const days = [
     [
@@ -97,6 +172,7 @@ function posts(app) {
 
 await mkdir("factory/posts", { recursive: true });
 for (const [slug, app] of Object.entries(APPS)) {
+  const posts = app.english ? englishPosts(app) : arabicBoPosts(app);
   const lines = [
     `# ${app.name} — Community Posts (30 Days)`,
     "",
@@ -104,11 +180,12 @@ for (const [slug, app] of Object.entries(APPS)) {
     `Avatar: ${app.icon}`,
     "",
   ];
-  for (const p of posts(app)) {
+  for (const p of posts) {
     lines.push(`## Day ${p.day}`, "", p.caption, "", `[Open App](${p.open})`, "");
   }
   const md = lines.join("\n");
   if (/[\u{1F300}-\u{1FAFF}]/u.test(md)) throw new Error(`${slug} posts contain emoji`);
+  if (app.english && /[\u0600-\u06FF]/.test(md)) throw new Error(`${slug} posts contain Arabic`);
   await writeFile(`factory/posts/${slug}-30.md`, md);
   await writeFile(`factory/posts/${slug}-channel.txt`, `${app.name}\n\n${app.desc}\n`);
 }
