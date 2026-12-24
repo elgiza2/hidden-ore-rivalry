@@ -33,7 +33,7 @@ export const Route = createFileRoute("/api/public/community/daily")({
         const post = communityPostForDay(day, app);
         const stamp = new Date().toISOString().slice(0, 10);
         const memo = `community-daily:${app.slug}:${stamp}`;
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
         const { data: already } = await supabaseAdmin
           .from("hor_profit_ledger")
           .select("id")

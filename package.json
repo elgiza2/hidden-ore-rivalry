@@ -14,7 +14,10 @@
     "test:watch": "vitest",
     "factory:assets": "node scripts/generate-factory-assets.mjs",
     "factory:new": "node scripts/factory-new-app.mjs",
-    "factory:posts": "node --experimental-strip-types scripts/write-community-posts.mjs"
+    "factory:posts": "node --experimental-strip-types scripts/write-community-posts.mjs",
+    "factory:schema": "node scripts/factory-init-schema.mjs",
+    "factory:wrangler": "node scripts/factory-wrangler.mjs",
+    "build:cloudflare": "NITRO_PRESET=cloudflare_module vite build"
   },
   "overrides": {
     "rolldown": "1.2.1"

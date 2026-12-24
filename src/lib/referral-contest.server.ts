@@ -57,7 +57,7 @@ type Row = Record<string, any>;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function sbAdmin(): Promise<any> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   return supabaseAdmin as any;
 }
 

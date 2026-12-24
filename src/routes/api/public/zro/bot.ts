@@ -202,7 +202,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         // balances in /101.
         let pendingWithdrawals: number | null = null;
         try {
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+          const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
           const { count } = await (supabaseAdmin.from("hor_withdrawals") as any)
             .select("id", { count: "exact", head: true }).eq("coin", "gram").eq("status", "pending");
           pendingWithdrawals = count ?? null;
@@ -284,7 +284,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         const arg = text.split(" ")[1] ?? "";
         const ref = /^ref_?\d+$/.test(arg) ? Number(arg.replace(/\D/g, "")) : null;
 
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
         const { data: exists } = await supabaseAdmin.from("hor_users").select("tg_id").eq("tg_id", from.id).maybeSingle();
         if (!exists) {
           const refBy = ref && ref !== from.id ? ref : null;

@@ -18,6 +18,7 @@ import { Route as SeasonRouteImport } from './routes/season'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SpinRouteImport } from './routes/spin'
 import { Route as StoreRouteImport } from './routes/store'
+import { Route as TonconnectManifestDotjsonRouteImport } from './routes/tonconnect-manifest[.]json'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as ApiPublicCommunityDailyRouteImport } from './routes/api/public/community/daily'
@@ -82,6 +83,12 @@ const StoreRoute = StoreRouteImport.update({
   path: '/store',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TonconnectManifestDotjsonRoute =
+  TonconnectManifestDotjsonRouteImport.update({
+    id: '/tonconnect-manifest.json',
+    path: '/tonconnect-manifest.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const WalletRoute = WalletRouteImport.update({
   id: '/wallet',
   path: '/wallet',
@@ -192,6 +199,7 @@ export interface FileRoutesByFullPath {
   '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
+  '/tonconnect-manifest.json': typeof TonconnectManifestDotjsonRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
   '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
@@ -221,6 +229,7 @@ export interface FileRoutesByTo {
   '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
+  '/tonconnect-manifest.json': typeof TonconnectManifestDotjsonRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
   '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
@@ -251,6 +260,7 @@ export interface FileRoutesById {
   '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
+  '/tonconnect-manifest.json': typeof TonconnectManifestDotjsonRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
   '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | '/servers'
     | '/spin'
     | '/store'
+    | '/tonconnect-manifest.json'
     | '/wallet'
     | '/welcome'
     | '/api/public/community/daily'
@@ -311,6 +322,7 @@ export interface FileRouteTypes {
     | '/servers'
     | '/spin'
     | '/store'
+    | '/tonconnect-manifest.json'
     | '/wallet'
     | '/welcome'
     | '/api/public/community/daily'
@@ -340,6 +352,7 @@ export interface FileRouteTypes {
     | '/servers'
     | '/spin'
     | '/store'
+    | '/tonconnect-manifest.json'
     | '/wallet'
     | '/welcome'
     | '/api/public/community/daily'
@@ -370,6 +383,7 @@ export interface RootRouteChildren {
   ServersRoute: typeof ServersRoute
   SpinRoute: typeof SpinRoute
   StoreRoute: typeof StoreRoute
+  TonconnectManifestDotjsonRoute: typeof TonconnectManifestDotjsonRoute
   WalletRoute: typeof WalletRoute
   WelcomeRoute: typeof WelcomeRoute
   ApiPublicCommunityDailyRoute: typeof ApiPublicCommunityDailyRoute
@@ -453,6 +467,13 @@ declare module '@tanstack/react-router' {
       path: '/store'
       fullPath: '/store'
       preLoaderRoute: typeof StoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tonconnect-manifest.json': {
+      id: '/tonconnect-manifest.json'
+      path: '/tonconnect-manifest.json'
+      fullPath: '/tonconnect-manifest.json'
+      preLoaderRoute: typeof TonconnectManifestDotjsonRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/wallet': {
@@ -594,6 +615,7 @@ const rootRouteChildren: RootRouteChildren = {
   ServersRoute: ServersRoute,
   SpinRoute: SpinRoute,
   StoreRoute: StoreRoute,
+  TonconnectManifestDotjsonRoute: TonconnectManifestDotjsonRoute,
   WalletRoute: WalletRoute,
   WelcomeRoute: WelcomeRoute,
   ApiPublicCommunityDailyRoute: ApiPublicCommunityDailyRoute,

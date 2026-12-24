@@ -35,11 +35,11 @@ Factory apps do **not** use Bo's 3,000 GRAM gift/prize popup or the 5 GRAM withd
 
 ## Launch one app
 
-1. Create a **dedicated** Supabase project. Do not share Bo's `hor_*` tables with another live app.
-2. Run `hor-schema.sql` plus the factory-needed SQL (`bo-withdrawal-auto-005.sql`, miner pass, referral contest). Do **not** apply `bo-gift-3000-withdrawal-fee.sql` on factory apps.
+1. Stay on the existing **Apps 1** Supabase project. Bo keeps `public.hor_*`. Each factory app gets its own schema: `nile_mine`, `sahara_mine`, `cedar_mine`.
+2. Generate and run schema SQL: `node scripts/factory-init-schema.mjs nile_mine`. Then expose that schema in Dashboard → API → Exposed schemas. Do **not** apply `bo-gift-3000-withdrawal-fee.sql`.
 3. Create the Telegram bot, Mini App, community channel, and withdrawals proof channel. Put the bot in the proof channel as admin with post rights.
 4. Copy `.env` from `node scripts/factory-new-app.mjs nile` and fill secrets in the host (Lovable / Vercel). Set both `APP_SLUG` and `VITE_APP_SLUG`.
-5. Point TON Connect manifest `url` / `iconUrl` at the published host.
+5. Set `APP_PUBLIC_URL` so `/tonconnect-manifest.json` serves that host, app name, and icon.
 6. Set the bot webhook to `/api/public/zro/bot`.
 7. Schedule:
    - `POST /api/public/contests/tick`
@@ -52,6 +52,16 @@ Factory apps do **not** use Bo's 3,000 GRAM gift/prize popup or the 5 GRAM withd
 2. Drop logo/icon/server art under `public/factory/<slug>/`.
 3. Run `node scripts/generate-factory-assets.mjs` after extending that script, or add the files by hand.
 4. Cross-app tasks pick up the new slug automatically.
+
+## Cloudflare Workers
+
+```
+APP_SLUG=nile VITE_APP_SLUG=nile npm run build:cloudflare
+node scripts/factory-wrangler.mjs nile
+npx wrangler deploy --dry-run -c deploy/cloudflare/nile.wrangler.jsonc
+```
+
+Factory deploys must set `HOR_SUPABASE_URL`, `HOR_SUPABASE_PUBLISHABLE_KEY`, `HOR_SUPABASE_SERVICE_ROLE_KEY`, and optionally `HOR_SUPABASE_SCHEMA`. They must not inherit Bo's committed `.env` `SUPABASE_URL`.
 
 ## Ads
 

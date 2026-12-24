@@ -157,7 +157,7 @@ const emptyBroadcast = (alreadyDone: boolean): GiftAnnouncementTick["broadcast"]
 export async function sendGiftAnnouncementTick(): Promise<GiftAnnouncementTick> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
   if (!token) throw new Error("ZRO_BOT_TOKEN secret missing");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   const sb = supabaseAdmin as any;
 
   // SQL gate: never announce before bo-gift-3000.sql is applied.

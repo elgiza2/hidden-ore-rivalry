@@ -119,7 +119,7 @@ const emptyTick = (skippedSqlMissing: boolean, alreadyDone: boolean): PrizeRemin
 export async function sendPrizeReminderTick(): Promise<PrizeReminderTick> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
   if (!token) throw new Error("ZRO_BOT_TOKEN secret missing");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   const sb = supabaseAdmin as any;
 
   // SQL gate: never remind before the prize gift is credited.

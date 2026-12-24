@@ -166,7 +166,7 @@ async function claimAndSend(
 export async function sendServerGateNoticeTick(): Promise<ServerGateNoticeTick> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
   if (!token) throw new Error("ZRO_BOT_TOKEN secret missing");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   const sb = supabaseAdmin as any;
 
   // SQL gate: never message before the fee columns exist.

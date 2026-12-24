@@ -35,13 +35,22 @@ export function getAppConfig(slug = appSlug()): AppConfig {
   ).replace(/\/$/, "");
   const community = readEnv("COMMUNITY_CHAT") ?? base.communityChat;
   const withdrawals = readEnv("WITHDRAWALS_CHANNEL_ID") ?? base.withdrawalsChannel;
+  const dbSchema = (readEnv("HOR_SUPABASE_SCHEMA") ?? base.dbSchema).trim() || base.dbSchema;
   return {
     ...base,
     botUsername: bot,
     publicUrl,
     communityChat: community,
     withdrawalsChannel: withdrawals,
+    dbSchema,
   };
+}
+
+export function appDbSchema(slug = appSlug()): string {
+  const schema = getAppConfig(slug).dbSchema;
+  if (!/^[a-z][a-z0-9_]*$/.test(schema)) throw new Error(`invalid db schema: ${schema}`);
+  if (slug !== "bo" && schema === "public") throw new Error("factory apps cannot use the public schema");
+  return schema;
 }
 
 export function miniAppUrl(startapp = "home", slug?: string): string {

@@ -55,4 +55,6 @@ export type AppConfig = {
   withdrawalFeeGram: number;
   /** Bo keeps the 5 GRAM server gate before withdrawal acceptance. Factory apps set 0. */
   withdrawalServerGram: number;
+  /** Bo stays on public. Factory apps use an isolated Postgres schema. */
+  dbSchema: string;
 };

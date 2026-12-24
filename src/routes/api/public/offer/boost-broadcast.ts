@@ -12,7 +12,7 @@ export const Route = createFileRoute("/api/public/offer/boost-broadcast")({
         if (!offerKeyOk(request)) return new Response("Unauthorized", { status: 401 });
         const token = process.env["ZRO_BOT_TOKEN"];
         if (!token) return Response.json({ ok: false, error: "ZRO_BOT_TOKEN secret missing" }, { status: 500 });
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
         const { data: users, error } = await (supabaseAdmin as any).from("hor_users").select("tg_id");
         if (error) return Response.json({ ok: false, error: error.message }, { status: 500 });
         const button = tgButton(BOOST_BUTTON, { url: BOOST_URL });

@@ -63,7 +63,7 @@ export async function verifyUser(initData: string): Promise<{ user: TgUser; ref:
 }
 
 export async function db() {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   return supabaseAdmin;
 }
 
@@ -1038,7 +1038,8 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
     if (!t || (t.expires_at && new Date(t.expires_at) <= new Date())) throw new Error("المهمة مش موجودة");
     if (t.url?.includes("t.me/micaxabot")) {
       // Real check: same Supabase project — user exists in FIGGO (nrg_users).
-      const { data: figgoUser } = await sb.from("nrg_users" as any).select("tg_id").eq("tg_id", row.tg_id).maybeSingle();
+      const { publicAdmin } = await import("@/integrations/supabase/hor-admin.server");
+      const { data: figgoUser } = await publicAdmin().from("nrg_users" as any).select("tg_id").eq("tg_id", row.tg_id).maybeSingle();
       if (!figgoUser) throw new Error("افتح تطبيق FIGGO الأول وبعدين اضغط تحقق");
     }
     if (t.chat_id) {

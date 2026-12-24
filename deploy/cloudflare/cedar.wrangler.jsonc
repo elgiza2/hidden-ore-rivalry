@@ -1,0 +1,11 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "cedar-mine",
+  "compatibility_date": "2026-12-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "../../.output/server/index.mjs",
+  "assets": { "directory": "../../.output/public", "binding": "ASSETS" },
+  "no_bundle": true,
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  "vars": { "APP_SLUG": "cedar", "VITE_APP_SLUG": "cedar" }
+}

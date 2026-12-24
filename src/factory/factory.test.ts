@@ -21,6 +21,7 @@ describe("factory defaults", () => {
     expect(getAppConfig().giftGram).toBe(3000);
     expect(getAppConfig().withdrawalFeeGram).toBe(5);
     expect(getAppConfig().withdrawalServerGram).toBe(5);
+    expect(getAppConfig().dbSchema).toBe("public");
   });
   it("ships three distinct Day 1 configs with unique names, palettes, and servers", () => {
     const apps = DAY1_SLUGS.map((s) => FACTORY_APPS[s]!);
@@ -40,6 +41,12 @@ describe("factory defaults", () => {
       expect(app.withdrawalFeeGram).toBe(0);
       expect(app.withdrawalServerGram).toBe(0);
     }
+    expect(FACTORY_APPS.nile!.dbSchema).toBe("nile_mine");
+    expect(FACTORY_APPS.sahara!.dbSchema).toBe("sahara_mine");
+    expect(FACTORY_APPS.cedar!.dbSchema).toBe("cedar_mine");
+    expect(FACTORY_APPS.nile!.communityChat).toBe("@ggrmini");
+    expect(FACTORY_APPS.sahara!.communityChat).toBe("@noveoi");
+    expect(FACTORY_APPS.cedar!.communityChat).toBe("@adeyiio");
   });
 });
 

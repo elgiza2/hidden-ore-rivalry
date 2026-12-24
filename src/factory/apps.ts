@@ -80,6 +80,7 @@ export const BO_APP: AppConfig = {
   giftGram: 3000,
   withdrawalFeeGram: 5,
   withdrawalServerGram: 5,
+  dbSchema: "public",
 };
 
 export const NILE_APP: AppConfig = {
@@ -87,7 +88,7 @@ export const NILE_APP: AppConfig = {
   name: "Nile Mine",
   tagline: "Mine GRAM on the Nile: servers, tasks, invites, and wallet withdrawals.",
   botUsername: "NileMineBot",
-  communityChat: "@nileminehub",
+  communityChat: "@ggrmini",
   withdrawalsChannel: "@nilemineproof",
   publicUrl: "https://nile-mine.lovable.app",
   payTo: FACTORY_PAY_TO,
@@ -148,6 +149,7 @@ export const NILE_APP: AppConfig = {
   giftGram: 0,
   withdrawalFeeGram: 0,
   withdrawalServerGram: 0,
+  dbSchema: "nile_mine",
 };
 
 export const SAHARA_APP: AppConfig = {
@@ -155,7 +157,7 @@ export const SAHARA_APP: AppConfig = {
   name: "Sahara Mine",
   tagline: "Mine GRAM across the Sahara: servers, contests, tasks, and withdrawals.",
   botUsername: "SaharaMineBot",
-  communityChat: "@saharaminehub",
+  communityChat: "@noveoi",
   withdrawalsChannel: "@saharamineproof",
   publicUrl: "https://sahara-mine.lovable.app",
   payTo: FACTORY_PAY_TO,
@@ -216,6 +218,7 @@ export const SAHARA_APP: AppConfig = {
   giftGram: 0,
   withdrawalFeeGram: 0,
   withdrawalServerGram: 0,
+  dbSchema: "sahara_mine",
 };
 
 export const CEDAR_APP: AppConfig = {
@@ -223,7 +226,7 @@ export const CEDAR_APP: AppConfig = {
   name: "Cedar Mine",
   tagline: "Mine GRAM in the cedar highlands: servers, tasks, referrals, and withdrawals.",
   botUsername: "CedarMineBot",
-  communityChat: "@cedarminehub",
+  communityChat: "@adeyiio",
   withdrawalsChannel: "@cedarmineproof",
   publicUrl: "https://cedar-mine.lovable.app",
   payTo: FACTORY_PAY_TO,
@@ -284,6 +287,7 @@ export const CEDAR_APP: AppConfig = {
   giftGram: 0,
   withdrawalFeeGram: 0,
   withdrawalServerGram: 0,
+  dbSchema: "cedar_mine",
 };
 
 export const FACTORY_APPS: Record<string, AppConfig> = {

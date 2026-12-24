@@ -35,10 +35,11 @@ PAYOUT_RETRY_KEY=
 HOR_SUPABASE_URL=
 HOR_SUPABASE_PUBLISHABLE_KEY=
 HOR_SUPABASE_SERVICE_ROLE_KEY=
+HOR_SUPABASE_SCHEMA=${slug === "bo" ? "public" : `${slug}_mine`}
 `;
 
 await mkdir("factory/out", { recursive: true });
 await writeFile(`factory/out/${slug}.env.example`, env);
 console.log(env);
 console.log(`Wrote factory/out/${slug}.env.example`);
-console.log("Next: create a dedicated Supabase project, run hor-schema.sql, set secrets, publish, set webhook /api/public/zro/bot.");
+console.log("Next: run node scripts/factory-init-schema.mjs <schema>, expose the schema in Supabase API settings, set HOR_SUPABASE_* secrets, publish, set webhook /api/public/zro/bot.");
