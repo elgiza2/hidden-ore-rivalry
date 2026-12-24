@@ -10,15 +10,16 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { TASK_LISTING_GRAM, TASK_REWARD_GRAM } from "@/lib/hor-economy";
 import { zroAddTask, zroClaimOffer, zroClaimTask, zroInvites, zroTasks } from "@/lib/zro.functions";
+import { getAppConfig, referralUrl } from "@/factory/runtime";
 import SponsoredTask from "@/components/zro/SponsoredTask";
 
 export const Route = createFileRoute("/rewards")({
   component: FriendsPage,
   head: () => ({
     meta: [
-      { title: "الأصدقاء — Bo" },
+      { title: `الأصدقاء — ${getAppConfig().name}` },
       { name: "description", content: "ادعُ أصدقاءك وكمّل المهام واجمع GRAM." },
-      { property: "og:title", content: "الأصدقاء — Bo" },
+      { property: "og:title", content: `الأصدقاء — ${getAppConfig().name}` },
       { property: "og:description", content: "ادعُ أصدقاءك وكمّل المهام واجمع GRAM." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -60,7 +61,7 @@ function FriendsPage() {
   return (
     <ZroPage>
       {inv.data?.offerActive && <OfferBanner verified={inv.data.offerVerified ?? 0} endsAt={inv.data.offerEndsAt} />}
-      <InviteCard link={`https://t.me/Ceyominibot?startapp=ref_${inv.data?.tg ?? (typeof window !== "undefined" ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "" : "")}`} count={inv.data?.count ?? 0} />
+      <InviteCard link={referralUrl(inv.data?.tg ?? (typeof window !== "undefined" ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "" : ""))} count={inv.data?.count ?? 0} />
 
       <Link to="/contests" className="bg-hero pressable flex items-center gap-3 rounded-[24px] p-4">
         <Trophy className="h-9 w-9 shrink-0" />

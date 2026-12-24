@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640">
+  <rect width="640" height="640" fill="#12301c"/>
+  <circle cx="320" cy="320" r="220" fill="#7dbe74"/>
+  <text x="320" y="340" text-anchor="middle" font-size="64" font-family="DejaVu Sans, sans-serif" fill="#12301c">CEDAR</text>
+</svg>

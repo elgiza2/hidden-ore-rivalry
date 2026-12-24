@@ -7,10 +7,11 @@ import { act, initData } from "@/hooks/use-zro";
 import { toast } from "@/lib/notify";
 import { t } from "@/lib/i18n";
 import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPool, adminRetryPayout, adminSaveTask, adminSetTaskAdmin, adminStats, adminTasks, adminProfitPost, adminTestChannelPost, adminFrostBroadcast, adminReferralContest, adminReferralContestApprove } from "@/lib/zro-admin.functions";
+import { getAppConfig } from "@/factory/runtime";
 
 export const Route = createFileRoute("/101")({
   component: AdminPage,
-  head: () => ({ meta: [{ title: "Bo" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: getAppConfig().name }, { name: "robots", content: "noindex" }] }),
 });
 
 type Task = { id?: string; title: string; url: string; chat_id: string | null; active: boolean; expires_at?: string | null };

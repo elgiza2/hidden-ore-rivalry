@@ -1,0 +1,276 @@
+import type { AppConfig, AppTheme, ServerBrand } from "./types";
+
+export const FACTORY_PAY_TO = "UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a";
+
+const MONETAG_DAY1 = {
+  enabled: true,
+  zone: "8586235",
+  sdk: "show_8586235",
+  src: "//libtl.com/sdk.js",
+} as const;
+
+const MONETAG_OFF = { enabled: false, zone: "", sdk: "", src: "" } as const;
+
+const BO_THEME: AppTheme = {
+  themeColor: "#0b0c1a",
+  background: "oklch(0.13 0.035 274)",
+  foreground: "oklch(0.98 0.005 270)",
+  card: "oklch(0.2 0.02 272)",
+  primary: "oklch(0.63 0.27 334)",
+  primaryGlow: "oklch(0.74 0.22 330)",
+  accent: "oklch(0.86 0.17 92)",
+  invite: "oklch(0.5 0.27 266)",
+  tileTop: "oklch(0.43 0.28 266)",
+  gradientHero: "linear-gradient(160deg, oklch(0.72 0.25 330) 0%, oklch(0.55 0.26 326) 100%)",
+  gradientSky:
+    "radial-gradient(120% 60% at 50% 0%, oklch(0.1 0.02 274) 0%, transparent 60%), linear-gradient(180deg, oklch(0.09 0.02 274) 0%, oklch(0.2 0.14 270) 38%, oklch(0.24 0.2 267) 70%, oklch(0.2 0.17 268) 100%)",
+};
+
+function servers(
+  names: Record<string, string>,
+  prices: Partial<Record<string, number>>,
+  imageBase: string,
+): Record<string, ServerBrand> {
+  const out: Record<string, ServerBrand> = {};
+  for (const [id, name] of Object.entries(names)) {
+    out[id] = {
+      name,
+      ...(prices[id] != null ? { priceGram: prices[id] } : {}),
+      image: `${imageBase}/${id}.svg`,
+    };
+  }
+  return out;
+}
+
+const BO_SERVERS: Record<string, ServerBrand> = {
+  s0: { name: "سيرفر البداية" },
+  s1: { name: "سيرفر سبارك" },
+  s2: { name: "سيرفر نوفا" },
+  s3: { name: "سيرفر كوانتم" },
+  s4: { name: "سيرفر أوميجا" },
+  s5: { name: "سيرفر فورتكس" },
+  s6: { name: "سيرفر تيتان" },
+  s7: { name: "سيرفر إكليبس" },
+  s8: { name: "سيرفر إنفينيتي" },
+  s9: { name: "سيرفر جينيسيس" },
+  mega: { name: "سيرفر ميجا" },
+  boost: { name: "سيرفر بوست" },
+  turbo: { name: "سيرفر تيربو" },
+};
+
+export const BO_APP: AppConfig = {
+  slug: "bo",
+  name: "Bo",
+  tagline: "Mine GRAM with mining servers and withdraw to your wallet.",
+  botUsername: "Ceyominibot",
+  communityChat: "@oraien",
+  withdrawalsChannel: "@bogramio",
+  publicUrl: "https://hidden-ore-rivalry.lovable.app",
+  payTo: FACTORY_PAY_TO,
+  logoPath: "/bo-logo.png",
+  iconPath: "/bo-icon.png",
+  proofStyle: "bo-text",
+  monetag: MONETAG_OFF,
+  theme: BO_THEME,
+  servers: BO_SERVERS,
+  channelDescription:
+    "Bo GRAM mining community. Open the Mini App, mine with servers, and follow withdrawals.",
+};
+
+export const NILE_APP: AppConfig = {
+  slug: "nile",
+  name: "Nile Mine",
+  tagline: "Mine GRAM on the Nile: servers, tasks, invites, and wallet withdrawals.",
+  botUsername: "NileMineBot",
+  communityChat: "@nileminehub",
+  withdrawalsChannel: "@nilemineproof",
+  publicUrl: "https://nile-mine.lovable.app",
+  payTo: FACTORY_PAY_TO,
+  logoPath: "/factory/nile/logo.svg",
+  iconPath: "/factory/nile/icon.svg",
+  proofStyle: "image-ar",
+  monetag: MONETAG_DAY1,
+  theme: {
+    themeColor: "#06241f",
+    background: "oklch(0.16 0.04 175)",
+    foreground: "oklch(0.98 0.01 175)",
+    card: "oklch(0.22 0.03 175)",
+    primary: "oklch(0.72 0.14 175)",
+    primaryGlow: "oklch(0.8 0.12 175)",
+    accent: "oklch(0.86 0.14 92)",
+    invite: "oklch(0.55 0.12 200)",
+    tileTop: "oklch(0.42 0.1 175)",
+    gradientHero: "linear-gradient(160deg, oklch(0.7 0.13 175) 0%, oklch(0.48 0.1 190) 100%)",
+    gradientSky:
+      "radial-gradient(120% 60% at 50% 0%, oklch(0.14 0.04 175) 0%, transparent 60%), linear-gradient(180deg, oklch(0.12 0.04 175) 0%, oklch(0.2 0.08 180) 45%, oklch(0.18 0.07 190) 100%)",
+  },
+  servers: servers(
+    {
+      s0: "سيرفر الضفة",
+      s1: "سيرفر الدلتا",
+      s2: "سيرفر الواحة",
+      s3: "سيرفر الجنادل",
+      s4: "سيرفر المعبد",
+      s5: "سيرفر الفيضان",
+      s6: "سيرفر البردي",
+      s7: "سيرفر الشلال",
+      s8: "سيرفر الوادي",
+      s9: "سيرفر المنبع",
+      mega: "سيرفر النيل الكبير",
+      boost: "سيرفر التيار",
+      turbo: "سيرفر المجرى",
+    },
+    {
+      s1: 0.45,
+      s2: 1.8,
+      s3: 7.5,
+      s4: 28,
+      s5: 70,
+      s6: 170,
+      s7: 430,
+      s8: 1050,
+      s9: 2650,
+      mega: 5,
+      boost: 1,
+      turbo: 2,
+    },
+    "/factory/nile/servers",
+  ),
+  channelDescription:
+    "Nile Mine community. Mine GRAM with river servers, invite friends, and follow paid withdrawals.",
+};
+
+export const SAHARA_APP: AppConfig = {
+  slug: "sahara",
+  name: "Sahara Mine",
+  tagline: "Mine GRAM across the Sahara: servers, contests, tasks, and withdrawals.",
+  botUsername: "SaharaMineBot",
+  communityChat: "@saharaminehub",
+  withdrawalsChannel: "@saharamineproof",
+  publicUrl: "https://sahara-mine.lovable.app",
+  payTo: FACTORY_PAY_TO,
+  logoPath: "/factory/sahara/logo.svg",
+  iconPath: "/factory/sahara/icon.svg",
+  proofStyle: "image-ar",
+  monetag: MONETAG_DAY1,
+  theme: {
+    themeColor: "#2a1608",
+    background: "oklch(0.17 0.04 55)",
+    foreground: "oklch(0.98 0.01 80)",
+    card: "oklch(0.23 0.035 55)",
+    primary: "oklch(0.74 0.16 55)",
+    primaryGlow: "oklch(0.82 0.14 60)",
+    accent: "oklch(0.88 0.12 85)",
+    invite: "oklch(0.58 0.14 40)",
+    tileTop: "oklch(0.45 0.12 50)",
+    gradientHero: "linear-gradient(160deg, oklch(0.76 0.15 60) 0%, oklch(0.52 0.14 40) 100%)",
+    gradientSky:
+      "radial-gradient(120% 60% at 50% 0%, oklch(0.16 0.04 55) 0%, transparent 60%), linear-gradient(180deg, oklch(0.13 0.04 50) 0%, oklch(0.24 0.1 55) 45%, oklch(0.2 0.08 40) 100%)",
+  },
+  servers: servers(
+    {
+      s0: "سيرفر المخيم",
+      s1: "سيرفر الكثيب",
+      s2: "سيرفر الواحة",
+      s3: "سيرفر القافلة",
+      s4: "سيرفر السراب",
+      s5: "سيرفر الصخر",
+      s6: "سيرفر الريح",
+      s7: "سيرفر النجم",
+      s8: "سيرفر الأفق",
+      s9: "سيرفر الشمس",
+      mega: "سيرفر الصحراء الكبرى",
+      boost: "سيرفر الهبوب",
+      turbo: "سيرفر السموم",
+    },
+    {
+      s1: 0.55,
+      s2: 2.2,
+      s3: 8.5,
+      s4: 32,
+      s5: 80,
+      s6: 190,
+      s7: 470,
+      s8: 1150,
+      s9: 2900,
+      mega: 5,
+      boost: 1,
+      turbo: 2,
+    },
+    "/factory/sahara/servers",
+  ),
+  channelDescription:
+    "Sahara Mine community. Mine GRAM with desert servers, join contests, and follow paid withdrawals.",
+};
+
+export const CEDAR_APP: AppConfig = {
+  slug: "cedar",
+  name: "Cedar Mine",
+  tagline: "Mine GRAM in the cedar highlands: servers, tasks, referrals, and withdrawals.",
+  botUsername: "CedarMineBot",
+  communityChat: "@cedarminehub",
+  withdrawalsChannel: "@cedarmineproof",
+  publicUrl: "https://cedar-mine.lovable.app",
+  payTo: FACTORY_PAY_TO,
+  logoPath: "/factory/cedar/logo.svg",
+  iconPath: "/factory/cedar/icon.svg",
+  proofStyle: "image-ar",
+  monetag: MONETAG_DAY1,
+  theme: {
+    themeColor: "#0c1a10",
+    background: "oklch(0.15 0.035 145)",
+    foreground: "oklch(0.98 0.01 145)",
+    card: "oklch(0.21 0.03 145)",
+    primary: "oklch(0.7 0.15 145)",
+    primaryGlow: "oklch(0.78 0.13 145)",
+    accent: "oklch(0.86 0.13 95)",
+    invite: "oklch(0.52 0.12 160)",
+    tileTop: "oklch(0.4 0.1 145)",
+    gradientHero: "linear-gradient(160deg, oklch(0.68 0.14 145) 0%, oklch(0.46 0.11 155) 100%)",
+    gradientSky:
+      "radial-gradient(120% 60% at 50% 0%, oklch(0.13 0.03 145) 0%, transparent 60%), linear-gradient(180deg, oklch(0.11 0.03 145) 0%, oklch(0.2 0.07 150) 45%, oklch(0.17 0.06 160) 100%)",
+  },
+  servers: servers(
+    {
+      s0: "سيرفر الشتلة",
+      s1: "سيرفر الغصن",
+      s2: "سيرفر الجذع",
+      s3: "سيرفر الظل",
+      s4: "سيرفر السفح",
+      s5: "سيرفر القمة",
+      s6: "سيرفر الغابة",
+      s7: "سيرفر الأرز العتيق",
+      s8: "سيرفر الجبل",
+      s9: "سيرفر الخالد",
+      mega: "سيرفر الأرز الكبير",
+      boost: "سيرفر النسغ",
+      turbo: "سيرفر الريح العالية",
+    },
+    {
+      s1: 0.5,
+      s2: 2.0,
+      s3: 8.0,
+      s4: 30,
+      s5: 75,
+      s6: 180,
+      s7: 450,
+      s8: 1100,
+      s9: 2800,
+      mega: 5,
+      boost: 1,
+      turbo: 2,
+    },
+    "/factory/cedar/servers",
+  ),
+  channelDescription:
+    "Cedar Mine community. Mine GRAM with highland servers, finish tasks, and follow paid withdrawals.",
+};
+
+export const FACTORY_APPS: Record<string, AppConfig> = {
+  bo: BO_APP,
+  nile: NILE_APP,
+  sahara: SAHARA_APP,
+  cedar: CEDAR_APP,
+};
+
+export const DAY1_SLUGS = ["nile", "sahara", "cedar"] as const;

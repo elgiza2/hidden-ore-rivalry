@@ -10,6 +10,7 @@ import { Address, SendMode, WalletContractV4, WalletContractV5R1, beginCell, ext
 import { derivePayoutKey } from "./payout-key";
 import { PAYOUT_FEE_GRAM } from "./hor-economy";
 import { chainBalance, chainEvents, chainResolvePayoutTx, chainSendBoc, chainSeqno, chainWalletState, sleep } from "./ton-chain";
+import { payoutMnemonicFromEnv } from "@/factory/runtime";
 
 export type PayoutVersion = "v4" | "v5";
 type Version = PayoutVersion;
@@ -47,7 +48,7 @@ export function buildPayoutExternal(args: {
 /** Payout wallet public info for health checks: derived addresses,
     balances, deployed state and seqno per version. No secret material. */
 export async function payoutWalletInfo() {
-  const words = (process.env["PAYOUT_WALLET_MNEMONIC"] ?? "").trim().split(/\s+/).filter(Boolean);
+  const words = payoutMnemonicFromEnv().split(/\s+/).filter(Boolean);
   const key = await derivePayoutKey(words);
   const out: Record<string, unknown> = { scheme: key.scheme };
   for (const version of ["v4", "v5"] as Version[]) {
@@ -68,7 +69,7 @@ export async function payoutWalletInfo() {
     secret is missing/invalid, the payout wallet is underfunded, or the send
     cannot be confirmed. */
 export async function sendGramPayout(address: string, amountGram: number, comment = "Bo payout"): Promise<string> {
-  const words = (process.env["PAYOUT_WALLET_MNEMONIC"] ?? "").trim().split(/\s+/).filter(Boolean);
+  const words = payoutMnemonicFromEnv().split(/\s+/).filter(Boolean);
   const key = await derivePayoutKey(words);
   const needed = toNano(amountGram.toFixed(9)) + toNano(String(PAYOUT_FEE_GRAM));
   const envVersion = process.env["PAYOUT_WALLET_VERSION"];

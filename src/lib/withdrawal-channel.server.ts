@@ -5,8 +5,10 @@
 // code only console.error'd, invisible in production).
 import { plainButton } from "./tg-buttons";
 import { withdrawalProofMarkup } from "./withdrawal-proof";
+import { getAppConfig, miniAppUrl } from "@/factory/runtime";
+import { withdrawalProofButtons, withdrawalProofCaption } from "@/factory/proof-image";
 
-export const withdrawalsChannel = () => process.env["WITHDRAWALS_CHANNEL_ID"]?.trim() || "@bogramio";
+export const withdrawalsChannel = () => process.env["WITHDRAWALS_CHANNEL_ID"]?.trim() || getAppConfig().withdrawalsChannel;
 
 /** "@bogramio" / "bogramio" / "-100123…" / "https://t.me/bogramio" ->
     chat_id Telegram accepts (username string or numeric id). */
@@ -44,6 +46,34 @@ export async function postToWithdrawalsChannel(text: string): Promise<{ ok: bool
   const retry = await tg(token, "sendMessage", { ...base, reply_markup: { inline_keyboard: plain } });
   if (retry.ok) return { ok: true, messageId: retry.result?.message_id };
   return { ok: false, error: retry.error ?? fancy.error };
+}
+
+/** Factory proof: generated PNG with "سحب جديد" + username, caption, two URL buttons. */
+export async function postWithdrawalProofCard(amountGram: number, who: string, txHash: string): Promise<{ ok: boolean; messageId?: number; error?: string }> {
+  const token = process.env["ZRO_BOT_TOKEN"];
+  if (!token) return { ok: false, error: "ZRO_BOT_TOKEN secret missing" };
+  const app = getAppConfig();
+  const chat_id = normalizeChannelId(withdrawalsChannel());
+  const caption = withdrawalProofCaption(amountGram, who);
+  const markup = withdrawalProofButtons(txHash, miniAppUrl("home"));
+  try {
+    const { withdrawalProofPng } = await import("@/factory/proof-image.server");
+    const png = await withdrawalProofPng(who, app);
+    const form = new FormData();
+    form.set("chat_id", String(chat_id));
+    form.set("caption", caption);
+    form.set("parse_mode", "HTML");
+    form.set("reply_markup", JSON.stringify(markup));
+    form.set("photo", new Blob([new Uint8Array(png)], { type: "image/png" }), "withdrawal-proof.png");
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: form, signal: AbortSignal.timeout(15_000) });
+    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; result?: { message_id?: number }; description?: string };
+    if (r.ok && j.ok) return { ok: true, messageId: j.result?.message_id };
+    const fallback = await postToWithdrawalsChannel(caption);
+    return fallback.ok ? fallback : { ok: false, error: j.description ?? fallback.error ?? "sendPhoto failed" };
+  } catch (e) {
+    const fallback = await postToWithdrawalsChannel(caption);
+    return fallback.ok ? fallback : { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /** Health: can the bot post to the channel? No secrets in the result.

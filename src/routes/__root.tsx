@@ -21,6 +21,8 @@ import PrizePopup from "@/components/zro/PrizePopup";
 import BoEntryOffer from "@/components/zro/BoEntryOffer";
 
 import { runBackOverride } from "@/lib/tg-back";
+import { getAppConfig } from "@/factory/runtime";
+import { applyAppTheme } from "@/factory/theme";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -70,13 +72,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "viewport",
         content: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
       },
-      { name: "theme-color", content: "#0b0c1a" },
-      { title: "Bo" },
-      { name: "description", content: "Mine GRAM with mining servers and withdraw to your wallet." },
+      { name: "theme-color", content: getAppConfig().theme.themeColor },
+      { title: getAppConfig().name },
+      { name: "description", content: getAppConfig().tagline },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", href: "/favicon.png", type: "image/png" },
+      { rel: "icon", href: getAppConfig().iconPath },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -87,6 +89,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     scripts: [
       { src: "https://telegram.org/js/telegram-web-app.js" },
       { src: "https://sad.adsgram.ai/js/sad.min.js", async: true },
+      ...(getAppConfig().monetag.enabled
+        ? [{ src: "https://libtl.com/sdk.js", "data-zone": getAppConfig().monetag.zone, "data-sdk": getAppConfig().monetag.sdk }]
+        : []),
     ],
   }),
   shellComponent: RootShell,
@@ -142,6 +147,16 @@ function TelegramChrome() {
   // Start after hydration settles so translated text never clashes with server HTML.
   useEffect(() => { const id = setTimeout(startI18n, 400); return () => clearTimeout(id); }, []);
   useEffect(() => {
+    const app = getAppConfig();
+    applyAppTheme(app.theme);
+    document.title = app.name;
+    if (app.monetag.enabled && !document.querySelector(`script[data-zone="${app.monetag.zone}"]`)) {
+      const el = document.createElement("script");
+      el.src = app.monetag.src.startsWith("//") ? `https:${app.monetag.src}` : app.monetag.src;
+      el.setAttribute("data-zone", app.monetag.zone);
+      el.setAttribute("data-sdk", app.monetag.sdk);
+      document.head.appendChild(el);
+    }
     const tg = (window as any).Telegram?.WebApp;
     tg?.ready?.();
     tg?.expand?.();

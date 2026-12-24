@@ -3,14 +3,15 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Wordmark } from "@/components/zro/ZroPage";
 import { ALL_IMAGES, GIFT, GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
+import { getAppConfig } from "@/factory/runtime";
 
 export const Route = createFileRoute("/welcome")({
   component: WelcomePage,
   head: () => ({
     meta: [
-      { title: "أهلاً بيك في Bo" },
+      { title: `أهلاً بيك في ${getAppConfig().name}` },
       { name: "description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
-      { property: "og:title", content: "أهلاً بيك في Bo" },
+      { property: "og:title", content: `أهلاً بيك في ${getAppConfig().name}` },
       { property: "og:description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

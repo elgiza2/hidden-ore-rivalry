@@ -17,6 +17,9 @@ import {
   AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, canAutoSendWithdrawal, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, minerPassPriceGram, minerPassEntryEligible, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWAL_SERVER_HOLD_REASON, withdrawalDebitGram, withdrawalRefundGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
+import { brandedServerPrice } from "@/factory/servers";
+import { crossAppTasks } from "@/factory/tasks";
+import { getAppConfig } from "@/factory/runtime";
 
 /** Test player used only in the browser preview (never in the published app). */
 export const PREVIEW_PLAYER_ID = 123456789;
@@ -719,8 +722,11 @@ export async function postWithdrawalProof(sb: Sb, id: string, tg: number | null,
       username = u?.username ?? null;
       firstName = u?.first_name ?? null;
     }
-    const { postToWithdrawalsChannel } = await import("./withdrawal-channel.server");
-    const r = await postToWithdrawalsChannel(withdrawalProofText(amount, proofUser(username, firstName), txHash));
+    const { postToWithdrawalsChannel, postWithdrawalProofCard } = await import("./withdrawal-channel.server");
+    const who = proofUser(username, firstName);
+    const r = getAppConfig().proofStyle === "image-ar"
+      ? await postWithdrawalProofCard(amount, who, txHash)
+      : await postToWithdrawalsChannel(withdrawalProofText(amount, who, txHash));
     if (!r.ok) {
       console.error("withdrawal proof post failed", r.error);
       await sb.from("hor_withdrawals")
@@ -982,9 +988,10 @@ const CEYO_TASKS = [
  *  here — no wait time, not a fake API verification. Every task pays
  *  TASK_REWARD_GRAM (0.001). */
 async function ensureCeyoTasks(sb: Sb, table: string) {
-  const { data } = await sb.from(table as any).select("url").in("url", CEYO_TASKS.map((t) => t.url));
+  const seeded = [...CEYO_TASKS, ...crossAppTasks().map(({ title, url, chat_id, sort }) => ({ title, url, chat_id, sort }))];
+  const { data } = await sb.from(table as any).select("url").in("url", seeded.map((t) => t.url));
   const have = new Set((data ?? []).map((r: any) => r.url));
-  const missing = CEYO_TASKS.filter((t) => !have.has(t.url));
+  const missing = seeded.filter((t) => !have.has(t.url));
   if (missing.length) await sb.from(table as any).insert(missing.map((t) => ({ ...t, reward_energy: 5, active: true })));
 }
 
@@ -1104,7 +1111,7 @@ export const zroInvites = createServerFn({ method: "POST" }).inputValidator((i: 
   });
 
 /** Receiving wallet for activation/server/task-listing payments. */
-const PAY_TO = "UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a";
+const PAY_TO = getAppConfig().payTo;
 
 /** True when the receiving wallet got at least `minTon` with comment `memo` (checked on the TON blockchain). */
 async function paidOnChain(memo: string, minTon: number) {
@@ -1138,7 +1145,7 @@ function payPrice(kind: string, ref: string): number {
   if (kind === "S") {
     if (ref === "mega" && !megaActive()) throw new Error("عرض سيرفر ميجا خلص");
     if (isTimedServer(ref) && !boostActive()) throw new Error("عرض بوست وتيربو خلص");
-    const t = SERVERS.find((x) => x.id === ref); if (t && t.priceGram > 0) return t.priceGram;
+    const price = brandedServerPrice(ref); if (price) return price;
   }
   throw new Error("دفع غير معروف");
 }

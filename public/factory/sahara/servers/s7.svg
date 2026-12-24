@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="320" viewBox="0 0 240 320">
+  <rect width="240" height="320" fill="#3a1d0b"/>
+  <rect x="36" y="184" width="168" height="96" rx="16" fill="#f0c36a"/>
+  <rect x="56" y="204" width="128" height="18" rx="6" fill="#c9843a"/>
+  <text x="120" y="36" text-anchor="middle" font-size="22" font-family="DejaVu Sans, sans-serif" fill="#ffffff">sahara s7</text>
+</svg>

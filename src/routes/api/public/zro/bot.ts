@@ -201,7 +201,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) { channel = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
-          botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
+          botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!(process.env["WITHDRAWAL_WALLET_MNEMONIC"] || process.env["PAYOUT_WALLET_MNEMONIC"]),
           pendingWithdrawals, payoutDrain, channel, prize3000Broadcast, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
         });
       },

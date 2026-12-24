@@ -1,0 +1,48 @@
+# Mini App factory
+
+This repo stays the live **Bo** GRAM mining app by default (`APP_SLUG=bo`).
+The factory layer selects branding, servers, ads, proof posts, cross-app tasks,
+and 30-day community copy from `src/factory/apps.ts`.
+
+## Product rules kept on purpose
+
+- Mining stays open. There is **no** one-time verification / activation fee.
+- Games, spin, season, dice, and lucky draw stay removed. `/games` still redirects to `/`.
+- Withdrawals keep the current Bo rules: `<= 0.05` GRAM auto-send, `> 0.05` owner review, max 2 / user / 24h.
+- Receiving wallet stays `UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a`.
+- Payout mnemonic is read from `WITHDRAWAL_WALLET_MNEMONIC`, then `PAYOUT_WALLET_MNEMONIC`. Never commit a seed phrase.
+
+## Day 1 example apps
+
+| Slug     | Name        | Bot placeholder  | Theme          |
+| -------- | ----------- | ---------------- | -------------- |
+| `nile`   | Nile Mine   | `@NileMineBot`   | teal / gold    |
+| `sahara` | Sahara Mine | `@SaharaMineBot` | sand / copper  |
+| `cedar`  | Cedar Mine  | `@CedarMineBot`  | forest / amber |
+
+Each Day 1 app has unique server names and prices, Monetag zone `8586235`, Arabic image withdrawal proofs, cross-app tasks, and 30 community posts.
+
+## Launch one app
+
+1. Create a **dedicated** Supabase project. Do not share Bo's `hor_*` tables with another live app.
+2. Run `hor-schema.sql` plus the existing `bo-*.sql` files the live economy still needs (gift, withdrawal auto-send, miner pass, referral contest).
+3. Create the Telegram bot, Mini App, community channel, and withdrawals proof channel. Put the bot in the proof channel as admin with post rights.
+4. Copy `.env` from `node scripts/factory-new-app.mjs nile` and fill secrets in the host (Lovable / Vercel). Set both `APP_SLUG` and `VITE_APP_SLUG`.
+5. Point TON Connect manifest `url` / `iconUrl` at the published host.
+6. Set the bot webhook to `/api/public/zro/bot`.
+7. Schedule:
+   - `POST /api/public/contests/tick`
+   - `POST /api/public/community/daily` with header `x-retry-key: PAYOUT_RETRY_KEY`
+8. Publish. Confirm `GET /api/public/zro/bot` shows the app name.
+
+## Add a fourth app
+
+1. Add a config object in `src/factory/apps.ts` and register it in `FACTORY_APPS`.
+2. Drop logo/icon/server art under `public/factory/<slug>/`.
+3. Run `node scripts/generate-factory-assets.mjs` after extending that script, or add the files by hand.
+4. Cross-app tasks pick up the new slug automatically.
+
+## Ads
+
+- Bo stays AdsGram-only.
+- Day 1 factory apps also load `https://libtl.com/sdk.js` with zone `8586235`.

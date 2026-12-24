@@ -7,16 +7,18 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { usePay } from "@/hooks/use-pay";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON, SERVER_IMAGES } from "@/lib/zro-assets";
-import { BOOST_END, MEGA_END, MEGA_PRICE_GRAM, SERVERS, boostActive, formatPower, isTimedServer, megaActive, serverDailyGram, serverTier } from "@/lib/hor-economy";
+import { BOOST_END, MEGA_END, MEGA_PRICE_GRAM, boostActive, formatPower, isTimedServer, megaActive, serverDailyGram } from "@/lib/hor-economy";
+import { brandedServerImage, brandedServers, brandedServerTier } from "@/factory/servers";
+import { getAppConfig } from "@/factory/runtime";
 import { zroMiningClaim } from "@/lib/zro.functions";
 
 export const Route = createFileRoute("/servers")({
   component: ServersPage,
   head: () => ({
     meta: [
-      { title: "السيرفرات — Bo" },
+      { title: `السيرفرات — ${getAppConfig().name}` },
       { name: "description", content: "سيرفرات تعدين GRAM: رقّي سيرفرك وعدّن أسرع." },
-      { property: "og:title", content: "السيرفرات — Bo" },
+      { property: "og:title", content: `السيرفرات — ${getAppConfig().name}` },
       { property: "og:description", content: "سيرفرات تعدين GRAM: رقّي سيرفرك وعدّن أسرع." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -28,7 +30,8 @@ function ServersPage() {
   const { me, set } = useZro();
   const [busy, setBusy] = useState(false);
   const payer = usePay();
-  const tier = serverTier(me?.server);
+  const tier = brandedServerTier(me?.server);
+  const SERVERS = brandedServers();
   const pending = usePendingMined(me);
 
   const claim = async () => {
@@ -90,7 +93,7 @@ function ServersPage() {
 
       <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
         <div className="flex items-center gap-3">
-          <img src={SERVER_IMAGES[tier.id]} alt={tier.name} className="h-16 w-12 shrink-0 rounded-2xl object-cover" />
+          <img src={brandedServerImage(tier.id, SERVER_IMAGES[tier.id]!)} alt={tier.name} className="h-16 w-12 shrink-0 rounded-2xl object-cover" />
           <div className="min-w-0 flex-1">
             <p className="text-xs text-muted-foreground">سيرفرك الحالي</p>
             <p className="font-display text-lg font-extrabold">{tier.name}</p>
@@ -116,7 +119,7 @@ function ServersPage() {
             const current = me?.server === sv.id;
             return (
               <div key={sv.id} className={`surface flex items-stretch gap-4 overflow-hidden rounded-[26px] p-3 ${current ? "ring-2 ring-accent/70" : ""}`}>
-                <img src={SERVER_IMAGES[sv.id]} alt={sv.name} className="h-32 w-24 shrink-0 rounded-[20px] object-cover" />
+                <img src={brandedServerImage(sv.id, SERVER_IMAGES[sv.id]!)} alt={sv.name} className="h-32 w-24 shrink-0 rounded-[20px] object-cover" />
                 <div className="flex min-w-0 flex-1 flex-col py-1">
                   <p className="font-display text-lg font-extrabold">{sv.name}</p>
                   <p className="mt-1 text-sm text-muted-foreground">

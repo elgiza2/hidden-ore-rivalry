@@ -20,6 +20,7 @@ import { Route as SpinRouteImport } from './routes/spin'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as ApiPublicCommunityDailyRouteImport } from './routes/api/public/community/daily'
 import { Route as ApiPublicCommunityFirstRouteImport } from './routes/api/public/community/first'
 import { Route as ApiPublicContestsTickRouteImport } from './routes/api/public/contests/tick'
 import { Route as ApiPublicOfferBoostBroadcastRouteImport } from './routes/api/public/offer/boost-broadcast'
@@ -89,6 +90,11 @@ const WalletRoute = WalletRouteImport.update({
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicCommunityDailyRoute = ApiPublicCommunityDailyRouteImport.update({
+  id: '/api/public/community/daily',
+  path: '/api/public/community/daily',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicCommunityFirstRoute = ApiPublicCommunityFirstRouteImport.update({
@@ -188,6 +194,7 @@ export interface FileRoutesByFullPath {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
@@ -216,6 +223,7 @@ export interface FileRoutesByTo {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
@@ -245,6 +253,7 @@ export interface FileRoutesById {
   '/store': typeof StoreRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
@@ -275,6 +284,7 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/daily'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/offer/boost-broadcast'
@@ -303,6 +313,7 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/daily'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/offer/boost-broadcast'
@@ -331,6 +342,7 @@ export interface FileRouteTypes {
     | '/store'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/daily'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/offer/boost-broadcast'
@@ -360,6 +372,7 @@ export interface RootRouteChildren {
   StoreRoute: typeof StoreRoute
   WalletRoute: typeof WalletRoute
   WelcomeRoute: typeof WelcomeRoute
+  ApiPublicCommunityDailyRoute: typeof ApiPublicCommunityDailyRoute
   ApiPublicCommunityFirstRoute: typeof ApiPublicCommunityFirstRoute
   ApiPublicContestsTickRoute: typeof ApiPublicContestsTickRoute
   ApiPublicOfferBoostBroadcastRoute: typeof ApiPublicOfferBoostBroadcastRoute
@@ -454,6 +467,13 @@ declare module '@tanstack/react-router' {
       path: '/welcome'
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/community/daily': {
+      id: '/api/public/community/daily'
+      path: '/api/public/community/daily'
+      fullPath: '/api/public/community/daily'
+      preLoaderRoute: typeof ApiPublicCommunityDailyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/community/first': {
@@ -576,6 +596,7 @@ const rootRouteChildren: RootRouteChildren = {
   StoreRoute: StoreRoute,
   WalletRoute: WalletRoute,
   WelcomeRoute: WelcomeRoute,
+  ApiPublicCommunityDailyRoute: ApiPublicCommunityDailyRoute,
   ApiPublicCommunityFirstRoute: ApiPublicCommunityFirstRoute,
   ApiPublicContestsTickRoute: ApiPublicContestsTickRoute,
   ApiPublicOfferBoostBroadcastRoute: ApiPublicOfferBoostBroadcastRoute,

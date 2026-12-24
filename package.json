@@ -11,7 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "factory:assets": "node scripts/generate-factory-assets.mjs",
+    "factory:new": "node scripts/factory-new-app.mjs",
+    "factory:posts": "node --experimental-strip-types scripts/write-community-posts.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"
@@ -72,6 +75,7 @@
     "react-hook-form": "^7.71.2",
     "react-resizable-panels": "^4.6.5",
     "recharts": "^2.15.4",
+    "sharp": "^0.35.6",
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.5.0",
     "tailwindcss": "^4.2.1",

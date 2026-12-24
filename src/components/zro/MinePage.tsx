@@ -8,7 +8,8 @@ import { act, initData, showAd, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_ENTRY_PRICE_GRAM, MINER_PASS_REF, MINER_PASS_STORAGE_BONUS_HOURS, effectiveStorageHours, serverTier } from "@/lib/hor-economy";
+import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_ENTRY_PRICE_GRAM, MINER_PASS_REF, MINER_PASS_STORAGE_BONUS_HOURS, effectiveStorageHours } from "@/lib/hor-economy";
+import { brandedServerTier } from "@/factory/servers";
 import { zroAd, zroMiningClaim, zroPayConfirm } from "@/lib/zro.functions";
 import { usePay } from "@/hooks/use-pay";
 
@@ -20,7 +21,7 @@ const PASS_MEMO_KEY = "bo_miner_pass_memo";
 export default function MinePage() {
   const { me, set } = useZro();
   const [busy, setBusy] = useState(false);
-  const tier = serverTier(me?.server);
+  const tier = brandedServerTier(me?.server);
   const pending = usePendingMined(me);
   const payer = usePay();
   const passActive = !!me?.minerPassActive;

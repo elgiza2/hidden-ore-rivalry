@@ -30,7 +30,7 @@ describe("broadcastSendVideo (Frost video broadcast)", () => {
     expect(calls[0]!.method).toBe("sendVideo");
     expect(calls[0]!.body).toEqual({
       chat_id: 42,
-      video: "https://gram-garden-quest.lovable.app/frost-promo.mp4",
+      video: FROST_VIDEO_URL,
       caption: FROST_CAPTION,
       parse_mode: "HTML",
       reply_markup: {

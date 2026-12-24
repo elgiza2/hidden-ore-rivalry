@@ -11,14 +11,15 @@ import { zroAttachWithdrawalFee, zroRetryWithdrawals, zroSetWallet, zroWithdraw,
 import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
 import { usePay } from "@/hooks/use-pay";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
+import { getAppConfig } from "@/factory/runtime";
 
 export const Route = createFileRoute("/wallet")({
   component: WalletPage,
   head: () => ({
     meta: [
-      { title: "المحفظة — Bo" },
+      { title: `المحفظة — ${getAppConfig().name}` },
       { name: "description", content: "رصيدك من GRAM، وسحب على محفظتك." },
-      { property: "og:title", content: "المحفظة — Bo" },
+      { property: "og:title", content: `المحفظة — ${getAppConfig().name}` },
       { property: "og:description", content: "رصيدك من GRAM، وسحب على محفظتك." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

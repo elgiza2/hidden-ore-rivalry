@@ -3,6 +3,7 @@ import { toast } from "@/lib/notify";
 import { t } from "@/lib/i18n";
 import { GIFT, GRAM_ICON } from "@/lib/zro-assets";
 import { INVITE_REWARD_GRAM } from "@/lib/hor-economy";
+import { getAppConfig } from "@/factory/runtime";
 
 const FRIENDS = [1, 2, 3, 4, 5];
 
@@ -12,7 +13,7 @@ export default function InviteCard({ link, count }: { link: string; count: numbe
     try { await navigator.clipboard.writeText(link); toast("اتنسخ الرابط"); } catch { toast("مقدرناش ننسخ الرابط"); }
   };
   const share = () => {
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t("عدّن GRAM معايا في Bo"))}`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t("عدّن GRAM معايا في Bo").replaceAll("Bo", getAppConfig().name))}`;
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
   };

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import type { TonConnectUI } from "@tonconnect/ui";
 import { commentPayload } from "@/lib/ton-comment";
 
-// Wallets fetch this from their own servers, so it must be a public (published) URL.
-const MANIFEST_URL = "https://hidden-ore-rivalry.lovable.app/tonconnect-manifest.json";
+import { getAppConfig } from "@/factory/runtime";
 
-export const PAY_TO = "UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a";
+// Wallets fetch this from their own servers, so it must be a public (published) URL.
+const MANIFEST_URL = `${getAppConfig().publicUrl}/tonconnect-manifest.json`;
+
+export const PAY_TO = getAppConfig().payTo;
 
 let ui: Promise<TonConnectUI> | null = null;
 function getUi() {
@@ -13,7 +15,7 @@ function getUi() {
   ui ??= import("@tonconnect/ui").then(
     ({ TonConnectUI }) => new TonConnectUI({
       manifestUrl: MANIFEST_URL,
-      actionsConfiguration: { twaReturnUrl: "https://t.me/Ceyominibot" },
+      actionsConfiguration: { twaReturnUrl: `https://t.me/${getAppConfig().botUsername}` },
     }),
   );
   return ui;

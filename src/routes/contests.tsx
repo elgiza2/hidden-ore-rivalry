@@ -9,12 +9,13 @@ import { CONTEST_SPLIT, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF } from "@/lib/
 import { zroContests, zroPaidContest, zroReferralContest, zroUseContestTicket } from "@/lib/zro.functions";
 import { usePay } from "@/hooks/use-pay";
 import { toast } from "@/lib/notify";
+import { getAppConfig, referralUrl } from "@/factory/runtime";
 
 export const Route = createFileRoute("/contests")({
   component: ContestsPage,
   head: () => ({
     meta: [
-      { title: "المسابقات — Bo" },
+      { title: `المسابقات — ${getAppConfig().name}` },
       { name: "description", content: "مسابقتين كل أسبوعين بجوائز لحد 10,000 GRAM: أفضل الداعين وأكتر مشاهدين إعلانات." },
     ],
   }),
@@ -60,8 +61,8 @@ function PaidContestCard() {
   };
   const share = () => {
     const tgId = (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "";
-    const link = `https://t.me/Ceyominibot?startapp=ref_${tgId}`;
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join the Bo contest and win 1,000 GRAM")}`;
+    const link = referralUrl(tgId);
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(`Join the ${getAppConfig().name} contest and win 1,000 GRAM`)}`;
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
   };
@@ -147,8 +148,8 @@ function ReferralContestSection() {
   const ended = !c.active;
   const share = () => {
     const tgId = (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "";
-    const link = `https://t.me/Ceyominibot?startapp=ref_${tgId}`;
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent("Join Bo, mine GRAM, and help me win the 100 GRAM referral contest")}`;
+    const link = referralUrl(tgId);
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(`Join ${getAppConfig().name}, mine GRAM, and help me win the 100 GRAM referral contest`)}`;
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
   };

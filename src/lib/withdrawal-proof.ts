@@ -3,6 +3,7 @@
 // link, green #g button opening the app via startapp. No emoji, no bot
 // username in the visible text, no internal pool data.
 import { tgButton } from "./tg-buttons";
+import { miniAppUrl } from "@/factory/runtime";
 
 const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
 
@@ -30,7 +31,7 @@ export function withdrawalProofText(amountGram: number, who: string, txHash: str
 }
 
 export const withdrawalProofMarkup = () => ({
-  inline_keyboard: [[tgButton("[Mine now #g]", { url: "https://t.me/Ceyominibot?startapp=home" })]],
+  inline_keyboard: [[tgButton("[Mine now #g]", { url: miniAppUrl("home") })]],
 });
 
 /** Admin test post: same template shape, clearly a test, no fake tx. */
