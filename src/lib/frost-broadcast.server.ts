@@ -24,7 +24,7 @@
 // retried automatically — deliberate, so a lost Telegram response can
 // never turn into a duplicate message. If the marker insert itself fails,
 // nothing is sent (fail closed).
-import { broadcastSendVideo } from "./broadcast-send";
+import { broadcastSendPhoto } from "./broadcast-send";
 import { tgButton } from "./tg-buttons";
 import { broadcastChunkMeta } from "./offer";
 import {
@@ -114,14 +114,14 @@ async function claimAndSend(
 
   const buttons = frostButtons();
   if (!paced) {
-    const { sent, failed } = await broadcastSendVideo(token, recipients, FROST_VIDEO_URL, FROST_CAPTION, buttons);
+    const { sent, failed } = await broadcastSendPhoto(token, recipients, FROST_VIDEO_URL, FROST_CAPTION, buttons);
     return { sent, failed, skippedAlreadySent };
   }
   let sent = 0, failed = 0;
   for (let i = 0; i < recipients.length; i += FROST_AUTO_GROUP_SIZE) {
     const started = Date.now();
     const group = recipients.slice(i, i + FROST_AUTO_GROUP_SIZE);
-    const r = await broadcastSendVideo(token, group, FROST_VIDEO_URL, FROST_CAPTION, buttons, FROST_AUTO_GROUP_SIZE);
+    const r = await broadcastSendPhoto(token, group, FROST_VIDEO_URL, FROST_CAPTION, buttons, FROST_AUTO_GROUP_SIZE);
     sent += r.sent;
     failed += r.failed;
     if (i + FROST_AUTO_GROUP_SIZE < recipients.length) {
