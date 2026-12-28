@@ -10,7 +10,7 @@ import { adminAddProfit, adminDeleteTask, adminMe, adminPayoutDecision, adminPoo
 
 export const Route = createFileRoute("/101")({
   component: AdminPage,
-  head: () => ({ meta: [{ title: "Bo" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Fero" }, { name: "robots", content: "noindex" }] }),
 });
 
 type Task = { id?: string; title: string; url: string; chat_id: string | null; active: boolean; expires_at?: string | null };
@@ -23,13 +23,13 @@ function AdminPage() {
     <ZroPage>
       <div className="surface flex flex-col items-center gap-3 rounded-[20px] p-5 text-center">
         <p className="text-sm text-muted-foreground">لوحة الأدمن بتفتح من تيليجرام بس علشان نتأكد إنك المالك.</p>
-        <a href="https://t.me/Ceyominibot?startapp=101" className="btn-glossy btn-invite pressable rounded-full px-5 py-2.5 font-display text-sm font-bold">افتح لوحة الأدمن من تيليجرام</a>
+        <a href="https://t.me/Treoibot?startapp=101" className="btn-glossy btn-invite pressable rounded-full px-5 py-2.5 font-display text-sm font-bold">افتح لوحة الأدمن من تيليجرام</a>
       </div>
     </ZroPage>
   );
   return (
     <ZroPage>
-      <p dir="ltr" className="pb-1 text-center text-[11px] text-muted-foreground">Bo admin · {me.data.version}</p>
+      <p dir="ltr" className="pb-1 text-center text-[11px] text-muted-foreground">Fero admin · {me.data.version}</p>
       {me.data.role === "owner" && <><Stats /><ReferralContest /><Pool /></>}
       <Tasks />
     </ZroPage>
@@ -66,16 +66,12 @@ function Stats() {
           {box("رسوم التفعيل GRAM", d?.profit ? d.profit.verifyFeesGram : "…")}
           {box("دخول المسابقات GRAM", d?.profit ? d.profit.contestEntriesGram : "…")}
           {box("مشتركين المسابقة", d?.profit ? d.profit.contestEntrants : "…")}
-          {box("أرباح إعلانات تقديرية GRAM", d?.profit ? d.profit.adRevenueEstGram : "…")}
-          {box("إعلانات متكليكة", d?.profit ? d.profit.clickedAds : "…")}
-          {box("إعلانات آخر 24 ساعة", d?.profit ? d.profit.clickedAds24 : "…")}
-          {box("أرباح إعلانات مسجلة GRAM", d?.profit ? d.profit.recordedAdsGram : "…")}
           {box("سحوبات اتدفعت GRAM", d?.profit ? d.profit.payoutPaidGram : "…")}
           {box("سحوبات مستنية GRAM", d?.profit ? d.profit.payoutPendingGram : "…")}
           {box("رسوم شبكة GRAM", d?.profit ? d.profit.feesGram : "…")}
           {box("سعر التحويل", d?.profit ? `1 GRAM = ${d.profit.rate} GRAM` : "…")}
         </div>
-        <p className="mt-2 text-[11px] text-muted-foreground">الصافي = مدفوعات داخلة + أرباح إعلانات تقديرية (أقل تقدير) − سحوبات اتدفعت − رسوم شبكة. كل الأرقام بالـGRAM.</p>
+        <p className="mt-2 text-[11px] text-muted-foreground">الصافي = مدفوعات داخلة − سحوبات اتدفعت − رسوم شبكة. كل الأرقام بالـGRAM.</p>
       </Section>
       <Section title="آخر المدفوعات">
         <div className="surface flex flex-col divide-y divide-border rounded-[20px] px-3">
@@ -159,7 +155,7 @@ function Tasks() {
  *  Telegram DM after funding the payout wallet. */
 function ReferralContest() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["hor-admin-referral-contest"], queryFn: () => adminReferralContest({ data: { initData: initData() } }), refetchInterval: 30_000 });
+  const q = useQuery({ queryKey: ["boo-admin-referral-contest"], queryFn: () => adminReferralContest({ data: { initData: initData() } }), refetchInterval: 30_000 });
   const [busy, setBusy] = useState(false);
   const d = q.data;
   if (!d?.available || !d.contest) return null;
@@ -170,7 +166,7 @@ function ReferralContest() {
     setBusy(true);
     const r = await act(() => adminReferralContestApprove({ data: { initData: initData(), contestId: c.id } }));
     setBusy(false);
-    qc.invalidateQueries({ queryKey: ["hor-admin-referral-contest"] });
+    qc.invalidateQueries({ queryKey: ["boo-admin-referral-contest"] });
     if (r) toast[r.ok ? "success" : "error"](
       r.paid.length ? `Paid ${r.paid.map((p: any) => `${p.amountGram} GRAM`).join(", ")}`
         : r.underfunded ? "Not sent: payout wallet underfunded. Fund it, then approve again."
@@ -213,11 +209,11 @@ function ReferralContest() {
 /** Payout pool, ad-revenue profit entry, and the pending payout queue. */
 function Pool() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["hor-admin-pool"], queryFn: () => adminPool({ data: { initData: initData() } }), refetchInterval: 30_000 });
+  const q = useQuery({ queryKey: ["boo-admin-pool"], queryFn: () => adminPool({ data: { initData: initData() } }), refetchInterval: 30_000 });
   const [amount, setAmount] = useState("");
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["hor-admin-pool"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["boo-admin-pool"] }); };
   const addProfit = async () => {
-    const r = await act(() => adminAddProfit({ data: { initData: initData(), amount: Number(amount), source: "ads" } }));
+    const r = await act(() => adminAddProfit({ data: { initData: initData(), amount: Number(amount), source: "manual" } }));
     if (r) { setAmount(""); refresh(); toast.success("اتسجل الربح"); }
   };
   const retry = async (id: string) => {
@@ -231,13 +227,13 @@ function Pool() {
   };
   const profitPost = async () => {
     const r = await act(() => adminProfitPost({ data: { initData: initData() } }));
-    if (r) toast.success("اتنشر بوست الأرباح في مجتمع بو");
+    if (r) toast.success("اتنشر بوست الأرباح في مجتمع فيرو");
   };
   const [frostBusy, setFrostBusy] = useState(false);
   const [frostProgress, setFrostProgress] = useState("");
   const frostBroadcast = async () => {
     if (frostBusy) return;
-    if (!confirm("تبعت برودكاست Frost لكل مستخدمين Bo؟ كل مستخدم هيوصله مرة واحدة بس، ولو ضغطت تاني مش هيتكرر.")) return;
+    if (!confirm("تبعت برودكاست Frost لكل مستخدمين Fero؟ كل مستخدم هيوصله مرة واحدة بس، ولو ضغطت تاني مش هيتكرر.")) return;
     setFrostBusy(true);
     let offset: number | null = 0;
     let sent = 0, failed = 0, skipped = 0, total = 0;
@@ -278,17 +274,17 @@ function Pool() {
           </p>
         )}
         <div className="surface mt-3 flex gap-2 rounded-[20px] p-3">
-          <input value={amount} onChange={(e) => setAmount(e.target.value)} dir="ltr" inputMode="decimal" placeholder="أرباح إعلانات GRAM" className="min-w-0 flex-1 rounded-2xl bg-muted px-3 py-2 text-sm outline-none" />
+          <input value={amount} onChange={(e) => setAmount(e.target.value)} dir="ltr" inputMode="decimal" placeholder="أرباح GRAM" className="min-w-0 flex-1 rounded-2xl bg-muted px-3 py-2 text-sm outline-none" />
           <button type="button" onClick={addProfit} className="btn-glossy btn-invite pressable rounded-full px-4 font-display text-sm font-bold">سجّل ربح</button>
         </div>
       </Section>
       <Section title="منشور الأرباح">
         <p className="text-xs text-muted-foreground">بينشر بوست زيادة الأرباح في قناة المجتمع بضغطة واحدة.</p>
-        <button type="button" onClick={profitPost} className="btn-glossy btn-invite pressable mt-2 rounded-full px-4 py-2 font-display text-sm font-bold">انشر بوست الأرباح في مجتمع بو</button>
+        <button type="button" onClick={profitPost} className="btn-glossy btn-invite pressable mt-2 rounded-full px-4 py-2 font-display text-sm font-bold">انشر بوست الأرباح في مجتمع فيرو</button>
       </Section>
       <Section title="برودكاست Frost">
         <p className="text-xs text-muted-foreground">
-          بيبعت فيديو Frost لكل مستخدمين Bo مرة واحدة بس لكل مستخدم (زرار Open Frost بس)، ولو ضغطت تاني مش هيتكرر لحد — هيوصل بس للي انضموا بعد أول مرة. بيبدأ لوحده أصلاً من فحص الصحة بعد النشر على دفعات، والزرار ده احتياطي يدوي بس.
+          بيبعت فيديو Frost لكل مستخدمين Fero مرة واحدة بس لكل مستخدم (زرار Open Frost بس)، ولو ضغطت تاني مش هيتكرر لحد — هيوصل بس للي انضموا بعد أول مرة. بيبدأ لوحده أصلاً من فحص الصحة بعد النشر على دفعات، والزرار ده احتياطي يدوي بس.
           {typeof q.data?.frostBroadcastSent === "number" && ` اتعلم لحد دلوقتي: ${q.data.frostBroadcastSent} مستخدم.`}
         </p>
         <button type="button" disabled={frostBusy} onClick={frostBroadcast} className="btn-glossy btn-invite pressable mt-2 rounded-full px-4 py-2 font-display text-sm font-bold disabled:opacity-50">
@@ -298,7 +294,7 @@ function Pool() {
       </Section>
       <Section title="قناة إثبات السحوبات">
         <p className="text-xs text-muted-foreground">
-          {`القناة: ${q.data?.withdrawalsChannel ?? "@bogramio"} — كل سحب يوصل بيتنشر فيها بالمبلغ ورابط المعاملة. (WITHDRAWALS_CHANNEL_ID في أسرار Lovable بيغيرها، ولازم البوت يكون أدمن في القناة.)`}
+          {`القناة: ${q.data?.withdrawalsChannel ?? "@oraien"} — كل سحب يوصل بيتنشر فيها بالمبلغ ورابط المعاملة. (WITHDRAWALS_CHANNEL_ID في أسرار Lovable بيغيرها، ولازم البوت يكون أدمن في القناة.)`}
         </p>
         <button type="button" onClick={testChannel} className="btn-glossy btn-invite pressable mt-2 rounded-full px-4 py-2 font-display text-sm font-bold">بوست اختبار في القناة</button>
       </Section>

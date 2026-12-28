@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { profitSummary } from "./admin-profit";
 describe("profitSummary GRAM accounting", () => {
-  it("converts payments, fees, contest, payouts and ad estimate to GRAM", () => {
+  it("converts payments, fees, contest and payouts to GRAM", () => {
     const day = "2026-12-16T00:00:00.000Z";
     const s = profitSummary(
       [
@@ -10,8 +10,8 @@ describe("profitSummary GRAM accounting", () => {
         { kind: "X", amount: -1, created_at: "2026-12-17T00:00:00.000Z" },
       ],
       [{ amount: 1 * 0.1, status: "paid" }, { amount: 1 * 0.2, status: "pending" }],
-      [{ source: "payout_fee", amount_gram: 1 * 0.002 }, { source: "ads", amount_gram: 1 }],
-      1000, 100, day,
+      [{ source: "payout_fee", amount_gram: 1 * 0.002 }],
+      day,
     );
     expect(s.paymentsInGram).toBeCloseTo(0.55, 6);
     expect(s.verifyFeesGram).toBeCloseTo(0.05, 6);
@@ -20,8 +20,6 @@ describe("profitSummary GRAM accounting", () => {
     expect(s.payoutPaidGram).toBeCloseTo(0.1, 6);
     expect(s.payoutPendingGram).toBeCloseTo(0.2, 6);
     expect(s.feesGram).toBeCloseTo(0.002, 6);
-    expect(s.recordedAdsGram).toBeCloseTo(1, 6);
-    expect(s.adRevenueEstGram).toBeCloseTo(0.302, 6);
-    expect(s.netGram).toBeCloseTo(0.55 + 0.302 - 0.1 - 0.002, 6);
+    expect(s.netGram).toBeCloseTo(0.55 - 0.1 - 0.002, 6);
   });
 });

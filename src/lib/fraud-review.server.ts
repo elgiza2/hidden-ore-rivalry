@@ -3,14 +3,11 @@
 // compatible model also reviews borderline/large requests. High risk holds
 // the withdrawal pending in /101 with the reasons; low risk auto-sends.
 // Legit small withdrawals are never blocked by default.
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, INVITE_REWARD_GRAM, TASK_REWARD_GRAM, serverTier } from "./hor-economy";
+import { INVITE_REWARD_GRAM, TASK_REWARD_GRAM, serverTier } from "./boo-economy";
 
 export type ReviewFacts = {
   amount: number;
   accountAgeHours: number;
-  adsLastHour: number;
-  adsLastDay: number;
-  adsWatchedTotal: number;
   sameWalletAccounts: number;
   referralLoop: boolean;
   invitees: number;
@@ -24,25 +21,16 @@ export type ReviewFacts = {
 };
 export type Review = { score: number; reasons: string[]; verdict: "approve" | "hold"; ai?: string };
 
-/** Upper bound of what this account could legitimately have earned. Per ad
- *  at most TASK_REWARD_GRAM (sponsored task; also covers legacy chest GRAM
- *  earned before its 2026-12-15 cancellation) plus the milestone rate. */
+/** Upper bound of legitimate earnings (mining + tasks + invites + prizes). */
 export function earningsBound(f: ReviewFacts): number {
-  const ads = f.adsWatchedTotal * (TASK_REWARD_GRAM + AD_MILESTONE_GRAM / AD_MILESTONE_ADS);
   const mining = f.accountAgeHours * serverTier(f.miningServer).ratePerHour;
-  return ads + mining + f.taskClaims * TASK_REWARD_GRAM + f.invitees * INVITE_REWARD_GRAM + f.contestPrizes;
+  return mining + f.taskClaims * TASK_REWARD_GRAM + f.invitees * INVITE_REWARD_GRAM + f.contestPrizes;
 }
 
 export function scoreReview(f: ReviewFacts): Review {
   const reasons: string[] = [];
   let score = 0;
   const add = (points: number, reason: string) => { score += points; reasons.push(reason); };
-
-  // Impossible ad-click velocity (a clicked ad takes ~15s+ end to end).
-  if (f.adsLastHour > 180) add(60, `سرعة إعلانات مستحيلة: ${f.adsLastHour} إعلان مضغوط في ساعة`);
-  else if (f.adsLastHour > 120) add(35, `سرعة إعلانات عالية جدًا: ${f.adsLastHour} في ساعة`);
-  else if (f.adsLastHour > 80) add(15, `سرعة إعلانات عالية: ${f.adsLastHour} في ساعة`);
-  if (f.adsLastDay > 2000) add(40, `${f.adsLastDay} إعلان مضغوط في يوم واحد`);
 
   // Fresh account pulling real money out.
   if (f.accountAgeHours < 1 && f.amount > 0.5) add(35, "حساب عمره أقل من ساعة وبيسحب مبلغ كبير");

@@ -8,12 +8,12 @@
 // trigger; this keyed endpoint is the explicit/manual equivalent.
 // Rows > 0.05 are NEVER touched here — no owner override; they stay
 // pending for owner/admin review (Telegram approve/reject or /101).
-//   POST /api/public/payout/retry   header: x-retry-key: sha256("hor-payout-retry:" + ZRO_BOT_TOKEN)
+//   POST /api/public/payout/retry   header: x-retry-key: sha256("boo-payout-retry:" + ZRO_BOT_TOKEN)
 //   …or x-retry-key equal to the PAYOUT_RETRY_KEY secret, when that is set.
 import { createFileRoute } from "@tanstack/react-router";
 
 async function retryKey(token: string) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`hor-payout-retry:${token}`));
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`boo-payout-retry:${token}`));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 

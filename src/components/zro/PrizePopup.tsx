@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { X, Trophy } from "lucide-react";
 import { useNavigate, useLocation } from "@tanstack/react-router";
+import { useZro } from "@/hooks/use-zro";
 
 /** App-open popup: monthly prize win, button to wallet. Shows to every
  *  user on every app open (Hamza 2026-12-21) — no session/storage gate,
  *  so nobody misses it because of an earlier dismissed session. */
 export default function PrizePopup() {
+  const { me } = useZro();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -16,7 +18,9 @@ export default function PrizePopup() {
     // Only on mount (app open), not on every route change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  if (!open) return null;
+  // Funded gate: never show the 3,000 prize popup unless the gift was
+  // actually funded, activated and credited to this account.
+  if (!open || !me?.giftGateActive || !me?.giftClaimed) return null;
   const close = () => { setOpen(false); };
   const goWallet = () => { close(); navigate({ to: "/wallet" }); };
   return (

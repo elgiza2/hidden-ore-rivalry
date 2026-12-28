@@ -1,4 +1,4 @@
-// Private monthly-prize reminder to every Bo user (Hamza 2026-12-19):
+// Private monthly-prize reminder to every Fero user (Hamza 2026-12-19):
 // your 3,000 GRAM prize is in your balance — go to Wallet, claim the
 // withdrawal, pay the 5 GRAM verification fee from your own wallet
 // first. PRIVATE messages only — no community post, ever.
@@ -10,12 +10,12 @@
 // claimed a completion marker seals the campaign, so later joiners
 // never get a stale reminder and the tick becomes a permanent no-op.
 //
-// Safety order: if hor_gift_3000_claims does not exist yet (gift SQL not
+// Safety order: if boo_gift_3000_claims does not exist yet (gift SQL not
 // applied), the tick sends NOTHING and writes no markers — never remind
 // users about a prize that is not credited yet.
 //
 // Idempotency (house pattern): per-user dedupe markers in
-// hor_profit_ledger (amount_gram 0, unique memo) are claimed BEFORE
+// boo_profit_ledger (amount_gram 0, unique memo) are claimed BEFORE
 // sending (at-most-once); only newly-claimed users are messaged, so
 // parallel ticks split users instead of duplicating. A marker-insert
 // failure sends nothing (fail closed).
@@ -59,7 +59,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *  only, paced in groups (see prize-reminder.ts). */
 async function claimAndSend(sb: any, token: string, slice: number[]) {
   const { data: inserted, error } = await sb
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .upsert(
       slice.map((tgId) => ({
         source: PRIZE_REMINDER_SOURCE,
@@ -114,7 +114,7 @@ const emptyTick = (skippedSqlMissing: boolean, alreadyDone: boolean): PrizeRemin
   remaining: 0, done: alreadyDone, alreadyDone,
 });
 
-/** One reminder tick: message the next batch of Bo users. Safe to call
+/** One reminder tick: message the next batch of Fero users. Safe to call
  *  on every health hit and in parallel. */
 export async function sendPrizeReminderTick(): Promise<PrizeReminderTick> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
@@ -123,17 +123,17 @@ export async function sendPrizeReminderTick(): Promise<PrizeReminderTick> {
   const sb = supabaseAdmin as any;
 
   // SQL gate: never remind before the prize gift is credited.
-  const probe = await sb.from("hor_gift_3000_claims").select("tg_id").limit(1);
+  const probe = await sb.from("boo_gift_3000_claims").select("tg_id").limit(1);
   if (probe.error) return emptyTick(true, false);
 
   const { data: doneRow, error: doneError } = await sb
-    .from("hor_profit_ledger").select("id").eq("memo", PRIZE_REMINDER_DONE_MEMO).maybeSingle();
+    .from("boo_profit_ledger").select("id").eq("memo", PRIZE_REMINDER_DONE_MEMO).maybeSingle();
   if (doneError) throw new Error(doneError.message);
   if (doneRow) return emptyTick(false, true);
 
   const [allIds, markedIds] = await Promise.all([
-    fetchAllTgIds(sb, "hor_users"),
-    fetchAllTgIds(sb, "hor_profit_ledger", PRIZE_REMINDER_SOURCE),
+    fetchAllTgIds(sb, "boo_users"),
+    fetchAllTgIds(sb, "boo_profit_ledger", PRIZE_REMINDER_SOURCE),
   ]);
   const plan = prizeReminderBatchPlan(allIds, markedIds, PRIZE_REMINDER_BATCH_SIZE);
 
@@ -146,7 +146,7 @@ export async function sendPrizeReminderTick(): Promise<PrizeReminderTick> {
   // later joiners. Skipped with zero users so an empty-database tick
   // cannot seal it before anyone exists.
   if (plan.done && plan.total > 0) {
-    const { error } = await sb.from("hor_profit_ledger").upsert(
+    const { error } = await sb.from("boo_profit_ledger").upsert(
       [{ source: PRIZE_REMINDER_DONE_SOURCE, amount_gram: 0, tg_id: null, memo: PRIZE_REMINDER_DONE_MEMO }],
       { onConflict: "memo", ignoreDuplicates: true },
     );

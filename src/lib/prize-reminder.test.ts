@@ -8,19 +8,19 @@ import {
 } from "./prize-reminder";
 import { initialRoute } from "./start-param";
 
-describe("Bo monthly-prize private reminder", () => {
+describe("Fero monthly-prize private reminder", () => {
   it("copy is English, clean, bold, no emoji/raw link/username, fee clear", () => {
     expect(PRIZE_REMINDER_TEXT).toContain("<b>Reminder: your monthly prize</b>");
     expect(PRIZE_REMINDER_TEXT).toContain("You won <b>3,000 GRAM</b>.");
-    expect(PRIZE_REMINDER_TEXT).toContain("already in your Bo balance");
+    expect(PRIZE_REMINDER_TEXT).toContain("already in your Fero balance");
     expect(PRIZE_REMINDER_TEXT).toContain("go to <b>Wallet</b>");
     expect(PRIZE_REMINDER_TEXT).toContain("claim your withdrawal");
-    expect(PRIZE_REMINDER_TEXT).toContain("<b>Pay the 5 GRAM verification fee</b>");
-    expect(PRIZE_REMINDER_TEXT).toContain("from your own wallet first");
+    expect(PRIZE_REMINDER_TEXT).toContain("<b>No withdrawal fee</b>");
+    expect(PRIZE_REMINDER_TEXT).toContain("no server purchase required");
     expect(PRIZE_REMINDER_TEXT).not.toMatch(/https?:\/\/|@\w|[\u{1F300}-\u{1FAFF}]/u);
   });
   it("button lands on Wallet via startapp=wallet", () => {
-    expect(PRIZE_REMINDER_URL).toBe("https://t.me/Ceyominibot?startapp=wallet");
+    expect(PRIZE_REMINDER_URL).toBe("https://t.me/Treoibot?startapp=wallet");
     expect(initialRoute({ pathname: "/", startParam: "wallet", welcomed: true, adminHandled: false })).toBe("/wallet");
     // New users still see welcome first; admin still wins.
     expect(initialRoute({ pathname: "/", startParam: "wallet", welcomed: false, adminHandled: false })).toBe("/welcome");

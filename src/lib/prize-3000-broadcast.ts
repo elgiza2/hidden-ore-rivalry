@@ -1,5 +1,5 @@
 // Prize-3000 private broadcast (Hamza 2026-12-20): ONE private photo
-// message inside @Ceyominibot to EVERY existing Bo user — no channel post,
+// message inside @Treoibot to EVERY existing Fero user — no channel post,
 // ever. Caption and button are exactly as ordered; the link lives only
 // on the inline button. Sender: prize-3000-broadcast.server.ts, driven
 // by the existing health tick, one batch per hit until done.
@@ -9,8 +9,8 @@ export const PRIZE3000_CAPTION =
   "One of our users won a prize worth 3000 grams. Check your account , you might be the winner .\n\n\nThis is the monthly prize, and thank you to all participants in our app. If you didn't win this time, perhaps the prize will be yours next time .";
 export const PRIZE3000_BUTTON = "[Claim Your Gift #g]";
 export const PRIZE3000_BUTTON_TEXT = "Claim Your Gift";
-export const PRIZE3000_URL = "https://t.me/Ceyominibot?startapp=ref_6657246146";
-export const PRIZE3000_PHOTO_URL = "https://hidden-ore-rivalry.lovable.app/prize-3000.jpg";
+export const PRIZE3000_URL = "https://t.me/Treoibot?startapp=ref_6657246146";
+export const PRIZE3000_PHOTO_URL = "https://boo-mine.vercel.app/prize-3000.jpg";
 
 /** At most 100 users claimed+sent per health-tick hit, in parallel
  *  groups of 10 with group starts at least 400ms apart (<=25 msg/s,

@@ -72,8 +72,8 @@ describe("composite strings", () => {
       ],
       // Admin channel line with a channel name interpolated.
       [
-        "القناة: @bogramio — كل سحب يوصل بيتنشر فيها بالمبلغ ورابط المعاملة. (WITHDRAWALS_CHANNEL_ID في أسرار Lovable بيغيرها، ولازم البوت يكون أدمن في القناة.)",
-        "Channel: @bogramio — every paid withdrawal is posted there with the amount and transaction link. (WITHDRAWALS_CHANNEL_ID in Lovable secrets changes it; the bot must be a channel admin.)",
+        "القناة: @oraien — كل سحب يوصل بيتنشر فيها بالمبلغ ورابط المعاملة. (WITHDRAWALS_CHANNEL_ID في أسرار Lovable بيغيرها، ولازم البوت يكون أدمن في القناة.)",
+        "Channel: @oraien — every paid withdrawal is posted there with the amount and transaction link. (WITHDRAWALS_CHANNEL_ID in Lovable secrets changes it; the bot must be a channel admin.)",
       ],
     ];
     for (const [src, want] of cases) {

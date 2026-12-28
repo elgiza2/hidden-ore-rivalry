@@ -1,34 +1,34 @@
-// Bo gift announcement (Hamza 2026-12-19): one clean community post to
-// @oraien plus a one-time broadcast to every Bo user. Every account —
+// Fero gift announcement (Hamza 2026-12-19): one clean community post to
+// @oraien plus a one-time broadcast to every Fero user. Every account —
 // existing and new, already-paid and not — gets +3,000 GRAM balance
 // once, and every new withdrawal pays a 5 GRAM fee from connected wallet on-chain. House style: spaced, bold, no emoji, no raw link
 // and no bot username in the text; link only on the inline button.
-import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM } from "./hor-economy";
+import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM } from "./boo-economy";
 
 export const GIFT_TEXT = [
   "<b>3,000 GRAM gift</b>",
   "",
-  "Every Bo account gets",
+  "Every Fero account gets",
   `<b>+${GIFT_GRAM.toLocaleString("en-US")} GRAM</b> added to its balance.`,
   "",
   "Existing and new accounts.",
   "One time per account.",
   "",
-  `<b>Withdrawal fee: ${WITHDRAWAL_FEE_GRAM} GRAM</b>`,
+  "<b>No withdrawal fee</b>",
   "",
   "The amount you enter is the amount sent.",
-  `The ${WITHDRAWAL_FEE_GRAM} GRAM fee is paid from your connected wallet,`,
-  "for every withdrawal.",
+  "No server purchase is required",
+  "to withdraw.",
   "",
-  "Open Bo and check your balance.",
+  "Open Fero and check your balance.",
 ].join("\n");
 
-export const GIFT_BUTTON = "[Open Bo #g]";
-export const GIFT_URL = "https://t.me/Ceyominibot?startapp=home";
+export const GIFT_BUTTON = "[Open Fero #g]";
+export const GIFT_URL = "https://t.me/Treoibot?startapp=home";
 export const GIFT_COMMUNITY_CHAT = "@oraien";
 
 /** One-time announcement identity. Dedupe markers live in
- *  hor_profit_ledger (amount_gram 0, so pool/profit sums are untouched)
+ *  boo_profit_ledger (amount_gram 0, so pool/profit sums are untouched)
  *  with these memos — the ledger's unique memo constraint makes a second
  *  marker impossible, so neither the community post nor any user's
  *  broadcast can ever repeat, however many times the tick is hit. */

@@ -1,5 +1,5 @@
-// One-time Frost video broadcast (frost-video-2026-12-22) to every Bo
-// user (hor_users): sendVideo + bold caption + single [Open Frost #g]
+// One-time Frost video broadcast (frost-video-2026-12-22) to every Fero
+// user (boo_users): sendVideo + bold caption + single [Open Frost #g]
 // button. No community/withdrawal buttons and no channel post.
 //
 // Auto-start: the existing post-publish health tick
@@ -14,7 +14,7 @@
 // the same dedupe, so mixing triggers can never double-send.
 //
 // Idempotency: before sending to anyone we insert a per-user dedupe marker
-// into hor_profit_ledger (source "frost_video_broadcast", amount_gram 0,
+// into boo_profit_ledger (source "frost_video_broadcast", amount_gram 0,
 // unique memo "frost-video-2026-12-22:<tg_id>") — fresh id/source, so the
 // 2026-12-18 launch markers/seal do not block this campaign. Only users
 // whose marker was newly inserted get a message, so parallel ticks
@@ -24,7 +24,7 @@
 // retried automatically — deliberate, so a lost Telegram response can
 // never turn into a duplicate message. If the marker insert itself fails,
 // nothing is sent (fail closed).
-import { broadcastSendPhoto } from "./broadcast-send";
+import { broadcastSendVideo } from "./broadcast-send";
 import { tgButton } from "./tg-buttons";
 import { broadcastChunkMeta } from "./offer";
 import {
@@ -65,7 +65,7 @@ export type FrostBroadcastAutoBatch = {
   batch: number;
   /** Per-tick cap (FROST_AUTO_BATCH_SIZE). */
   batchSize: number;
-  /** Distinct Bo users, or null when the campaign was already done. */
+  /** Distinct Fero users, or null when the campaign was already done. */
   total: number | null;
   /** Users already marked before this tick, or null when already done. */
   alreadyMarked: number | null;
@@ -94,7 +94,7 @@ async function claimAndSend(
   paced: boolean,
 ): Promise<{ sent: number; failed: number; skippedAlreadySent: number }> {
   const { data: inserted, error: markError } = await sb
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .upsert(
       slice.map((tgId) => ({
         source: FROST_BROADCAST_SOURCE,
@@ -114,14 +114,14 @@ async function claimAndSend(
 
   const buttons = frostButtons();
   if (!paced) {
-    const { sent, failed } = await broadcastSendPhoto(token, recipients, FROST_VIDEO_URL, FROST_CAPTION, buttons);
+    const { sent, failed } = await broadcastSendVideo(token, recipients, FROST_VIDEO_URL, FROST_CAPTION, buttons);
     return { sent, failed, skippedAlreadySent };
   }
   let sent = 0, failed = 0;
   for (let i = 0; i < recipients.length; i += FROST_AUTO_GROUP_SIZE) {
     const started = Date.now();
     const group = recipients.slice(i, i + FROST_AUTO_GROUP_SIZE);
-    const r = await broadcastSendPhoto(token, group, FROST_VIDEO_URL, FROST_CAPTION, buttons, FROST_AUTO_GROUP_SIZE);
+    const r = await broadcastSendVideo(token, group, FROST_VIDEO_URL, FROST_CAPTION, buttons, FROST_AUTO_GROUP_SIZE);
     sent += r.sent;
     failed += r.failed;
     if (i + FROST_AUTO_GROUP_SIZE < recipients.length) {
@@ -142,7 +142,7 @@ export async function sendFrostBroadcastChunk(
   const sb = supabaseAdmin as any;
 
   const { data: users, count, error } = await sb
-    .from("hor_users")
+    .from("boo_users")
     .select("tg_id", { count: "exact" })
     .order("tg_id", { ascending: true })
     .range(offset, offset + limit - 1);
@@ -183,7 +183,7 @@ export async function sendFrostBroadcastAutoBatch(): Promise<FrostBroadcastAutoB
   const base = { batchSize: FROST_AUTO_BATCH_SIZE };
 
   const { data: doneRow, error: doneError } = await sb
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .select("id")
     .eq("memo", FROST_BROADCAST_DONE_MEMO)
     .maybeSingle();
@@ -196,8 +196,8 @@ export async function sendFrostBroadcastAutoBatch(): Promise<FrostBroadcastAutoB
   }
 
   const [allIds, markedIds] = await Promise.all([
-    fetchAllTgIds(sb, "hor_users"),
-    fetchAllTgIds(sb, "hor_profit_ledger", FROST_BROADCAST_SOURCE),
+    fetchAllTgIds(sb, "boo_users"),
+    fetchAllTgIds(sb, "boo_profit_ledger", FROST_BROADCAST_SOURCE),
   ]);
   const plan = frostAutoBatchPlan(allIds, markedIds);
 
@@ -211,7 +211,7 @@ export async function sendFrostBroadcastAutoBatch(): Promise<FrostBroadcastAutoB
   // so an empty-database tick cannot seal it before anyone exists. If this
   // insert fails, the next tick sees an empty batch and retries the seal.
   if (plan.done && plan.total > 0) {
-    const { error } = await sb.from("hor_profit_ledger").upsert(
+    const { error } = await sb.from("boo_profit_ledger").upsert(
       [{ source: FROST_BROADCAST_DONE_SOURCE, amount_gram: 0, tg_id: null, memo: FROST_BROADCAST_DONE_MEMO }],
       { onConflict: "memo", ignoreDuplicates: true },
     );
@@ -236,7 +236,7 @@ export async function sendFrostBroadcastAutoBatch(): Promise<FrostBroadcastAutoB
 export async function frostBroadcastSentCount(): Promise<number> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { count, error } = await (supabaseAdmin as any)
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .select("id", { count: "exact", head: true })
     .eq("source", FROST_BROADCAST_SOURCE);
   if (error) throw new Error(error.message);

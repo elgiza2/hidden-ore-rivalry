@@ -3,61 +3,61 @@
 @source "../src";
 @custom-variant dark (&:is(.dark *));
 
-/* ZRO — night board game. Deep navy sky, glossy blue tiles,
-   dark glass controls, magenta roll button, lime energy. */
+/* Fero — healthy red. Deep warm charcoal, vivid healthy-red primary,
+   warm coral accents, compact scale. */
 :root {
-  --background: oklch(0.13 0.035 274);
-  --foreground: oklch(0.98 0.005 270);
-  --card: oklch(0.2 0.02 272);
-  --card-foreground: oklch(0.98 0.005 270);
-  --popover: oklch(0.2 0.02 272);
-  --popover-foreground: oklch(0.98 0.005 270);
-  --primary: oklch(0.63 0.27 334);
+  --background: oklch(0.13 0.035 22);
+  --foreground: oklch(0.98 0.005 22);
+  --card: oklch(0.2 0.02 22);
+  --card-foreground: oklch(0.98 0.005 22);
+  --popover: oklch(0.2 0.02 22);
+  --popover-foreground: oklch(0.98 0.005 22);
+  --primary: oklch(0.63 0.27 29);
   --primary-foreground: oklch(0.99 0 0);
-  --primary-glow: oklch(0.74 0.22 330);
-  --secondary: oklch(0.24 0.03 272);
-  --secondary-foreground: oklch(0.98 0.005 270);
-  --muted: oklch(0.24 0.03 272);
-  --muted-foreground: oklch(0.78 0.02 270);
-  --accent: oklch(0.86 0.17 92);
-  --accent-foreground: oklch(0.2 0.02 272);
+  --primary-glow: oklch(0.74 0.22 29);
+  --secondary: oklch(0.24 0.03 22);
+  --secondary-foreground: oklch(0.98 0.005 22);
+  --muted: oklch(0.24 0.03 22);
+  --muted-foreground: oklch(0.78 0.02 22);
+  --accent: oklch(0.86 0.17 45);
+  --accent-foreground: oklch(0.2 0.02 22);
   --destructive: oklch(0.64 0.23 25);
   --destructive-foreground: oklch(0.99 0 0);
   --border: oklch(1 0 0 / 0.12);
   --input: oklch(1 0 0 / 0.14);
-  --ring: oklch(0.63 0.27 334);
-  --radius: 1.25rem;
+  --ring: oklch(0.63 0.27 29);
+  --radius: 1rem;
 
   /* Game-specific */
   --energy: oklch(0.86 0.23 136);
   --success: oklch(0.72 0.2 150);
-  --invite: oklch(0.5 0.27 266);
-  --gradient-hero: linear-gradient(160deg, oklch(0.72 0.25 330) 0%, oklch(0.55 0.26 326) 100%);
-  --gradient-premium: linear-gradient(160deg, oklch(0.72 0.25 330) 0%, oklch(0.55 0.26 326) 100%);
+  --invite: oklch(0.5 0.27 21);
+  --gradient-hero: linear-gradient(160deg, oklch(0.72 0.25 29) 0%, oklch(0.55 0.26 28) 100%);
+  --gradient-premium: linear-gradient(160deg, oklch(0.72 0.25 29) 0%, oklch(0.55 0.26 28) 100%);
   --gradient-success: linear-gradient(180deg, oklch(0.76 0.21 148) 0%, oklch(0.6 0.2 150) 100%);
-  --gradient-invite: linear-gradient(180deg, oklch(0.56 0.27 266) 0%, oklch(0.44 0.28 266) 100%);
+  --gradient-invite: linear-gradient(180deg, oklch(0.56 0.27 21) 0%, oklch(0.44 0.28 21) 100%);
   --gradient-claimed: linear-gradient(160deg, oklch(0.36 0.07 175 / 0.9) 0%, oklch(0.24 0.04 220 / 0.9) 100%);
-  --ring-avatar: oklch(0.62 0.2 278);
-  --online: oklch(0.58 0.22 262);
-  --tile-top: oklch(0.43 0.28 266);
-  --tile-top-hi: oklch(0.5 0.27 266);
-  --tile-edge: oklch(0.6 0.22 266 / 0.85);
-  --tile-side: oklch(0.31 0.22 268);
+  --ring-avatar: oklch(0.62 0.2 23);
+  --online: oklch(0.58 0.22 21);
+  --tile-top: oklch(0.43 0.28 21);
+  --tile-top-hi: oklch(0.5 0.27 21);
+  --tile-edge: oklch(0.6 0.22 21 / 0.85);
+  --tile-side: oklch(0.31 0.22 21);
   --tile-special-top: oklch(0.66 0.19 150);
   --tile-special-hi: oklch(0.72 0.18 148);
   --tile-special-edge: oklch(0.8 0.15 148 / 0.9);
   --tile-special-side: oklch(0.45 0.15 152);
-  --surface: oklch(0.17 0.012 272 / 0.78);
-  --surface-strong: oklch(0.12 0.01 272 / 0.88);
+  --surface: oklch(0.17 0.012 22 / 0.78);
+  --surface-strong: oklch(0.12 0.01 22 / 0.88);
   --surface-border: oklch(1 0 0 / 0.14);
   --surface-sheen: oklch(1 0 0 / 0.1);
 
-  --gradient-sky: radial-gradient(120% 60% at 50% 0%, oklch(0.1 0.02 274) 0%, transparent 60%),
-    linear-gradient(180deg, oklch(0.09 0.02 274) 0%, oklch(0.2 0.14 270) 38%, oklch(0.24 0.2 267) 70%, oklch(0.2 0.17 268) 100%);
-  --gradient-roll: linear-gradient(180deg, oklch(0.72 0.25 330) 0%, oklch(0.6 0.28 334) 55%, oklch(0.52 0.27 336) 100%);
-  --shadow-roll: 0 10px 30px -8px oklch(0.63 0.27 334 / 0.65), inset 0 2px 0 oklch(1 0 0 / 0.35), inset 0 -3px 0 oklch(0.4 0.2 336 / 0.6);
+  --gradient-sky: radial-gradient(120% 60% at 50% 0%, oklch(0.1 0.02 22) 0%, transparent 60%),
+    linear-gradient(180deg, oklch(0.09 0.02 22) 0%, oklch(0.2 0.14 22) 38%, oklch(0.24 0.2 21) 70%, oklch(0.2 0.17 21) 100%);
+  --gradient-roll: linear-gradient(180deg, oklch(0.72 0.25 29) 0%, oklch(0.6 0.28 29) 55%, oklch(0.52 0.27 30) 100%);
+  --shadow-roll: 0 10px 30px -8px oklch(0.63 0.27 29 / 0.65), inset 0 2px 0 oklch(1 0 0 / 0.35), inset 0 -3px 0 oklch(0.4 0.2 30 / 0.6);
   --shadow-surface: 0 12px 30px -14px oklch(0 0 0 / 0.8), inset 0 1px 0 var(--surface-sheen);
-  --shadow-tile: drop-shadow(0 10px 10px oklch(0.08 0.08 270 / 0.55));
+  --shadow-tile: drop-shadow(0 10px 10px oklch(0.08 0.08 22 / 0.55));
 
   --font-display: "Baloo Bhaijaan 2", "Rubik", system-ui, sans-serif;
   --font-body: "Rubik", system-ui, sans-serif;
@@ -114,6 +114,8 @@
   }
   html {
     background: var(--background);
+    /* Compact UI scale: Hamza said the screen was far too big. */
+    font-size: 87.5%;
   }
   body {
     margin: 0;
@@ -170,14 +172,14 @@
   background: var(--gradient-roll);
   color: var(--primary-foreground);
   box-shadow: var(--shadow-roll);
-  border: 2px solid oklch(0.82 0.18 330 / 0.9);
+  border: 2px solid oklch(0.82 0.18 29 / 0.9);
   transition: transform 0.18s cubic-bezier(0.3, 1.4, 0.5, 1), filter 0.2s ease;
   &:active { transform: scale(0.95); }
   &:disabled {
-    background: oklch(0.35 0.01 272);
-    border-color: oklch(0.45 0.01 272);
+    background: oklch(0.35 0.01 22);
+    border-color: oklch(0.45 0.01 22);
     box-shadow: none;
-    color: oklch(0.6 0.01 272);
+    color: oklch(0.6 0.01 22);
   }
 }
 
@@ -241,14 +243,14 @@
   grid-template-columns: repeat(3, 1fr);
   grid-template-rows: repeat(3, 1fr);
   border-radius: 14px;
-  background: linear-gradient(150deg, oklch(0.99 0.008 270) 0%, oklch(0.92 0.02 270) 55%, oklch(0.83 0.03 270) 100%);
-  box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.55), inset 0 -7px 14px oklch(0.62 0.06 270 / 0.35);
+  background: linear-gradient(150deg, oklch(0.99 0.008 22) 0%, oklch(0.92 0.02 22) 55%, oklch(0.83 0.03 22) 100%);
+  box-shadow: inset 0 0 0 1.5px oklch(1 0 0 / 0.55), inset 0 -7px 14px oklch(0.62 0.06 22 / 0.35);
 }
 @utility dice-pip {
   width: 9px;
   height: 9px;
   border-radius: 9999px;
-  background: radial-gradient(circle at 35% 30%, oklch(0.4 0.2 274), oklch(0.16 0.12 274));
+  background: radial-gradient(circle at 35% 30%, oklch(0.4 0.2 22), oklch(0.16 0.12 22));
   box-shadow: 0 1px 1px oklch(1 0 0 / 0.45);
 }
 

@@ -8,7 +8,7 @@
 // so a normal payout is: 1 balance call + 1 seqno call + 1 broadcast.
 import { Address, SendMode, WalletContractV4, WalletContractV5R1, beginCell, external, internal, storeMessage, toNano } from "@ton/ton";
 import { derivePayoutKey } from "./payout-key";
-import { PAYOUT_FEE_GRAM } from "./hor-economy";
+import { PAYOUT_FEE_GRAM } from "./boo-economy";
 import { chainBalance, chainEvents, chainResolvePayoutTx, chainSendBoc, chainSeqno, chainWalletState, sleep } from "./ton-chain";
 
 export type PayoutVersion = "v4" | "v5";
@@ -30,7 +30,7 @@ export function buildPayoutExternal(args: {
   seqno: number; deployed: boolean; address: string; amountGram: number; comment?: string;
 }) {
   const wallet = makeWallet(args.version, args.publicKey);
-  const message = internal({ to: args.address, value: args.amountGram.toFixed(9), bounce: false, body: args.comment ?? "Bo payout" });
+  const message = internal({ to: args.address, value: args.amountGram.toFixed(9), bounce: false, body: args.comment ?? "Fero payout" });
   const transfer = args.version === "v5"
     ? (wallet as WalletContractV5R1).createTransfer({ seqno: args.seqno, secretKey: args.secretKey, sendMode: SendMode.PAY_GAS_SEPARATELY, messages: [message] })
     : (wallet as WalletContractV4).createTransfer({ seqno: args.seqno, secretKey: args.secretKey, messages: [message] });
@@ -67,7 +67,7 @@ export async function payoutWalletInfo() {
     hash (hex) so the wallet history can link to tonviewer. Throws when the
     secret is missing/invalid, the payout wallet is underfunded, or the send
     cannot be confirmed. */
-export async function sendGramPayout(address: string, amountGram: number, comment = "Bo payout"): Promise<string> {
+export async function sendGramPayout(address: string, amountGram: number, comment = "Fero payout"): Promise<string> {
   const words = (process.env["PAYOUT_WALLET_MNEMONIC"] ?? "").trim().split(/\s+/).filter(Boolean);
   const key = await derivePayoutKey(words);
   const needed = toNano(amountGram.toFixed(9)) + toNano(String(PAYOUT_FEE_GRAM));
@@ -94,15 +94,6 @@ export async function sendGramPayout(address: string, amountGram: number, commen
   // previous attempt actually broadcast (but timed out / crashed before
   // marking paid), its transfer is already on-chain — return it instead
   // of sending again.
-  if (comment !== "Bo payout") {
-    try {
-      const destRaw0 = Address.parse(address).toRawString();
-      const nano0 = Number(toNano(amountGram.toFixed(9)));
-      const { matchPayoutEvent } = await import("./ton-chain");
-      const existing = matchPayoutEvent(await chainEvents(from, 100), new Set(), destRaw0, nano0, comment);
-      if (existing) return existing;
-    } catch { /* lookup is best-effort; claim/seqno guards still apply */ }
-  }
   // Real deployed state + seqno (never a guessed 0): StateInit goes on
   // only when undeployed, seqno must match the contract exactly.
   const { deployed, seqno } = await chainWalletState(from);
@@ -112,19 +103,13 @@ export async function sendGramPayout(address: string, amountGram: number, commen
   });
   // Snapshot event ids BEFORE broadcast so resolution only matches the
   // new transaction (same amount/recipient repeats are common).
+  // Unique per-withdrawal comment makes seen-event snapshot unnecessary;
+  // skipping it saves Worker subrequests for the channel proof post.
   const seenEvents = new Set<string>();
-  try { for (const e of await chainEvents(from, 10)) seenEvents.add(e.event_id); } catch { /* best effort */ }
   await chainSendBoc(bocBase64);
   const destRaw = Address.parse(address).toRawString();
   const destFriendly = Address.parse(address).toString();
   const nano = Number(toNano(amountGram.toFixed(9)));
-  // Wait for seqno to move (real send), then resolve the REAL tx hash.
-  // transfer.hash() is the signed body cell hash — tonviewer 404s it and
-  // wallet-history links broke (2026-12-15); never store it as tx_hash.
-  for (let i = 0; i < 10; i++) {
-    await sleep(1200);
-    try { if ((await chainSeqno(from)) > seqno) break; } catch { /* keep waiting */ }
-  }
   const tx = await chainResolvePayoutTx(from, destRaw, destFriendly, nano, seenEvents, comment);
   if (tx) return tx;
   // Broadcast accepted but indexing lagged past the poll window. Still

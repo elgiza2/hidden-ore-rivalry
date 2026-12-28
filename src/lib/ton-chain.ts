@@ -9,18 +9,36 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Backoff for retry `attempt` (0-based): 0.6s, 1.2s, 2.4s, 4.8s… + jitter. */
 export function backoffMs(attempt: number, retryAfterSec?: number | null, rand = Math.random): number {
-  if (retryAfterSec && retryAfterSec > 0) return Math.min(retryAfterSec * 1000, 2_000);
-  return Math.min(400 * 2 ** attempt, 1_500) + Math.floor(rand() * 200);
+  if (retryAfterSec && retryAfterSec > 0) return Math.min(retryAfterSec * 1000, 20_000);
+  return Math.min(2_000 * 2 ** attempt, 16_000) + Math.floor(rand() * 500);
 }
 
 type FetchFn = typeof fetch;
 
+// Keyless tonapi/toncenter anonymous tiers 429 on bursts (Worker egress,
+// 2026-12-24: every payout call rate-limited). Serialize chain calls with
+// a minimum spacing so a payout's ~6 calls stay under the anonymous cap
+// instead of hammering both providers into 429s.
+let chainQueue: Promise<unknown> = Promise.resolve();
+let lastChainCallAt = 0;
+const CHAIN_MIN_SPACING_MS = 2_500;
+function spaced<T>(fn: () => Promise<T>): Promise<T> {
+  const run = chainQueue.then(async () => {
+    const wait = lastChainCallAt + CHAIN_MIN_SPACING_MS - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastChainCallAt = Date.now();
+    return fn();
+  });
+  chainQueue = run.catch(() => undefined);
+  return run;
+}
+
 /** fetch with retry on 429/5xx/network errors. Returns the first non-retryable response. */
-export async function fetchRetry(url: string, init: RequestInit = {}, tries = 2, fetchFn: FetchFn = fetch): Promise<Response> {
+export async function fetchRetry(url: string, init: RequestInit = {}, tries = 3, fetchFn: FetchFn = fetch): Promise<Response> {
   let lastErr: unknown;
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetchFn(url, { ...init, signal: init.signal ?? AbortSignal.timeout(5_000) });
+      const r = await spaced(() => fetchFn(url, { ...init, signal: AbortSignal.timeout(8_000) }));
       if (r.status !== 429 && r.status < 500) return r;
       if (i === tries - 1) return r;
       const ra = Number(r.headers.get("retry-after"));
@@ -53,26 +71,41 @@ const tonapiHeaders = (): Record<string, string> =>
   tonapiKey() ? { Authorization: `Bearer ${tonapiKey()}` } : {};
 const toncenterKey = () => (toncenterApiKey() ? `&api_key=${toncenterApiKey()}` : "");
 
-async function tonapi(path: string, init: RequestInit = {}): Promise<any> {
-  const r = await fetchRetry(`https://tonapi.io${path}`, { ...init, headers: { ...(init.headers as object), ...tonapiHeaders() } });
+async function tonapi(path: string, init: RequestInit = {}, tries = 3): Promise<any> {
+  const r = await fetchRetry(`https://tonapi.io${path}`, { ...init, headers: { ...(init.headers as object), ...tonapiHeaders() } }, tries);
   if (!r.ok) throw new Error(`tonapi ${path} -> ${r.status}: ${(await r.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160)}`);
   return r.json();
 }
-async function toncenter(path: string, init: RequestInit = {}): Promise<any> {
+async function toncenter(path: string, init: RequestInit = {}, tries = 3): Promise<any> {
   const sep = path.includes("?") ? "" : "?";
-  const r = await fetchRetry(`https://toncenter.com/api/v2/${path}${sep}${toncenterKey()}`, init);
+  const r = await fetchRetry(`https://toncenter.com/api/v2/${path}${sep}${toncenterKey()}`, init, tries);
   if (!r.ok) throw new Error(`toncenter ${path} -> ${r.status}`);
   const j = await r.json();
   if (j?.ok === false) throw new Error(`toncenter ${path}: ${j.error ?? "error"}`);
   return j.result;
 }
 
-/** Balance in nanoGRAM. One tonapi call; toncenter only if tonapi is down. */
+// Toncenter v3 reads: separate rate-limit bucket from v2/tonapi, keyless
+// works (verified 2026-12-24). Worker egress is a shared IP, so the
+// anonymous v2 + tonapi tiers 429/spend out while v3 still answers —
+// payouts must not sit pending on that alone (no TONCENTER_API_KEY in
+// the Worker yet).
+async function toncenterV3(path: string, init: RequestInit = {}): Promise<any> {
+  const key = toncenterApiKey();
+  const r = await fetchRetry(`https://toncenter.com/api/v3/${path}`, {
+    ...init,
+    headers: { ...(init.headers as object), ...(key ? { "X-API-Key": key } : {}) },
+  }, 3);
+  if (!r.ok) throw new Error(`toncenter-v3 ${path} -> ${r.status}`);
+  return r.json();
+}
+
+/** Balance in nanoGRAM: toncenter v2, then v3, then tonapi. */
 export async function chainBalance(address: string): Promise<bigint> {
   const viaToncenter = async () => BigInt(await toncenter(`getAddressBalance?address=${encodeURIComponent(address)}`));
+  const viaV3 = async () => BigInt((await toncenterV3(`account?address=${encodeURIComponent(address)}`)).balance ?? 0);
   const viaTonapi = async () => BigInt((await tonapi(`/v2/accounts/${encodeURIComponent(address)}`)).balance ?? 0);
-  const [first, second] = toncenterApiKey() ? [viaToncenter, viaTonapi] : [viaTonapi, viaToncenter];
-  try { return await first(); } catch { return second(); }
+  return viaV3();
 }
 
 /** Wallet deployed state + seqno. NEVER guesses seqno 0 for a deployed
@@ -98,6 +131,25 @@ export async function chainWalletState(address: string): Promise<{ deployed: boo
     if (!Number.isFinite(seqno) || seqno < 0) throw new Error(`toncenter seqno: bad value ${v}`);
     return { deployed: true, seqno };
   };
+  const viaV3 = async () => {
+    // One call first: a successful seqno getter proves deployed+active.
+    // Only on failure do we spend a second call checking undeployed.
+    const j = await toncenterV3("runGetMethod", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address, method: "seqno", stack: [] }),
+    });
+    if (j?.exit_code != null && j.exit_code !== 0) throw new Error(`toncenter-v3 seqno exit_code ${j.exit_code}`);
+    const v = j?.stack?.[0]?.value;
+    if (v == null) throw new Error("toncenter-v3 seqno: empty stack");
+    const seqno = typeof v === "number" ? v : parseInt(String(v), String(v).startsWith("0x") || String(v).startsWith("-0x") ? 16 : 10);
+    if (!Number.isFinite(seqno) || seqno < 0) throw new Error(`toncenter-v3 seqno: bad value ${v}`);
+    return { deployed: true, seqno };
+  };
+  const viaV3Undeployed = async () => {
+    const acct = await toncenterV3(`account?address=${encodeURIComponent(address)}`);
+    if (acct?.status !== "active") return { deployed: false, seqno: 0 };
+    throw new Error("toncenter-v3 account active but seqno unreadable");
+  };
   const viaTonapi = async () => {
     const acct = await tonapi(`/v2/accounts/${encodeURIComponent(address)}`);
     if (acct?.status !== "active") return { deployed: false, seqno: 0 };
@@ -105,10 +157,9 @@ export async function chainWalletState(address: string): Promise<{ deployed: boo
     if (!Number.isFinite(seqno)) throw new Error("tonapi seqno: bad value");
     return { deployed: true, seqno };
   };
-  const [first, second] = toncenterApiKey() ? [viaToncenter, viaTonapi] : [viaTonapi, viaToncenter];
-  try { return await first(); }
+  try { return await viaV3(); }
   catch (e) {
-    try { return await second(); }
+    try { return await viaV3Undeployed(); }
     catch { throw new Error(`cannot read payout wallet seqno/state: ${e instanceof Error ? e.message : e}`); }
   }
 }
@@ -126,8 +177,8 @@ export async function chainSendBoc(bocBase64: string): Promise<void> {
   const post = async (name: string, url: string, body: unknown, headers: Record<string, string> = {}) => {
     const r = await fetchRetry(url, {
       method: "POST", headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(4_000),
-    }, 1); // single attempt per provider — fall through fast
+      body: JSON.stringify(body),
+    }, 3); // same signed BoC: retrying a 429 broadcast is safe (seqno)
     const text = await r.text().catch(() => "");
     let j: any = {};
     try { j = JSON.parse(text); } catch { /* keep raw text */ }
@@ -144,26 +195,10 @@ export async function chainSendBoc(bocBase64: string): Promise<void> {
     ["toncenter-v2", () => post("toncenter-v2", `https://toncenter.com/api/v2/sendBoc${toncenterKey() ? `?${toncenterKey().slice(1)}` : ""}`, { boc: bocBase64 })],
     ["toncenter-v3", () => post("toncenter-v3", "https://toncenter.com/api/v3/message", { boc: bocBase64 },
       toncenterApiKey() ? { "X-API-Key": toncenterApiKey()! } : {})],
-    ["tonapi", () => post("tonapi", "https://tonapi.io/v2/blockchain/message", { boc: bocBase64 }, tonapiHeaders())],
-    ["tonhub-v4", () => post("tonhub-v4", "https://mainnet-v4.tonhubapi.com/send", { boc: bocBase64 })],
-    ["orbs", async () => {
-      const r = await fetchRetry("https://ton.access.orbs.network/mngr/nodes?proto=toncenter-api-v2&network=mainnet", { signal: AbortSignal.timeout(4_000) }, 1);
-      if (!r.ok) throw new Error(`orbs nodes -> ${r.status}`);
-      const nodes = await r.json().catch(() => []);
-      const list = (Array.isArray(nodes) ? nodes : nodes?.nodes ?? []) as any[];
-      if (!list.length) throw new Error("orbs: no nodes");
-      const node = list[Math.floor(Math.random() * list.length)];
-      const id = node?.nodeId ?? node?.id ?? node;
-      await post("orbs", `https://ton.access.orbs.network/${id}/1/mainnet/toncenter-api-v2/sendBoc`, { boc: bocBase64 });
-    }],
-    ["dton", () => post("dton", "https://dton.io/graphql", {
-      query: "mutation($boc: String!) { send_message(message: $boc) }",
-      variables: { boc: bocBase64 },
-    })],
   ];
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + 90_000;
   for (const [name, fn] of attempts) {
-    if (Date.now() > deadline) { errors.push("deadline 15s"); break; }
+    if (Date.now() > deadline) { errors.push("deadline 90s"); break; }
     try { await fn(); return; }
     catch (e) { errors.push(`${name}: ${e instanceof Error ? e.message : e}`); }
   }
@@ -205,7 +240,7 @@ export async function chainPaidWithMemo(address: string, memo: string, minNano: 
 
 /** Pure matcher: newest event NOT in `seen` carrying a TonTransfer of
     exactly `nano` to `destRaw` with our payout comment. Exported for tests. */
-export function matchPayoutEvent(events: ChainEvent[], seen: Set<string>, destRaw: string, nano: number, comment = "Bo payout"): string | null {
+export function matchPayoutEvent(events: ChainEvent[], seen: Set<string>, destRaw: string, nano: number, comment = "Fero payout"): string | null {
   const hit = events.find((e) => !seen.has(e.event_id) && (e.actions ?? []).some((a) =>
     a.type === "TonTransfer" && a.TonTransfer?.recipient?.address === destRaw &&
     Number(a.TonTransfer?.amount ?? 0) === nano && a.TonTransfer?.comment?.trim() === comment));
@@ -219,23 +254,24 @@ export const b64HashToHex = (b64: string) => Buffer.from(b64, "base64").toString
     The signed transfer-cell hash is NOT a tx/message hash — tonviewer
     404s it (verified live 2026-12-15). Poll tonapi events (excluding ids
     seen before broadcast) and toncenter transactions until indexed. */
-export async function chainResolvePayoutTx(from: string, destRaw: string, destFriendly: string, nano: number, seen: Set<string>, comment = "Bo payout"): Promise<string | null> {
-  for (let i = 0; i < 16; i++) {
-    await sleep(1500);
-    try {
-      const hit = matchPayoutEvent(await chainEvents(from, 10), seen, destRaw, nano, comment);
-      if (hit) return hit;
-    } catch { /* try toncenter below */ }
-    try {
-      const txs = await toncenter(`getTransactions?address=${encodeURIComponent(from)}&limit=10&archival=true`);
-      const hit = (txs ?? []).find((t: any) => (t.out_msgs ?? []).some((m: any) =>
-        Number(m.value ?? 0) === nano && m.message?.trim() === comment &&
-        (m.destination === destFriendly || m.destination === destRaw)));
-      // Only accept txs newer than the snapshot window: caller passes seen
-      // event ids; toncenter has no ids, so require utime within 3 min.
-      if (hit?.transaction_id?.hash && Date.now() / 1000 - Number(hit.utime ?? 0) < 180)
-        return b64HashToHex(hit.transaction_id.hash);
-    } catch { /* keep polling */ }
+export async function chainResolvePayoutTx(from: string, destRaw: string, destFriendly: string, nano: number, seen: Set<string>, comment = "Fero payout"): Promise<string | null> {
+  for (let i = 0; i < 6; i++) {
+    await sleep(3000);
+    if (true) {
+      try {
+        const txs = await toncenter(`getTransactions?address=${encodeURIComponent(from)}&limit=10&archival=true`);
+        const hit = (txs ?? []).find((t: any) => (t.out_msgs ?? []).some((m: any) =>
+          Number(m.value ?? 0) === nano && m.message?.trim() === comment &&
+          (m.destination === destFriendly || m.destination === destRaw)));
+        if (hit?.transaction_id?.hash && Date.now() / 1000 - Number(hit.utime ?? 0) < 600)
+          return b64HashToHex(hit.transaction_id.hash);
+      } catch { /* keep polling */ }
+    } else {
+      try {
+        const hit = matchPayoutEvent(await chainEvents(from, 10), seen, destRaw, nano, comment);
+        if (hit) return hit;
+      } catch { /* keep polling */ }
+    }
   }
   return null;
 }

@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Server, Trophy, Tv } from "lucide-react";
+import { Server, Trophy, Crown } from "lucide-react";
 import { toast } from "@/lib/notify";
 import ZroPage from "./ZroPage";
-import CrossPromo from "./CrossPromo";
-import { act, initData, showAd, useZro } from "@/hooks/use-zro";
+import { act, initData, useZro } from "@/hooks/use-zro";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_ENTRY_PRICE_GRAM, MINER_PASS_REF, MINER_PASS_STORAGE_BONUS_HOURS, effectiveStorageHours, serverTier } from "@/lib/hor-economy";
-import { zroAd, zroMiningClaim, zroPayConfirm } from "@/lib/zro.functions";
+import { MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_ENTRY_PRICE_GRAM, MINER_PASS_REF, MINER_PASS_STORAGE_BONUS_HOURS, PACKS, packsActive, effectiveStorageHours, serverTier } from "@/lib/boo-economy";
+import { zroMiningClaim, zroPayConfirm } from "@/lib/zro.functions";
 import { usePay } from "@/hooks/use-pay";
 
 /** A paid-but-unconfirmed Miner Pass memo survives reloads so the grant
@@ -61,14 +60,9 @@ export default function MinePage() {
     if (r) { set(r.me); toast(`جمعت ${r.mined} GRAM من التعدين`); }
     setBusy(false);
   };
-  const watch = async () => {
-    setBusy(true);
-    const ad = await showAd();
-    if (ad) {
-      const m = await act(() => zroAd({ data: { initData: initData(), purpose: "credit", clicked: ad.clicked } }));
-      if (m) { set(m); toast(m.milestone ? `كملت ${AD_MILESTONE_ADS} إعلان وخدت ${AD_MILESTONE_GRAM} GRAM` : "اتحسب الإعلان"); }
-    }
-    setBusy(false);
+  const startMining = async () => {
+    const ok = await payer.pay("V", 0.05, "start");
+    if (ok) toast("بدأ التعدين");
   };
 
   return (
@@ -80,6 +74,16 @@ export default function MinePage() {
           {formatGram(me?.gram ?? 0)} <span className="text-2xl text-accent">GRAM</span>
         </p>
       </div>
+
+      {!me?.verified && (
+        <div className="surface flex flex-col gap-3 rounded-[24px] p-5 text-center">
+          <p className="font-display text-base font-extrabold">Start Mining · 0.05 GRAM</p>
+          <p className="text-xs text-muted-foreground">رسوم بدء التعدين مرة واحدة بس 0.05 GRAM، والتعدين مش هيبدأ قبل الدفع</p>
+          <button type="button" disabled={busy || payer.busy} onClick={startMining} className="btn-glossy btn-accent pressable flex h-14 items-center justify-center rounded-full font-display text-lg font-extrabold disabled:opacity-60">
+            ادفع 0.05 GRAM وابدأ التعدين
+          </button>
+        </div>
+      )}
 
       <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
         <div className="flex items-center gap-3">
@@ -122,7 +126,7 @@ export default function MinePage() {
 
         <button
           type="button"
-          disabled={busy || pending <= 0}
+          disabled={busy || pending <= 0 || !me?.verified}
           onClick={claim}
           className="btn-glossy btn-accent pressable flex h-14 items-center justify-center rounded-full font-display text-lg font-extrabold disabled:opacity-60"
         >
@@ -130,34 +134,50 @@ export default function MinePage() {
         </button>
       </div>
 
-      <button type="button" disabled={busy} onClick={watch} className="surface pressable flex items-center gap-3 rounded-[24px] p-4 disabled:opacity-60">
-        <Tv className="h-8 w-8 shrink-0 text-accent" />
-        <div className="flex-1 text-start">
-          <p className="font-display text-sm font-bold">شاهد إعلان واضغط عليه</p>
-          <p className="text-xs text-muted-foreground">إعلانات مضغوطة بس، وتتكرر بلا حدود</p>
-        </div>
-      </button>
 
-      <div className="surface flex flex-col gap-2 rounded-[24px] p-4">
-        <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 font-display text-sm font-extrabold">شاهد {AD_MILESTONE_ADS} إعلان وخد {AD_MILESTONE_GRAM} GRAM</p>
-          <span dir="ltr" className="surface-strong shrink-0 rounded-full px-2.5 py-1 font-display text-xs font-bold">{me?.adMilestone ?? 0}/{AD_MILESTONE_ADS}</span>
-        </div>
-        <div className="h-2 overflow-hidden rounded-full bg-foreground/10">
-          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${((me?.adMilestone ?? 0) / AD_MILESTONE_ADS) * 100}%` }} />
-        </div>
-        <p className="text-xs text-muted-foreground">إعلانات مضغوطة بس، وتتكرر بلا حدود</p>
-      </div>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="px-1 font-display text-xl font-extrabold">التخفيضات</h2>
+        <button type="button" disabled={busy || payer.busy} onClick={buyPass} className="surface pressable flex items-center gap-3 rounded-[24px] p-4 text-start disabled:opacity-60">
+          <Crown className="h-10 w-10 shrink-0 text-amber-400" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-base font-extrabold">Miner Pass — خصم 90٪ على أول مرة</span>
+            <span className="block text-xs text-muted-foreground">إطار ذهبي وتخزين أطول {MINER_PASS_STORAGE_BONUS_HOURS} ساعة لمدة {MINER_PASS_DAYS} يوم</span>
+          </span>
+          <span dir="ltr" className="shrink-0 text-end font-display font-extrabold">
+            {me?.minerPassEntryEligible ? <><s className="block text-xs text-muted-foreground">{MINER_PASS_PRICE_GRAM} GRAM</s><span className="text-accent">{MINER_PASS_ENTRY_PRICE_GRAM} GRAM</span></> : <>{MINER_PASS_PRICE_GRAM} GRAM</>}
+          </span>
+        </button>
+        {packsActive() && (
+          <Link to="/servers" className="bg-hero pressable flex flex-col gap-2 rounded-[24px] p-4">
+            <span className="font-display text-base font-extrabold">Fero Packs — 0.1 to 25 GRAM</span>
+            {PACKS.map((pack) => (
+              <span key={pack.id} className="flex items-center justify-between gap-3 text-sm">
+                <span>{pack.name}</span>
+                <span dir="ltr" className="font-bold">{pack.priceGram} GRAM → {pack.totalGram} GRAM / 30d</span>
+              </span>
+            ))}
+            <span className="text-xs">Tap to buy — once per account, terms on the servers page.</span>
+          </Link>
+        )}
+        <Link to="/servers" className="surface pressable flex items-center gap-3 rounded-[24px] p-4">
+          <Server className="h-10 w-10 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-base font-extrabold">خصومات السيرفرات</span>
+            <span className="block text-xs text-muted-foreground">شوف السيرفرات المخفضة المتاحة دلوقتي</span>
+          </span>
+          <span className="shrink-0 rounded-full border border-border px-3 py-1.5 font-display text-xs font-bold">شوف</span>
+        </Link>
+      </section>
 
       <Link to="/contests" className="bg-hero pressable flex items-center gap-3 rounded-[24px] p-4">
         <Trophy className="h-9 w-9 shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block font-display text-base font-extrabold">مسابقتين كل أسبوعين</span>
-          <span className="block text-xs">جوائز لحد 10,000 GRAM لأفضل الداعين وأكتر مشاهدين إعلانات</span>
+          <span className="block text-xs">جوائز لحد 10,000 GRAM لأفضل الداعين</span>
         </span>
       </Link>
 
-      <CrossPromo />
     </ZroPage>
   );
 }

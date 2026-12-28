@@ -1,5 +1,5 @@
 // One-time monthly prize photo post to @oraien on health tick.
-// Marker claimed before send in hor_profit_ledger unique memo: at-most-once.
+// Marker claimed before send in boo_profit_ledger unique memo: at-most-once.
 import { plainButton, tgButton } from "./tg-buttons";
 import { MONTHLY_PRIZE_BUTTON, MONTHLY_PRIZE_CAPTION, MONTHLY_PRIZE_CHAT, MONTHLY_PRIZE_IMAGE_URL, MONTHLY_PRIZE_MEMO, MONTHLY_PRIZE_SOURCE, MONTHLY_PRIZE_URL } from "./monthly-prize-post";
 
@@ -8,7 +8,7 @@ export async function sendMonthlyPrizePostTick() {
   if (!token) throw new Error("ZRO_BOT_TOKEN secret missing");
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const sb = supabaseAdmin as any;
-  const { data, error } = await sb.from("hor_profit_ledger")
+  const { data, error } = await sb.from("boo_profit_ledger")
     .upsert([{ source: MONTHLY_PRIZE_SOURCE, amount_gram: 0, tg_id: null, memo: MONTHLY_PRIZE_MEMO }], { onConflict: "memo", ignoreDuplicates: true })
     .select("id");
   if (error) throw new Error(`monthly prize dedupe failed, nothing sent: ${error.message}`);

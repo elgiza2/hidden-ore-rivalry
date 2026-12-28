@@ -40,15 +40,13 @@ describe("Frost tasks", () => {
 
 describe("Frost video broadcast copy", () => {
   it("is the exact fully bold caption, ending in a lone #p line", () => {
-    expect(FROST_VIDEO_URL).toBe("https://fero-mine.elgizastone.workers.dev/frost-sunrise-2026-12-27.webp");
+    expect(FROST_VIDEO_URL).toBe("https://gram-garden-quest.lovable.app/frost-promo.mp4");
     expect(FROST_CAPTION).toBe([
-      "<b>FROST</b>",
+      "<b>Frost is here</b>",
       "",
-      "<b>Mine with the sunrise.</b>",
-      "",
-      "<b>Start mining, collect often, and invite friends to grow together.</b>",
-      "",
-      "<b>The one-time 0.05 GRAM mining start fee applies if not already paid.</b>",
+      "<b>Meet the Frost robots.</b>",
+      "<b>Open the mini app, collect snowflakes,</b>",
+      "<b>and upgrade your robot team.</b>",
       "",
       "#p",
     ].join("\n"));
@@ -66,24 +64,24 @@ describe("Frost video broadcast copy", () => {
     expect(FROST_CAPTION).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 
-  it("single button reads Mine now (green) to Hamza's exact link", () => {
-    expect(FROST_BUTTON).toBe("[Mine now #g]");
-    expect(parseButtonDef(FROST_BUTTON)).toEqual({ text: "Mine now", style: "success" });
+  it("single button reads Open Frost (green) to Hamza's exact link", () => {
+    expect(FROST_BUTTON).toBe("[Open Frost #g]");
+    expect(parseButtonDef(FROST_BUTTON)).toEqual({ text: "Open Frost", style: "success" });
     expect(FROST_URL).toBe("https://t.me/Treoibot?startapp=home");
   });
 });
 
 describe("Frost broadcast dedupe", () => {
   it("fresh 2026-12-22 campaign id/source, distinct from the launch broadcast", () => {
-    expect(FROST_BROADCAST_ID).toBe("frost-sunrise-2026-12-27");
-    expect(FROST_BROADCAST_SOURCE).toBe("frost_sunrise_broadcast");
+    expect(FROST_BROADCAST_ID).toBe("frost-video-2026-12-22");
+    expect(FROST_BROADCAST_SOURCE).toBe("frost_video_broadcast");
     expect(FROST_BROADCAST_SOURCE).not.toBe("frost_broadcast");
-    expect(FROST_BROADCAST_DONE_SOURCE).toBe("frost_sunrise_broadcast_done");
-    expect(FROST_BROADCAST_DONE_MEMO).toBe("frost-sunrise-2026-12-27:done");
+    expect(FROST_BROADCAST_DONE_SOURCE).toBe("frost_video_broadcast_done");
+    expect(FROST_BROADCAST_DONE_MEMO).toBe("frost-video-2026-12-22:done");
   });
 
   it("memo is stable per user and distinct across users", () => {
-    expect(frostBroadcastMemo(42)).toBe("frost-sunrise-2026-12-27:42");
+    expect(frostBroadcastMemo(42)).toBe("frost-video-2026-12-22:42");
     expect(frostBroadcastMemo(42)).toBe(frostBroadcastMemo(42));
     expect(frostBroadcastMemo(42)).not.toBe(frostBroadcastMemo(43));
   });

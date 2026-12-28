@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drainPayoutRows, isUnderfundedPayoutError } from "./payout-retry-drain";
-import { isAutoSendWithdrawal } from "./hor-economy";
+import { isAutoSendWithdrawal } from "./boo-economy";
 
 const rows = [
   { id: "a", amount: 0.01 },

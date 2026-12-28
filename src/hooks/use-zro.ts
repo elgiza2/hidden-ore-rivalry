@@ -3,16 +3,38 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/notify";
 import { zroMe, type ZroMe } from "@/lib/zro.functions";
 
-/** Telegram's signed launch data; empty in a normal browser. */
-export const initData = (): string =>
-  typeof window === "undefined" ? "" : ((window as any).Telegram?.WebApp?.initData as string) ?? "";
+/** Telegram's signed launch data; empty in a normal browser (guest preview).
+ *  Falls back to tgWebAppData in the URL hash/query, which some Telegram
+ *  clients pass before the SDK script finishes loading. */
+export const initData = (): string => {
+  if (typeof window === "undefined") return "";
+  const sdk = (window as any).Telegram?.WebApp?.initData as string | undefined;
+  if (sdk) return sdk;
+  try {
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const query = new URLSearchParams(window.location.search);
+    return hash.get("tgWebAppData") || query.get("tgWebAppData") || "";
+  } catch { return ""; }
+};
+
+/** Wait briefly for the Telegram SDK so first load inside Telegram does not
+ *  race it and fall into guest mode. Resolves immediately in a browser. */
+export async function waitInitData(): Promise<string> {
+  for (let i = 0; i < 30; i++) {
+    const d = initData();
+    if (d) return d;
+    if (typeof window === "undefined" || !/tgWebApp/i.test(window.location.hash + window.location.search)) return "";
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  return initData();
+}
 
 export const ME_KEY = ["zro-me"] as const;
 
-/** The signed-in player's GRAM balance, mining server and ad state. */
+/** The signed-in player's GRAM balance, mining server. */
 export function useZro() {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ME_KEY, queryFn: () => zroMe({ data: { initData: initData() } }), staleTime: 30_000 });
+  const q = useQuery({ queryKey: ME_KEY, queryFn: async () => zroMe({ data: { initData: await waitInitData() } }), staleTime: 30_000 });
   const set = useCallback((m: ZroMe) => qc.setQueryData(ME_KEY, m), [qc]);
   return { me: q.data ?? null, set };
 }
@@ -27,10 +49,3 @@ export async function act<T>(fn: () => Promise<T>): Promise<T | null> {
   }
 }
 
-/** Shows a rewarded ad (AdsGram only). Resolves the click flag
-    only when the player tapped the ad itself; null when no reward is due. */
-export async function showAd(block?: string): Promise<{ clicked: boolean } | null> {
-  const { showRewardedAd } = await import("@/lib/ads");
-  try { return await showRewardedAd(block); }
-  catch (e) { toast(e instanceof Error ? e.message : "الإعلان مش جاهز، جرب كمان شوية"); return null; }
-}

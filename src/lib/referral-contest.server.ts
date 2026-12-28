@@ -1,13 +1,13 @@
-// Bo referral contest server logic (Hamza 2026-12-19). One 2-day window
+// Fero referral contest server logic (Hamza 2026-12-19). One 2-day window
 // from activation; top referrer by verified + active referrals wins
 // 100 GRAM, ties split equally (rules in referral-contest.ts).
 //
 // Activation + announcements: the existing post-publish health tick
 // (GET /api/public/zro/bot) calls sendReferralContestTick() on every hit.
-// The FIRST hit after bo-referral-contest.sql is applied and the build is
+// The FIRST hit after boo-referral-contest.sql is applied and the build is
 // published activates the contest (starts_at = that moment, ends_at =
 // +2 days), posts once to the community (@oraien) and broadcasts the
-// first batch of at most 100 Bo users, paced at <=25 msg/s; hitting the
+// first batch of at most 100 Fero users, paced at <=25 msg/s; hitting the
 // tick again sends the next batch. After the window ends, the tick
 // finalizes the winners, posts/broadcasts the result once, and notifies
 // the owner. Every post/message is deduped by a marker row claimed
@@ -21,7 +21,7 @@
 // fees; otherwise nothing is sent and the rows stay approved_unfunded.
 import { broadcastSend } from "./broadcast-send";
 import { plainButton, tgButton } from "./tg-buttons";
-import { PAYOUT_FEE_GRAM, REFERRAL_CONTEST_PRIZE_GRAM } from "./hor-economy";
+import { PAYOUT_FEE_GRAM, REFERRAL_CONTEST_PRIZE_GRAM } from "./boo-economy";
 import { OWNER_TG_IDS } from "./zro.functions";
 import {
   REFERRAL_CONTEST_AUTO_BATCH_SIZE,
@@ -79,7 +79,7 @@ const displayName = (u: Row | undefined): string =>
 /** Load the single contest row. missing=true when the SQL is not applied. */
 async function loadContest(sb: any): Promise<{ contest: Row | null; missing: boolean }> {
   const { data, error } = await sb
-    .from("hor_referral_contests").select("*").eq("contest_key", REFERRAL_CONTEST_KEY).maybeSingle();
+    .from("boo_referral_contests").select("*").eq("contest_key", REFERRAL_CONTEST_KEY).maybeSingle();
   if (error) return { contest: null, missing: true };
   return { contest: data ?? null, missing: false };
 }
@@ -88,7 +88,7 @@ async function loadContest(sb: any): Promise<{ contest: Row | null; missing: boo
  *  parallel tick a no-op), then read back whoever won the race. */
 async function activateContest(sb: any, nowMs: number): Promise<Row> {
   const startsAt = new Date(nowMs).toISOString();
-  const { error } = await sb.from("hor_referral_contests").upsert(
+  const { error } = await sb.from("boo_referral_contests").upsert(
     [{
       contest_key: REFERRAL_CONTEST_KEY,
       prize_gram: REFERRAL_CONTEST_PRIZE_GRAM,
@@ -110,12 +110,12 @@ async function activateContest(sb: any, nowMs: number): Promise<Row> {
  *  friendly/raw spelling still reads as shared. Falls back to a select
  *  without is_banned if that column is not migrated yet. */
 async function loadUsers(sb: any): Promise<ReferralContestUser[]> {
-  const cols = "tg_id,username,first_name,photo_url,ref_by,verified,verified_at,wallet_address,created_at,mining_from,ads_watched,last_ad_at";
+  const cols = "tg_id,username,first_name,photo_url,ref_by,verified,verified_at,wallet_address,created_at,mining_from";
   let rows: Row[];
   try {
-    rows = await fetchAll(() => sb.from("hor_users").select(`${cols},is_banned`).order("tg_id"));
+    rows = await fetchAll(() => sb.from("boo_users").select(`${cols},is_banned`).order("tg_id"));
   } catch {
-    rows = await fetchAll(() => sb.from("hor_users").select(cols).order("tg_id"));
+    rows = await fetchAll(() => sb.from("boo_users").select(cols).order("tg_id"));
   }
   let parse: ((a: string) => string) | null = null;
   try {
@@ -131,20 +131,18 @@ async function loadUsers(sb: any): Promise<ReferralContestUser[]> {
 }
 
 /** tg_ids with real in-window activity beyond paying verification:
- *  a clicked ad, a completed task, or another purchase (server, task
+ *  a completed task or another purchase (server, task
  *  listing, contest entry, Miner Pass). Mining claims are inferred in
  *  the pure rules from mining_from. */
 async function activityIds(sb: any, startsAt: string, endsAt: string): Promise<Set<number>> {
-  const [ads, tasks, pays] = await Promise.all([
-    fetchAll(() => sb.from("hor_ad_views").select("tg_id").eq("clicked", true)
+  const [tasks, pays] = await Promise.all([
+    fetchAll(() => sb.from("boo_task_claims").select("tg_id")
       .gte("created_at", startsAt).lt("created_at", endsAt).order("created_at")),
-    fetchAll(() => sb.from("hor_task_claims").select("tg_id")
-      .gte("created_at", startsAt).lt("created_at", endsAt).order("created_at")),
-    fetchAll(() => sb.from("hor_payments").select("tg_id").in("kind", ["S", "T", "C", "P"])
+    fetchAll(() => sb.from("boo_payments").select("tg_id").in("kind", ["S", "T", "C", "P"])
       .gt("amount", 0).gte("created_at", startsAt).lt("created_at", endsAt).order("created_at")),
   ]);
   const out = new Set<number>();
-  for (const r of [...ads, ...tasks, ...pays]) {
+  for (const r of [...tasks, ...pays]) {
     const id = Number(r.tg_id);
     if (id) out.add(id);
   }
@@ -163,7 +161,7 @@ async function boardWithUsers(sb: any, contest: Row) {
 
 async function loadWinners(sb: any, contestId: string): Promise<Row[]> {
   const { data, error } = await sb
-    .from("hor_referral_contest_winners").select("*").eq("contest_id", contestId).order("created_at");
+    .from("boo_referral_contest_winners").select("*").eq("contest_id", contestId).order("created_at");
   if (error) throw new Error(error.message);
   return data ?? [];
 }
@@ -177,7 +175,7 @@ async function finalizeIfEnded(sb: any, contest: Row, nowMs: number): Promise<Ro
   if (nowMs < new Date(contest.ends_at).getTime()) return contest;
   if (contest.status !== "open" && contest.status !== "closing") return contest;
   if (contest.status === "open") {
-    const { data: claimed } = await sb.from("hor_referral_contests")
+    const { data: claimed } = await sb.from("boo_referral_contests")
       .update({ status: "closing" }).eq("id", contest.id).eq("status", "open").select("id");
     if (!claimed?.length) {
       const { contest: fresh } = await loadContest(sb);
@@ -188,7 +186,7 @@ async function finalizeIfEnded(sb: any, contest: Row, nowMs: number): Promise<Ro
   const { byId, board } = await boardWithUsers(sb, contest);
   const winners = referralContestWinners(board, Number(contest.prize_gram));
   if (winners.length) {
-    const { error } = await sb.from("hor_referral_contest_winners").upsert(
+    const { error } = await sb.from("boo_referral_contest_winners").upsert(
       winners.map((w) => ({
         contest_id: contest.id,
         tg_id: w.tg,
@@ -202,7 +200,7 @@ async function finalizeIfEnded(sb: any, contest: Row, nowMs: number): Promise<Ro
     if (error) throw new Error(`referral contest winner store failed: ${error.message}`);
   }
   const finalStatus = winners.length ? "closed_pending_approval" : "closed_no_winner";
-  await sb.from("hor_referral_contests")
+  await sb.from("boo_referral_contests")
     .update({ status: finalStatus }).eq("id", contest.id).eq("status", "closing");
   const { contest: fresh } = await loadContest(sb);
   return fresh ?? { ...contest, status: finalStatus };
@@ -256,7 +254,7 @@ export async function referralContestState(tg: number) {
 
 /** Claim a dedupe marker; true only for the caller that newly inserted it. */
 async function claimMarker(sb: any, contestId: string, kind: string, memo: string, tgId: number | null): Promise<boolean> {
-  const { data, error } = await sb.from("hor_referral_contest_announcements")
+  const { data, error } = await sb.from("boo_referral_contest_announcements")
     .upsert([{ contest_id: contestId, kind, tg_id: tgId, memo }], { onConflict: "memo", ignoreDuplicates: true })
     .select("id");
   if (error) throw new Error(`referral contest announcement dedupe failed, nothing sent: ${error.message}`);
@@ -307,21 +305,21 @@ async function broadcastBatch(
   text: string, buttonDef: string,
 ): Promise<BroadcastResult> {
   const { data: doneRow, error: doneError } = await sb
-    .from("hor_referral_contest_announcements").select("id").eq("memo", doneMemo).maybeSingle();
+    .from("boo_referral_contest_announcements").select("id").eq("memo", doneMemo).maybeSingle();
   if (doneError) throw new Error(doneError.message);
   if (doneRow) return emptyBroadcast(true);
 
   const [allIds, markedIds] = await Promise.all([
-    fetchAll(() => sb.from("hor_users").select("tg_id").order("tg_id"))
+    fetchAll(() => sb.from("boo_users").select("tg_id").order("tg_id"))
       .then((rows) => rows.map((r) => Number(r.tg_id)).filter(Boolean)),
-    fetchAll(() => sb.from("hor_referral_contest_announcements").select("tg_id").eq("kind", kind).order("tg_id"))
+    fetchAll(() => sb.from("boo_referral_contest_announcements").select("tg_id").eq("kind", kind).order("tg_id"))
       .then((rows) => rows.map((r) => Number(r.tg_id)).filter(Boolean)),
   ]);
   const plan = referralContestBatchPlan(allIds, markedIds);
 
   let sent = 0, failed = 0, skippedAlreadySent = 0;
   if (plan.batch.length) {
-    const { data: inserted, error } = await sb.from("hor_referral_contest_announcements")
+    const { data: inserted, error } = await sb.from("boo_referral_contest_announcements")
       .upsert(
         plan.batch.map((tgId) => ({ contest_id: contest.id, kind, tg_id: tgId, memo: memoFor(tgId) })),
         { onConflict: "memo", ignoreDuplicates: true },
@@ -346,7 +344,7 @@ async function broadcastBatch(
   }
 
   if (plan.done && plan.total > 0) {
-    const { error } = await sb.from("hor_referral_contest_announcements").upsert(
+    const { error } = await sb.from("boo_referral_contest_announcements").upsert(
       [{ contest_id: contest.id, kind: `${kind}_done`, tg_id: null, memo: doneMemo }],
       { onConflict: "memo", ignoreDuplicates: true },
     );
@@ -387,7 +385,7 @@ async function notifyOwnerOnce(sb: any, token: string, contest: Row, winnerRows:
     if (r?.ok) ok = true;
   }
   if (!ok) {
-    await sb.from("hor_referral_contest_announcements").delete().eq("memo", referralContestOwnerNoticeMemo);
+    await sb.from("boo_referral_contest_announcements").delete().eq("memo", referralContestOwnerNoticeMemo);
   }
   return { sent: ok, alreadySent: false };
 }
@@ -491,7 +489,7 @@ export async function approveReferralContestPayout(contestId: string, ownerTg: n
   if (!OWNER_TG_IDS.includes(Number(ownerTg))) throw new Error("Owner only");
   const sb = await sbAdmin();
   const { data: contest, error } = await sb
-    .from("hor_referral_contests").select("*").eq("id", contestId).maybeSingle();
+    .from("boo_referral_contests").select("*").eq("id", contestId).maybeSingle();
   if (error) throw new Error(error.message);
   if (!contest) throw new Error("Referral contest not found");
   const winnerRows = await loadWinners(sb, contest.id);
@@ -504,7 +502,7 @@ export async function approveReferralContestPayout(contestId: string, ownerTg: n
   }
 
   // Refresh wallets at approval time (a winner may have linked one since close).
-  const { data: freshUsers } = await sb.from("hor_users").select("tg_id,username,first_name,wallet_address")
+  const { data: freshUsers } = await sb.from("boo_users").select("tg_id,username,first_name,wallet_address")
     .in("tg_id", unpaid.map((w) => Number(w.tg_id)));
   const freshById = new Map<number, Row>((freshUsers ?? []).map((u: Row) => [Number(u.tg_id), u] as [number, Row]));
   for (const w of unpaid) {
@@ -535,7 +533,7 @@ export async function approveReferralContestPayout(contestId: string, ownerTg: n
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
   for (const tg of plan.awaitingWallet) {
     const w = unpaid.find((x) => Number(x.tg_id) === tg)!;
-    await sb.from("hor_referral_contest_winners")
+    await sb.from("boo_referral_contest_winners")
       .update({ status: "awaiting_wallet", approved_by: ownerTg, approved_at: new Date().toISOString() })
       .eq("id", w.id).neq("status", "paid");
     if (token) {
@@ -543,14 +541,14 @@ export async function approveReferralContestPayout(contestId: string, ownerTg: n
         .catch(() => false);
       if (claimed) {
         const r = await sendTelegram(token, tg, referralContestWinnerWalletText(Number(w.amount_gram)), REFERRAL_CONTEST_RESULT_BUTTON, REFERRAL_CONTEST_URL);
-        if (!r.ok) await sb.from("hor_referral_contest_announcements").delete().eq("memo", referralContestWinnerWalletMemo(w.id));
+        if (!r.ok) await sb.from("boo_referral_contest_announcements").delete().eq("memo", referralContestWinnerWalletMemo(w.id));
       }
     }
   }
 
   if (!plan.canPay) {
     if (plan.payable.length) {
-      await sb.from("hor_referral_contest_winners")
+      await sb.from("boo_referral_contest_winners")
         .update({
           status: "approved_unfunded", payout_error: plan.reason,
           approved_by: ownerTg, approved_at: new Date().toISOString(),
@@ -571,12 +569,12 @@ export async function approveReferralContestPayout(contestId: string, ownerTg: n
     // Recover a stale processing claim (crashed send >15 min ago); the
     // unique transfer comment below prevents a double-pay on retry.
     if (w.status === "processing" && Date.now() - new Date(w.updated_at).getTime() > 900_000) {
-      await sb.from("hor_referral_contest_winners")
+      await sb.from("boo_referral_contest_winners")
         .update({ status: "approved_unfunded", payout_error: "recovered stale processing claim" })
         .eq("id", w.id).eq("status", "processing");
       w.status = "approved_unfunded";
     }
-    const { data: claimed } = await sb.from("hor_referral_contest_winners")
+    const { data: claimed } = await sb.from("boo_referral_contest_winners")
       .update({
         status: "processing", wallet_address: p.wallet, payout_error: null,
         approved_by: ownerTg, approved_at: new Date().toISOString(),
@@ -586,27 +584,26 @@ export async function approveReferralContestPayout(contestId: string, ownerTg: n
       .select("id");
     if (!claimed?.length) continue; // parallel approval owns this row
     try {
-      const txHash = await sendGramPayout(p.wallet, p.amountGram, `Bo referral contest ${String(contest.id).slice(0, 8)}-${p.tg}`);
-      await sb.from("hor_referral_contest_winners")
+      const txHash = await sendGramPayout(p.wallet, p.amountGram, `Fero referral contest ${String(contest.id).slice(0, 8)}-${p.tg}`);
+      await sb.from("boo_referral_contest_winners")
         .update({ status: "paid", tx_hash: txHash || null, paid_at: new Date().toISOString(), payout_error: null })
         .eq("id", w.id).eq("status", "processing");
       paid.push({ tg: p.tg, amountGram: p.amountGram, txHash });
-      // Public proof on the withdrawals channel (@bogramio), best-effort:
+      // Public proof on the withdrawals channel (@frostwith), best-effort:
       // a failed proof post never un-pays or blocks the prize.
       try {
         const { postToWithdrawalsChannel } = await import("./withdrawal-channel.server");
         const name = displayName(freshById.get(p.tg));
-        const proof = await postToWithdrawalsChannel(
-          ["<b>Referral contest prize paid</b>", "", `<b>${p.amountGram} GRAM</b>`, "", `Winner: ${name.replace(/[<>&]/g, "")}`].join("\n"),
-        );
+        const { withdrawalProofText } = await import("./withdrawal-proof");
+        const proof = await postToWithdrawalsChannel(withdrawalProofText(p.amountGram, name, txHash), txHash);
         if (!proof.ok) {
-          await sb.from("hor_referral_contest_winners")
+          await sb.from("boo_referral_contest_winners")
             .update({ payout_error: `proof post failed: ${proof.error}`.slice(0, 500) }).eq("id", w.id);
         }
       } catch { /* proof is best-effort */ }
     } catch (e) {
       failure = e instanceof Error ? e.message : String(e);
-      await sb.from("hor_referral_contest_winners")
+      await sb.from("boo_referral_contest_winners")
         .update({ status: "approved_unfunded", payout_error: failure.slice(0, 500) })
         .eq("id", w.id).eq("status", "processing");
       break; // funding/seqno trouble: stop, owner fixes and approves again
@@ -616,7 +613,7 @@ export async function approveReferralContestPayout(contestId: string, ownerTg: n
   const after = await loadWinners(sb, contest.id);
   const allPaid = after.every((w) => w.status === "paid");
   const status = allPaid ? "paid" : "approved";
-  await sb.from("hor_referral_contests").update({ status }).eq("id", contest.id);
+  await sb.from("boo_referral_contests").update({ status }).eq("id", contest.id);
   return {
     ok: !failure, status, paid, awaitingWallet: plan.awaitingWallet,
     underfunded: !!failure && /underfunded/i.test(failure), reason: failure,

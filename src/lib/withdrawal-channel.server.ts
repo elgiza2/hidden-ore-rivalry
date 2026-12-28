@@ -1,14 +1,14 @@
-// Withdrawals proof channel (@bogramio) posting + health. Server-only:
+// Withdrawals proof channel (@oraien) posting + health. Server-only:
 // uses ZRO_BOT_TOKEN from Lovable secrets, never returns it. Every failure
 // returns Telegram's exact description so admin/health can show why a
 // proof did not post (2026-12-15: posts silently never arrived — the old
 // code only console.error'd, invisible in production).
 import { plainButton } from "./tg-buttons";
-import { withdrawalProofMarkup } from "./withdrawal-proof";
+import { WITHDRAWAL_CHANNEL, WITHDRAWAL_IMAGE_URL, withdrawalProofMarkup } from "./withdrawal-proof";
 
-export const withdrawalsChannel = () => process.env["WITHDRAWALS_CHANNEL_ID"]?.trim() || "@bogramio";
+export const withdrawalsChannel = () => process.env["WITHDRAWALS_CHANNEL_ID"]?.trim() || WITHDRAWAL_CHANNEL;
 
-/** "@bogramio" / "bogramio" / "-100123…" / "https://t.me/bogramio" ->
+/** "@oraien" / "oraien" / "-100123…" / "https://t.me/oraien" ->
     chat_id Telegram accepts (username string or numeric id). */
 export function normalizeChannelId(raw: string): string | number {
   const v = raw.trim().replace(/^https?:\/\/t\.me\//i, "").replace(/\/$/, "");
@@ -33,15 +33,19 @@ async function tg(token: string, method: string, body: Record<string, unknown>):
 
 /** Post one proof message. Coloured (#g style) button first; if Telegram
     refuses the style field, retry once with a plain button. */
-export async function postToWithdrawalsChannel(text: string): Promise<{ ok: boolean; messageId?: number; error?: string }> {
-  const token = process.env["ZRO_BOT_TOKEN"];
+export async function postToWithdrawalsChannel(text: string, txHash = ""): Promise<{ ok: boolean; messageId?: number; error?: string }> {
+  const token = process.env["ZRO_BOT_TOKEN"] || process.env["BOT_TOKEN"] || process.env["FERO_BOT_TOKEN"];
   if (!token) return { ok: false, error: "ZRO_BOT_TOKEN secret missing" };
   const chat_id = normalizeChannelId(withdrawalsChannel());
-  const base = { chat_id, parse_mode: "HTML", text, link_preview_options: { is_disabled: true } };
-  const fancy = await tg(token, "sendMessage", { ...base, reply_markup: withdrawalProofMarkup() });
+  const base = { chat_id, parse_mode: "HTML", photo: WITHDRAWAL_IMAGE_URL, caption: text };
+  const fancy = await tg(token, "sendPhoto", { ...base, reply_markup: withdrawalProofMarkup(txHash) });
   if (fancy.ok) return { ok: true, messageId: fancy.result?.message_id };
-  const plain = withdrawalProofMarkup().inline_keyboard.map((row) => row.map(plainButton));
-  const retry = await tg(token, "sendMessage", { ...base, reply_markup: { inline_keyboard: plain } });
+  // Only a button/style refusal is safe to retry plain. Any other failure
+  // (network, subrequest limit, 429) may have actually posted — retrying
+  // would duplicate the proof; the marked row retries on the cron tick.
+  if (!/button|style|reply markup|inline/i.test(fancy.error ?? "")) return { ok: false, error: fancy.error };
+  const plain = withdrawalProofMarkup(txHash).inline_keyboard.map((row) => row.map(plainButton));
+  const retry = await tg(token, "sendPhoto", { ...base, reply_markup: { inline_keyboard: plain } });
   if (retry.ok) return { ok: true, messageId: retry.result?.message_id };
   return { ok: false, error: retry.error ?? fancy.error };
 }
@@ -50,7 +54,7 @@ export async function postToWithdrawalsChannel(text: string): Promise<{ ok: bool
     status "administrator"/"creator" + can_post_messages is required. */
 export async function withdrawalsChannelHealth() {
   const channel = withdrawalsChannel();
-  const token = process.env["ZRO_BOT_TOKEN"];
+  const token = process.env["ZRO_BOT_TOKEN"] || process.env["BOT_TOKEN"] || process.env["FERO_BOT_TOKEN"];
   if (!token) return { channel, ok: false, error: "ZRO_BOT_TOKEN secret missing" };
   const chat_id = normalizeChannelId(channel);
   const [me, chat] = await Promise.all([tg(token, "getMe", {}), tg(token, "getChat", { chat_id })]);

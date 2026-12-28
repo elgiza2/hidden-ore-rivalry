@@ -1,14 +1,14 @@
-// Bo Miner Pass announcement (Hamza 2026-12-19): one clean community post
-// to @oraien plus a one-time broadcast to every Bo user. Cosmetic/
+// Fero Miner Pass announcement (Hamza 2026-12-19): one clean community post
+// to @oraien plus a one-time broadcast to every Fero user. Cosmetic/
 // convenience only — gold mine frame + 24h longer storage for 30 days,
 // 1.75 GRAM from the wallet (GRAM only, no Stars, no ads). The mining
 // rate never changes and no withdrawable currency is granted; the copy
 // says so plainly. House style: spaced, bold, no emoji, no raw link and
 // no bot username in the text; the link lives only on the inline button.
-import { MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_STORAGE_BONUS_HOURS } from "./hor-economy";
+import { MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_STORAGE_BONUS_HOURS } from "./boo-economy";
 
 export const MINER_PASS_TEXT = [
-  "<b>Bo Miner Pass</b>",
+  "<b>Fero Miner Pass</b>",
   "",
   "A cleaner look for your mine,",
   "and more room to store what you mine.",
@@ -21,18 +21,18 @@ export const MINER_PASS_TEXT = [
   "",
   `<b>Only ${MINER_PASS_PRICE_GRAM} GRAM</b>`,
   "",
-  "Pay from your wallet in Bo.",
+  "Pay from your wallet in Fero.",
   "Your mining rate stays the same.",
   "",
   "Get it with the button below.",
 ].join("\n");
 
 export const MINER_PASS_BUTTON = "[Get Miner Pass #g]";
-export const MINER_PASS_URL = "https://t.me/Ceyominibot?startapp=home";
+export const MINER_PASS_URL = "https://t.me/Treoibot?startapp=home";
 export const MINER_PASS_COMMUNITY_CHAT = "@oraien";
 
 /** One-time announcement identity. Dedupe markers live in
- *  hor_profit_ledger (amount_gram 0, so pool/profit sums are untouched)
+ *  boo_profit_ledger (amount_gram 0, so pool/profit sums are untouched)
  *  with these memos — the ledger's unique memo constraint makes a second
  *  marker impossible, so neither the community post nor any user's
  *  broadcast can ever repeat, however many times the tick is hit. */

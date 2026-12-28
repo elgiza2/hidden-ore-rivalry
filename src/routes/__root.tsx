@@ -16,7 +16,6 @@ import { initialRoute, parseStartParam } from "@/lib/start-param";
 import { InlineNotices } from "@/lib/notify";
 import { startI18n } from "@/lib/i18n";
 import BottomNav from "@/components/zro/BottomNav";
-import AutoAds from "@/components/zro/AutoAds";
 import PrizePopup from "@/components/zro/PrizePopup";
 import BoEntryOffer from "@/components/zro/BoEntryOffer";
 
@@ -70,8 +69,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "viewport",
         content: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
       },
-      { name: "theme-color", content: "#0b0c1a" },
-      { title: "Bo" },
+      { name: "theme-color", content: "#1a0b0b" },
+      { title: "Fero" },
       { name: "description", content: "Mine GRAM with mining servers and withdraw to your wallet." },
     ],
     links: [
@@ -86,7 +85,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     scripts: [
       { src: "https://telegram.org/js/telegram-web-app.js" },
-      { src: "https://sad.adsgram.ai/js/sad.min.js", async: true },
     ],
   }),
   shellComponent: RootShell,
@@ -116,7 +114,6 @@ function RootComponent() {
       <InlineNotices />
       <TelegramChrome />
       <Outlet />
-      <AutoAds />
       <PrizePopup />
       <BoEntryOffer />
       <BottomNav />
@@ -134,7 +131,7 @@ function TelegramChrome() {
     const d = { data: { initData: initData() } };
     const pre = [
       ["zro-me", () => zroMe(d)], ["zro-tasks", () => zroTasks(d)], ["zro-invites", () => zroInvites(d)],
-      ["hor-contests", () => zroContests(d)],
+      ["boo-contests", () => zroContests(d)],
     ] as const;
     for (const [k, fn] of pre) qc.prefetchQuery({ queryKey: [k], queryFn: fn as () => Promise<unknown> });
     for (const r of ["/", "/servers", "/contests", "/rewards", "/wallet"]) router.preloadRoute({ to: r as any }).catch(() => {});

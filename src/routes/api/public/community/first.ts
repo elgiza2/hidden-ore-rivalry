@@ -8,7 +8,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { plainButton, tgButton } from "@/lib/tg-buttons";
 
 const CAPTION = [
-  "<b>Welcome to Bo</b>",
+  "<b>Welcome to Fero</b>",
   "Mine GRAM right inside Telegram: activate once with 0.05 GRAM, start your mining server, and collect every day.",
   "Start mining with the button below",
 ].join("\n");
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/api/public/community/first")({
         const token = process.env["ZRO_BOT_TOKEN"];
         if (!token) return Response.json({ ok: false, error: "ZRO_BOT_TOKEN secret missing" }, { status: 500 });
         const origin = new URL(request.url).origin;
-        const button = tgButton("[Start mining #p]", { url: "https://t.me/Ceyominibot?startapp=home" });
+        const button = tgButton("[Start mining #p]", { url: "https://t.me/Treoibot?startapp=home" });
         const send = async (markup: unknown) => {
           const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
             method: "POST", headers: { "Content-Type": "application/json" },

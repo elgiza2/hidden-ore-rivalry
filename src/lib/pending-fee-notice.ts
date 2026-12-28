@@ -1,10 +1,10 @@
-// Bo pending-withdrawal fee notice (Hamza 2026-12-19): a PRIVATE
+// Fero pending-withdrawal fee notice (Hamza 2026-12-19): a PRIVATE
 // Telegram message to every user with a pending GRAM withdrawal whose
 // 5 GRAM verification fee is not paid yet — pay the fee from your own
 // wallet first, then the withdrawal can be accepted/released. Private
 // only: no community post. House style: spaced, bold, no emoji, no raw
 // link and no bot username in the text; link only on the inline button.
-import { WITHDRAWAL_FEE_GRAM } from "./hor-economy";
+import { WITHDRAWAL_FEE_GRAM } from "./boo-economy";
 
 export const PENDING_FEE_TEXT = [
   "<b>Your withdrawal is pending</b>",
@@ -15,14 +15,14 @@ export const PENDING_FEE_TEXT = [
   "Your withdrawal is accepted",
   "only after the fee is paid.",
   "",
-  "Open Bo, go to Wallet,",
+  "Open Fero, go to Wallet,",
   "and tap Pay fee on your pending withdrawal.",
 ].join("\n");
 
-export const PENDING_FEE_BUTTON = "[Open Bo #g]";
-export const PENDING_FEE_URL = "https://t.me/Ceyominibot?startapp=home";
+export const PENDING_FEE_BUTTON = "[Open Fero #g]";
+export const PENDING_FEE_URL = "https://t.me/Treoibot?startapp=home";
 
-/** Notice identity. Dedupe markers live in hor_profit_ledger
+/** Notice identity. Dedupe markers live in boo_profit_ledger
  *  (amount_gram 0, so pool/profit sums are untouched), one marker PER
  *  WITHDRAWAL id — the ledger's unique memo makes a second marker for
  *  the same withdrawal impossible, so nobody is ever notified twice
@@ -102,7 +102,7 @@ export function pendingFeePlan(
   };
 }
 
-/** Auto-tick pacing, same as the other Bo announcements: at most 100
+/** Auto-tick pacing, same as the other Fero announcements: at most 100
  *  users per health-tick hit, sent in parallel groups of 10 with group
  *  starts at least 400ms apart (<=25 messages/second, under Telegram's
  *  ~30/second broadcast limit; the sender's 429 handling sits on top).

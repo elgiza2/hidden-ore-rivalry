@@ -30,7 +30,7 @@
 3. نصيب المستخدمين 50% من دخل الإعلانات المحسوب فعليًا، يوزع مهام مستويات + مسابقات، لا وعد ثابت قبل القياس.
 4. قياس أسبوع فعلي من داشبورد الشبكتين ثم تثبيت أرقام المهام.
 
-## Economics recalculation 2026-12-15 (Bo)
+## Economics recalculation 2026-12-15 (Boo)
 
 Pool rule: payouts hard-capped at 10% of profit minus fees/paid/reserved
 (pool gate). Balances can exceed the pool; withdrawals then queue — the

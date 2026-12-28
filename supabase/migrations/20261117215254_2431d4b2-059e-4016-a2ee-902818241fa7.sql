@@ -70,5 +70,5 @@ begin new.updated_at = now(); return new; end $$;
 create trigger zro_users_touch before update on public.zro_users for each row execute function public.zro_touch();
 
 insert into public.zro_tasks (title, url, chat_id, reward_energy, sort) values
- ('انضم لمجتمع ميكاسا', 'https://t.me/oraien', '@oraien', 10, 1),
+ ('انضم لمجتمع ميكاسا', 'https://t.me/boogramio', '@boogramio', 10, 1),
  ('انضم لتطبيق ميكاسا', 'https://t.me/Mixsaabot?startapp', null, 10, 2);

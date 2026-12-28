@@ -1,5 +1,5 @@
-// Private prize-3000 photo broadcast to every Bo user (Hamza
-// 2026-12-20): one sendPhoto inside @Ceyominibot per user, exact
+// Private prize-3000 photo broadcast to every Fero user (Hamza
+// 2026-12-20): one sendPhoto inside @Treoibot per user, exact
 // caption + one "Claim Your Gift" button. PRIVATE messages only —
 // no community/channel post, ever.
 //
@@ -11,7 +11,7 @@
 // tick becomes a permanent no-op.
 //
 // Idempotency (house pattern, like prize-reminder): per-user dedupe
-// markers in hor_profit_ledger (amount_gram 0, unique memo) are
+// markers in boo_profit_ledger (amount_gram 0, unique memo) are
 // claimed BEFORE sending (at-most-once); only newly-claimed users are
 // messaged, so parallel ticks split users instead of duplicating. A
 // marker-insert failure sends nothing (fail closed).
@@ -55,7 +55,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  *  claimed only, paced in groups (see prize-3000-broadcast.ts). */
 async function claimAndSend(sb: any, token: string, slice: number[]) {
   const { data: inserted, error } = await sb
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .upsert(
       slice.map((tgId) => ({
         source: PRIZE3000_SOURCE,
@@ -112,7 +112,7 @@ const emptyTick = (alreadyDone: boolean): Prize3000Tick => ({
   remaining: 0, done: alreadyDone, alreadyDone,
 });
 
-/** One prize-3000 tick: message the next batch of Bo users. Safe to
+/** One prize-3000 tick: message the next batch of Fero users. Safe to
  *  call on every health hit and in parallel. */
 export async function sendPrize3000Tick(): Promise<Prize3000Tick> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
@@ -121,13 +121,13 @@ export async function sendPrize3000Tick(): Promise<Prize3000Tick> {
   const sb = supabaseAdmin as any;
 
   const { data: doneRow, error: doneError } = await sb
-    .from("hor_profit_ledger").select("id").eq("memo", PRIZE3000_DONE_MEMO).maybeSingle();
+    .from("boo_profit_ledger").select("id").eq("memo", PRIZE3000_DONE_MEMO).maybeSingle();
   if (doneError) throw new Error(doneError.message);
   if (doneRow) return emptyTick(true);
 
   const [allIds, markedIds] = await Promise.all([
-    fetchAllTgIds(sb, "hor_users"),
-    fetchAllTgIds(sb, "hor_profit_ledger", PRIZE3000_SOURCE),
+    fetchAllTgIds(sb, "boo_users"),
+    fetchAllTgIds(sb, "boo_profit_ledger", PRIZE3000_SOURCE),
   ]);
   const plan = prize3000BatchPlan(allIds, markedIds, PRIZE3000_BATCH_SIZE);
 
@@ -140,7 +140,7 @@ export async function sendPrize3000Tick(): Promise<Prize3000Tick> {
   // message later joiners. Skipped with zero users so an
   // empty-database tick cannot seal it before anyone exists.
   if (plan.done && plan.total > 0) {
-    const { error } = await sb.from("hor_profit_ledger").upsert(
+    const { error } = await sb.from("boo_profit_ledger").upsert(
       [{ source: PRIZE3000_DONE_SOURCE, amount_gram: 0, tg_id: null, memo: PRIZE3000_DONE_MEMO }],
       { onConflict: "memo", ignoreDuplicates: true },
     );

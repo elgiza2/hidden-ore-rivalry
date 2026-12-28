@@ -1,12 +1,12 @@
 // Scheduler endpoint: closes ended biweekly contests, pays the top 10 and
 // opens the next cycle. Call hourly from pg_cron with the tick key:
-//   POST /api/public/contests/tick   header: x-tick-key: sha256("hor-contests-tick:" + ZRO_BOT_TOKEN)
+//   POST /api/public/contests/tick   header: x-tick-key: sha256("boo-contests-tick:" + ZRO_BOT_TOKEN)
 // The same tick also runs lazily when the contests page loads, so a missed
 // schedule never stalls a cycle. Idempotent.
 import { createFileRoute } from "@tanstack/react-router";
 
 async function tickKey(token: string) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`hor-contests-tick:${token}`));
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`boo-contests-tick:${token}`));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 

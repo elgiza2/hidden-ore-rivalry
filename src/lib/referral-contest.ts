@@ -1,4 +1,4 @@
-// Bo referral contest (Hamza 2026-12-19): pure rules + announcement copy,
+// Fero referral contest (Hamza 2026-12-19): pure rules + announcement copy,
 // shared by the leaderboard UI and the server. One 2-day window from
 // activation; the top referrer by verified + active referrals inside the
 // window wins 100 GRAM; a tie at the top splits the prize equally.
@@ -18,13 +18,13 @@
 //
 // The prize is an OWNER-FUNDED liability, never pool money, and it is
 // never auto-paid: see referral-contest.server.ts for the approval flow.
-import { REFERRAL_CONTEST_PRIZE_GRAM, REFERRAL_CONTEST_WINDOW_MS, round } from "./hor-economy";
+import { REFERRAL_CONTEST_PRIZE_GRAM, REFERRAL_CONTEST_WINDOW_MS, round } from "./boo-economy";
 
-export const REFERRAL_CONTEST_KEY = "bo-referral-contest-100-v1";
+export const REFERRAL_CONTEST_KEY = "boo-referral-contest-100-v1";
 export const REFERRAL_CONTEST_COMMUNITY_CHAT = "@oraien";
 export const REFERRAL_CONTEST_BUTTON = "[Invite friends #g]";
-export const REFERRAL_CONTEST_RESULT_BUTTON = "[Open Bo #g]";
-export const REFERRAL_CONTEST_URL = "https://t.me/Ceyominibot?startapp=contests";
+export const REFERRAL_CONTEST_RESULT_BUTTON = "[Open Fero #g]";
+export const REFERRAL_CONTEST_URL = "https://t.me/Treoibot?startapp=contests";
 
 /** Window end for a contest activated at `startsAt` (exactly 2 days). */
 export const referralContestEndsAt = (startsAt: string | number): string =>
@@ -43,31 +43,26 @@ export type ReferralContestUser = {
   banned?: boolean | null;
   created_at?: string | null;
   mining_from?: string | null;
-  ads_watched?: number | null;
-  last_ad_at?: string | null;
 };
 
 const isBanned = (u: ReferralContestUser) => !!(u.is_banned || u.banned);
 const normWallet = (w: string | null | undefined) => (w ?? "").trim().toLowerCase() || null;
 const time = (s: string | null | undefined) => (s ? new Date(s).getTime() : NaN);
 
-/** Active inside the window: server-gathered evidence (clicked ad, task
- *  claim, non-verification payment) OR a mining claim (mining_from moved
- *  past the verification moment) OR a clicked ad timestamp in-window. */
+/** Active inside the window: server-gathered evidence (task claim, non-verification payment) OR a mining claim (mining_from moved
+ *  past the verification moment). */
 function activeInWindow(u: ReferralContestUser, startsMs: number, endsMs: number, activityIds: ReadonlySet<number>): boolean {
   if (activityIds.has(Number(u.tg_id))) return true;
   const miningFrom = time(u.mining_from);
   const verifiedAt = time(u.verified_at);
   if (miningFrom >= startsMs && miningFrom < endsMs && miningFrom > verifiedAt + 60_000) return true;
-  const lastAd = time(u.last_ad_at);
-  if (lastAd >= startsMs && lastAd < endsMs && Number(u.ads_watched ?? 0) > 0) return true;
   return false;
 }
 
 export type ReferralContestBoardRow = { tg: number; score: number; firstAt: string; lastAt: string };
 
 /** Leaderboard for the window, best first. Pure: the server passes every
- *  hor_users row (wallet addresses already normalized to one form) plus
+ *  boo_users row (wallet addresses already normalized to one form) plus
  *  the set of tg_ids with in-window activity evidence. */
 export function referralContestBoard(
   users: readonly ReferralContestUser[],
@@ -202,12 +197,12 @@ export function referralContestLaunchText(endsAt: string): string {
     "",
     "<b>Win 100 GRAM</b>",
     "",
-    "Invite your friends to Bo.",
+    "Invite your friends to Fero.",
     "",
     "The top referrer in the next <b>2 days</b> wins.",
     "",
     "A referral counts when your friend",
-    "<b>pays verification and stays active</b> in Bo.",
+    "<b>pays verification and stays active</b> in Fero.",
     "",
     "Tied at the top?",
     "The prize is split equally.",
@@ -259,7 +254,7 @@ export function referralContestOwnerText(
 ): string {
   if (!winners.length) {
     return [
-      "<b>Bo referral contest ended</b>",
+      "<b>Fero referral contest ended</b>",
       "",
       "No winner: no verified and active referrals counted.",
       "",
@@ -268,7 +263,7 @@ export function referralContestOwnerText(
   }
   const total = round(winners.reduce((a, w) => a + w.amountGram, 0));
   const lines = [
-    "<b>Bo referral contest ended</b>",
+    "<b>Fero referral contest ended</b>",
     "",
     ...winners.flatMap((w) => [`<b>${esc(w.name)}</b> — ${w.score} referrals — <b>${w.amountGram} GRAM</b>`]),
     "",
@@ -285,15 +280,15 @@ export function referralContestOwnerText(
 
 export const referralContestWinnerWalletText = (amountGram: number): string =>
   [
-    "<b>You won the Bo referral contest</b>",
+    "<b>You won the Fero referral contest</b>",
     "",
     `<b>${amountGram} GRAM</b>`,
     "",
-    "Link your wallet in Bo",
+    "Link your wallet in Fero",
     "so the prize can be sent to you.",
   ].join("\n");
 
-// --- Dedupe identities. Markers live in hor_referral_contest_announcements
+// --- Dedupe identities. Markers live in boo_referral_contest_announcements
 // (unique memo), claimed BEFORE sending (at-most-once), same house pattern
 // as the Miner Pass announcement. ---
 export const referralContestLaunchCommunityMemo = `${REFERRAL_CONTEST_KEY}:launch:community:oraien`;

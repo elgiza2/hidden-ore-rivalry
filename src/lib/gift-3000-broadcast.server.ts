@@ -1,20 +1,20 @@
-// One-time Bo Miner Pass announcement: a clean community post to @oraien
-// plus a broadcast to every Bo user (hor_users), each exactly once.
+// One-time Fero Miner Pass announcement: a clean community post to @oraien
+// plus a broadcast to every Fero user (boo_users), each exactly once.
 //
 // Trigger: the existing post-publish health tick (GET /api/public/zro/bot)
 // calls sendGiftAnnouncementTick() on every hit. The FIRST hit after
-// bo-gift-3000.sql is applied and the build is published posts to the
+// boo-gift-3000.sql is applied and the build is published posts to the
 // community and sends the first broadcast batch of at most 100 users,
 // paced at <=25 msg/s; hitting the tick again sends the next batch until
 // done=true, after which a completion marker makes the tick a permanent
 // no-op (later joiners are never sent a stale announcement).
 //
-// Safety order: if hor_gift_3000_claims does not exist yet (SQL not applied),
+// Safety order: if boo_gift_3000_claims does not exist yet (SQL not applied),
 // the tick sends NOTHING and writes no markers — publishing before the
 // SQL can never announce a gift that is not credited yet.
 //
 // Idempotency (same house pattern as the Frost launch): before sending,
-// a dedupe marker is inserted into hor_profit_ledger (amount_gram 0,
+// a dedupe marker is inserted into boo_profit_ledger (amount_gram 0,
 // unique memo). Only newly-marked recipients get a message, so parallel
 // ticks split users via the unique memo instead of duplicating. Markers
 // are written BEFORE sending (at-most-once): a failed send is counted,
@@ -41,7 +41,7 @@ import {
 } from "./gift-3000";
 
 export type GiftAnnouncementTick = {
-  /** True when bo-gift-3000.sql has not been applied: nothing was sent. */
+  /** True when boo-gift-3000.sql has not been applied: nothing was sent. */
   skippedSqlMissing: boolean;
   community: { sent: boolean; alreadyPosted: boolean; messageId: number | null };
   broadcast: {
@@ -63,7 +63,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Claim a dedupe marker; true only for the caller that newly inserted it. */
 async function claimMarker(sb: any, source: string, memo: string, tgId: number | null): Promise<boolean> {
   const { data, error } = await sb
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .upsert([{ source, amount_gram: 0, tg_id: tgId, memo }], { onConflict: "memo", ignoreDuplicates: true })
     .select("id");
   if (error) throw new Error(`gift announcement dedupe failed, nothing sent: ${error.message}`);
@@ -97,7 +97,7 @@ async function postCommunityOnce(sb: any, token: string) {
  *  only, paced in groups (see gift-3000.ts). */
 async function claimAndSend(sb: any, token: string, slice: number[]) {
   const { data: inserted, error } = await sb
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .upsert(
       slice.map((tgId) => ({
         source: GIFT_BROADCAST_SOURCE,
@@ -160,8 +160,8 @@ export async function sendGiftAnnouncementTick(): Promise<GiftAnnouncementTick> 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const sb = supabaseAdmin as any;
 
-  // SQL gate: never announce before bo-gift-3000.sql is applied.
-  const probe = await sb.from("hor_gift_3000_claims").select("tg_id").limit(1);
+  // SQL gate: never announce before boo-gift-3000.sql is applied.
+  const probe = await sb.from("boo_gift_3000_claims").select("tg_id").limit(1);
   if (probe.error) {
     return {
       skippedSqlMissing: true,
@@ -173,15 +173,15 @@ export async function sendGiftAnnouncementTick(): Promise<GiftAnnouncementTick> 
   const community = await postCommunityOnce(sb, token);
 
   const { data: doneRow, error: doneError } = await sb
-    .from("hor_profit_ledger").select("id").eq("memo", GIFT_BROADCAST_DONE_MEMO).maybeSingle();
+    .from("boo_profit_ledger").select("id").eq("memo", GIFT_BROADCAST_DONE_MEMO).maybeSingle();
   if (doneError) throw new Error(doneError.message);
   if (doneRow) {
     return { skippedSqlMissing: false, community, broadcast: emptyBroadcast(true) };
   }
 
   const [allIds, markedIds] = await Promise.all([
-    fetchAllTgIds(sb, "hor_users"),
-    fetchAllTgIds(sb, "hor_profit_ledger", GIFT_BROADCAST_SOURCE),
+    fetchAllTgIds(sb, "boo_users"),
+    fetchAllTgIds(sb, "boo_profit_ledger", GIFT_BROADCAST_SOURCE),
   ]);
   const plan = giftAutoBatchPlan(allIds, markedIds);
 
@@ -194,7 +194,7 @@ export async function sendGiftAnnouncementTick(): Promise<GiftAnnouncementTick> 
   // never message later joiners. Skipped with zero users so an
   // empty-database tick cannot seal it before anyone exists.
   if (plan.done && plan.total > 0) {
-    const { error } = await sb.from("hor_profit_ledger").upsert(
+    const { error } = await sb.from("boo_profit_ledger").upsert(
       [{ source: GIFT_BROADCAST_DONE_SOURCE, amount_gram: 0, tg_id: null, memo: GIFT_BROADCAST_DONE_MEMO }],
       { onConflict: "memo", ignoreDuplicates: true },
     );

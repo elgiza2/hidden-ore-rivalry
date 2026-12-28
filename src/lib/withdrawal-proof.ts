@@ -18,31 +18,35 @@ export function proofUser(username: string | null | undefined, firstName: string
 /** 2026-12-15 11:14 UTC */
 export const utcStamp = (d = new Date()) => `${d.toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
-export function withdrawalProofText(amountGram: number, who: string, txHash: string, when = new Date()): string {
+export const WITHDRAWAL_CHANNEL = "@frostwith";
+export const WITHDRAWAL_IMAGE_URL = "https://fero-mine.elgizastone.workers.dev/withdrawal-sent.jpg";
+
+export function withdrawalProofText(amountGram: number, who: string, _txHash = "", _when = new Date()): string {
   return [
-    "<b>Withdrawal paid</b>",
+    "<b>WITHDRAWAL SENT</b>",
     "",
-    `Amount: <b>${amountGram} GRAM</b>`,
-    `User: ${esc(who)}`,
-    `Date: ${utcStamp(when)}`,
-    txHash ? `Proof: <a href="https://tonviewer.com/transaction/${txHash}">View transaction</a>` : "Proof: transaction link",
+    `<b>Amount: ${amountGram} GRAM</b>`,
+    `<b>User: ${esc(who)}</b>`,
+    "",
+    "#p",
   ].join("\n");
 }
 
-export const withdrawalProofMarkup = () => ({
-  inline_keyboard: [[tgButton("[Mine now #g]", { url: "https://t.me/Ceyominibot?startapp=home" })]],
+export const withdrawalProofMarkup = (txHash = "") => ({
+  inline_keyboard: [[
+    tgButton("[Open app #g]", { url: "https://t.me/Treoibot?startapp=home" }),
+    ...(txHash ? [tgButton("[View transaction #p]", { url: `https://tonviewer.com/transaction/${txHash}` })] : []),
+  ]],
 });
 
 /** Admin test post: same template shape, clearly a test, no fake tx. */
 export function withdrawalProofTestText(when = new Date()): string {
   return [
-    "<b>Bo withdrawals</b>",
+    "<b>WITHDRAWAL SENT</b>",
     "",
-    "Every paid withdrawal is posted here in this format:",
+    "<b>Amount: 0.000000 GRAM</b>",
+    "<b>User: @username</b>",
     "",
-    "Amount: <b>0.000000 GRAM</b>",
-    "User: @username",
-    `Date: ${utcStamp(when)}`,
-    "Proof: transaction link",
+    "#p",
   ].join("\n");
 }

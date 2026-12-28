@@ -2,7 +2,7 @@ import { Check, Copy, Share2 } from "lucide-react";
 import { toast } from "@/lib/notify";
 import { t } from "@/lib/i18n";
 import { GIFT, GRAM_ICON } from "@/lib/zro-assets";
-import { INVITE_REWARD_GRAM } from "@/lib/hor-economy";
+import { INVITE_REWARD_GRAM } from "@/lib/boo-economy";
 
 const FRIENDS = [1, 2, 3, 4, 5];
 
@@ -11,8 +11,14 @@ export default function InviteCard({ link, count }: { link: string; count: numbe
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); toast("اتنسخ الرابط"); } catch { toast("مقدرناش ننسخ الرابط"); }
   };
+  const story = () => {
+    const tg = (window as any).Telegram?.WebApp;
+    const media = `${window.location.origin}/boo-start.jpg`;
+    if (tg?.shareToStory) tg.shareToStory(media, { text: t("عدّن GRAM معايا في Fero"), widget_link: { url: link, name: "Open Fero" } });
+    else share();
+  };
   const share = () => {
-    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t("عدّن GRAM معايا في Bo"))}`;
+    const url = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t("عدّن GRAM معايا في Fero"))}`;
     const tg = (window as any).Telegram?.WebApp;
     if (tg?.openTelegramLink) tg.openTelegramLink(url); else window.open(url, "_blank");
   };
@@ -31,6 +37,9 @@ export default function InviteCard({ link, count }: { link: string; count: numbe
       </button>
       <button type="button" onClick={share} className="btn-glossy btn-invite pressable flex h-14 w-full items-center justify-center gap-2 rounded-2xl font-display text-lg font-extrabold">
         <Share2 className="h-6 w-6" /> شارك وادعُ أصدقاءك
+      </button>
+      <button type="button" onClick={story} className="pressable flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-border font-display text-base font-extrabold">
+        <Share2 className="h-5 w-5" /> انشر في الستوري
       </button>
       <ul className="flex flex-col divide-y divide-border">
         {FRIENDS.map((n) => (

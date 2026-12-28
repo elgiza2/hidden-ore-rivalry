@@ -5,7 +5,7 @@ import {
   MINER_PASS_DAYS, MINER_PASS_PRICE_GRAM, MINER_PASS_REF,
   MINER_PASS_STORAGE_BONUS_HOURS, effectiveStorageHours, minerPassActive,
   minedGram, serverTier,
-} from "./hor-economy";
+} from "./boo-economy";
 import {
   MINER_PASS_BUTTON, MINER_PASS_COMMUNITY_CHAT, MINER_PASS_COMMUNITY_MEMO,
   MINER_PASS_TEXT, MINER_PASS_URL, minerPassAutoBatchPlan,
@@ -13,7 +13,7 @@ import {
 } from "./miner-pass";
 import { parseButtonDef } from "./tg-buttons";
 
-describe("Bo Miner Pass price and benefits", () => {
+describe("Fero Miner Pass price and benefits", () => {
   it("is 1.75 GRAM (100 Stars of value: $1.30 / ~$0.75 = ~1.73) for 30 days", () => {
     expect(MINER_PASS_PRICE_GRAM).toBe(1.75);
     expect(MINER_PASS_DAYS).toBe(30);
@@ -45,9 +45,9 @@ describe("Bo Miner Pass price and benefits", () => {
   });
 });
 
-describe("Bo Miner Pass announcement copy", () => {
+describe("Fero Miner Pass announcement copy", () => {
   it("is clean: bold, spaced, no emoji, no raw link or bot username", () => {
-    expect(MINER_PASS_TEXT).toContain("<b>Bo Miner Pass</b>");
+    expect(MINER_PASS_TEXT).toContain("<b>Fero Miner Pass</b>");
     expect(MINER_PASS_TEXT).toContain("<b>Only 1.75 GRAM</b>");
     expect(MINER_PASS_TEXT).toContain("<b>Gold mine frame</b>");
     expect(MINER_PASS_TEXT).toContain("<b>+24 hours of mining storage</b>");
@@ -57,7 +57,7 @@ describe("Bo Miner Pass announcement copy", () => {
     // No emoji anywhere in the copy or button.
     expect(MINER_PASS_TEXT + MINER_PASS_BUTTON).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(parseButtonDef(MINER_PASS_BUTTON)).toEqual({ text: "Get Miner Pass", style: "success" });
-    expect(MINER_PASS_URL).toBe("https://t.me/Ceyominibot?startapp=home");
+    expect(MINER_PASS_URL).toBe("https://t.me/Treoibot?startapp=home");
     expect(MINER_PASS_COMMUNITY_CHAT).toBe("@oraien");
   });
 
@@ -72,17 +72,17 @@ describe("Bo Miner Pass announcement copy", () => {
   });
 });
 
-describe("bo-miner-pass.sql", () => {
-  const sql = readFileSync(path.resolve(__dirname, "../../bo-miner-pass.sql"), "utf8");
+describe("boo-miner-pass.sql", () => {
+  const sql = readFileSync(path.resolve(__dirname, "../../boo-miner-pass.sql"), "utf8");
   it("is idempotent and grants atomically per payment memo", () => {
-    expect(sql).toContain("create table if not exists public.hor_miner_pass");
-    expect(sql).toContain("create table if not exists public.hor_miner_pass_grants");
-    expect(sql).toContain("create or replace function public.hor_grant_miner_pass");
+    expect(sql).toContain("create table if not exists public.boo_miner_pass");
+    expect(sql).toContain("create table if not exists public.boo_miner_pass_grants");
+    expect(sql).toContain("create or replace function public.boo_grant_miner_pass");
     expect(sql).toContain("on conflict (memo) do nothing");
-    expect(sql).toContain("greatest(public.hor_miner_pass.expires_at, now())");
+    expect(sql).toContain("greatest(public.boo_miner_pass.expires_at, now())");
     expect(sql).toContain("enable row level security");
-    expect(sql).toContain("revoke all on function public.hor_grant_miner_pass(text, bigint, int) from public, anon, authenticated");
+    expect(sql).toContain("revoke all on function public.boo_grant_miner_pass(text, bigint, int) from public, anon, authenticated");
     // Cosmetic/convenience only: the SQL never touches balances.
-    expect(sql).not.toMatch(/update public\.hor_users|gram\s*=\s*gram/i);
+    expect(sql).not.toMatch(/update public\.boo_users|gram\s*=\s*gram/i);
   });
 });

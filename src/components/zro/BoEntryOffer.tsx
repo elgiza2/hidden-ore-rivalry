@@ -1,6 +1,6 @@
 import EntryOfferPopup from "./EntryOfferPopup";
 import { useZro } from "@/hooks/use-zro";
-import { MINER_PASS_ENTRY_PRICE_GRAM, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS } from "@/lib/hor-economy";
+import { MINER_PASS_ENTRY_PRICE_GRAM, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS } from "@/lib/boo-economy";
 export default function BoEntryOffer() {
   const { me } = useZro();
   return <EntryOfferPopup eligible={!!me?.minerPassEntryEligible} storageKey="bo_entry_offer_day" to="/"

@@ -1,4 +1,4 @@
-// Private fee notice to Bo users with a pending GRAM withdrawal whose
+// Private fee notice to Fero users with a pending GRAM withdrawal whose
 // 5 GRAM verification fee is unpaid (Hamza 2026-12-19): pay the fee
 // from your own wallet first so the withdrawal can be accepted.
 // PRIVATE messages only — no community post, ever.
@@ -11,14 +11,14 @@
 // a future pending withdrawal that somehow lands unpaid gets its own
 // notice on a later hit.
 //
-// Safety order: if hor_withdrawals.fee_memo does not exist yet
-// (bo-withdrawal-fee-wallet.sql not applied), the tick sends NOTHING and
+// Safety order: if boo_withdrawals.fee_memo does not exist yet
+// (boo-withdrawal-fee-wallet.sql not applied), the tick sends NOTHING and
 // writes no markers — publishing before the SQL can never tell users to
 // pay a fee the app cannot record yet.
 //
 // Idempotency (same house pattern as the gift announcement): before
 // sending, a dedupe marker per withdrawal id is inserted into
-// hor_profit_ledger (amount_gram 0, unique memo). Only users with a
+// boo_profit_ledger (amount_gram 0, unique memo). Only users with a
 // newly-marked withdrawal get a message, so parallel ticks split users
 // via the unique memo instead of duplicating. Markers are written
 // BEFORE sending (at-most-once): a failed send is counted, never
@@ -41,7 +41,7 @@ import {
 } from "./pending-fee-notice";
 
 export type PendingFeeNoticeTick = {
-  /** True when bo-withdrawal-fee-wallet.sql has not been applied. */
+  /** True when boo-withdrawal-fee-wallet.sql has not been applied. */
   skippedSqlMissing: boolean;
   sent: number;
   failed: number;
@@ -65,7 +65,7 @@ async function fetchPending(sb: any): Promise<PendingWithdrawalRow[]> {
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await sb
-      .from("hor_withdrawals")
+      .from("boo_withdrawals")
       .select("id,tg_id,fee_source,fee_memo,risk_reasons")
       .eq("coin", "gram").eq("status", "pending")
       .order("created_at", { ascending: true })
@@ -83,7 +83,7 @@ async function fetchMarkedIds(sb: any): Promise<string[]> {
   const prefix = `${PENDING_FEE_NOTICE_ID}:`;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await sb
-      .from("hor_profit_ledger").select("memo")
+      .from("boo_profit_ledger").select("memo")
       .eq("source", PENDING_FEE_SOURCE)
       .order("id", { ascending: true })
       .range(from, from + PAGE - 1);
@@ -103,7 +103,7 @@ async function claimAndSend(
   recipients: { tgId: number; withdrawalIds: string[] }[],
 ) {
   const { data: inserted, error } = await sb
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .upsert(
       recipients.flatMap((r) => r.withdrawalIds.map((id) => ({
         source: PENDING_FEE_SOURCE,
@@ -148,7 +148,7 @@ export async function sendPendingFeeNoticeTick(): Promise<PendingFeeNoticeTick> 
   const sb = supabaseAdmin as any;
 
   // SQL gate: never tell users to pay before the fee columns exist.
-  const probe = await sb.from("hor_withdrawals").select("fee_memo").limit(1);
+  const probe = await sb.from("boo_withdrawals").select("fee_memo").limit(1);
   if (probe.error) {
     return {
       skippedSqlMissing: true, sent: 0, failed: 0, batch: 0,

@@ -5125,7 +5125,7 @@ export type Database = {
           },
         ]
       }
-      hor_admins: {
+      boo_admins: {
         Row: {
           created_at: string
           role: string
@@ -5146,7 +5146,7 @@ export type Database = {
         }
         Relationships: []
       }
-      hor_draw_entries: {
+      boo_draw_entries: {
         Row: {
           created_at: string
           draw_day: string
@@ -5170,12 +5170,12 @@ export type Database = {
             foreignKeyName: "zro_draw_entries_tg_id_fkey"
             columns: ["tg_id"]
             isOneToOne: false
-            referencedRelation: "hor_users"
+            referencedRelation: "boo_users"
             referencedColumns: ["tg_id"]
           },
         ]
       }
-      hor_payments: {
+      boo_payments: {
         Row: {
           amount: number
           created_at: string
@@ -5202,7 +5202,7 @@ export type Database = {
         }
         Relationships: []
       }
-      hor_season_claims: {
+      boo_season_claims: {
         Row: {
           created_at: string
           tg_id: number
@@ -5226,12 +5226,12 @@ export type Database = {
             foreignKeyName: "zro_season_claims_tg_id_fkey"
             columns: ["tg_id"]
             isOneToOne: false
-            referencedRelation: "hor_users"
+            referencedRelation: "boo_users"
             referencedColumns: ["tg_id"]
           },
         ]
       }
-      hor_task_claims: {
+      boo_task_claims: {
         Row: {
           created_at: string
           task_id: string
@@ -5252,19 +5252,19 @@ export type Database = {
             foreignKeyName: "zro_task_claims_task_id_fkey"
             columns: ["task_id"]
             isOneToOne: false
-            referencedRelation: "hor_tasks"
+            referencedRelation: "boo_tasks"
             referencedColumns: ["id"]
           },
           {
             foreignKeyName: "zro_task_claims_tg_id_fkey"
             columns: ["tg_id"]
             isOneToOne: false
-            referencedRelation: "hor_users"
+            referencedRelation: "boo_users"
             referencedColumns: ["tg_id"]
           },
         ]
       }
-      hor_tasks: {
+      boo_tasks: {
         Row: {
           active: boolean
           chat_id: string | null
@@ -5306,7 +5306,7 @@ export type Database = {
         }
         Relationships: []
       }
-      hor_users: {
+      boo_users: {
         Row: {
           ads_watched: number
           created_at: string
@@ -5390,7 +5390,7 @@ export type Database = {
         }
         Relationships: []
       }
-      hor_withdrawals: {
+      boo_withdrawals: {
         Row: {
           address: string
           amount: number
@@ -5423,7 +5423,7 @@ export type Database = {
             foreignKeyName: "zro_withdrawals_tg_id_fkey"
             columns: ["tg_id"]
             isOneToOne: false
-            referencedRelation: "hor_users"
+            referencedRelation: "boo_users"
             referencedColumns: ["tg_id"]
           },
         ]
@@ -5889,7 +5889,7 @@ export type Database = {
         }
         Returns: undefined
       }
-      hor_invite_reward: {
+      boo_invite_reward: {
         Args: { _amount: number; _tg: number }
         Returns: number
       }

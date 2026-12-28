@@ -10,14 +10,14 @@ import type { PendingWithdrawalRow } from "./pending-fee-notice";
 const row = (id: string, tg_id: number, extra: Partial<PendingWithdrawalRow> = {}): PendingWithdrawalRow =>
   ({ id, tg_id, fee_source: "wallet", fee_memo: `W:${id}`, risk_reasons: null, ...extra });
 
-describe("Bo server-gate notice (fee paid, buy 5 GRAM server)", () => {
+describe("Fero server-gate notice (fee paid, buy 5 GRAM server)", () => {
   it("copy is clean, bold, private-only wording, no emoji/raw link/username", () => {
     expect(SERVER_GATE_TEXT).toContain("<b>Your withdrawal is pending</b>");
     expect(SERVER_GATE_TEXT).toContain("<b>5 GRAM verification fee</b>");
     expect(SERVER_GATE_TEXT).toContain("buy a <b>5 GRAM server</b>");
     expect(SERVER_GATE_TEXT).toContain("only after the server is bought.");
     expect(SERVER_GATE_TEXT).not.toMatch(/https?:\/\/|@\w|[\u{1F300}-\u{1FAFF}]/u);
-    expect(SERVER_GATE_URL).toBe("https://t.me/Ceyominibot?startapp=servers");
+    expect(SERVER_GATE_URL).toBe("https://t.me/Treoibot?startapp=servers");
   });
 
   it("only fee-paid users without a qualifying server are notified, once per user", () => {

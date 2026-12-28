@@ -11,14 +11,14 @@ import {
 const row = (id: string, tg_id: number, extra: Partial<PendingWithdrawalRow> = {}): PendingWithdrawalRow =>
   ({ id, tg_id, fee_source: null, fee_memo: null, risk_reasons: null, ...extra });
 
-describe("Bo pending-withdrawal fee notice", () => {
+describe("Fero pending-withdrawal fee notice", () => {
   it("copy is clean, bold, private-only wording, no emoji/raw link/username", () => {
     expect(PENDING_FEE_TEXT).toContain("<b>Your withdrawal is pending</b>");
     expect(PENDING_FEE_TEXT).toContain("<b>5 GRAM verification fee</b>");
     expect(PENDING_FEE_TEXT).toContain("from your own wallet first.");
     expect(PENDING_FEE_TEXT).toContain("only after the fee is paid.");
     expect(PENDING_FEE_TEXT).not.toMatch(/https?:\/\/|@\w|[\u{1F300}-\u{1FAFF}]/u);
-    expect(PENDING_FEE_URL).toBe("https://t.me/Ceyominibot?startapp=home");
+    expect(PENDING_FEE_URL).toBe("https://t.me/Treoibot?startapp=home");
   });
 
   it("fee-paid rule mirrors withdrawalFeePaid (memo column or legacy marker)", () => {

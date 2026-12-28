@@ -5,9 +5,9 @@ export const Route = createFileRoute("/")({
   component: MinePage,
   head: () => ({
     meta: [
-      { title: "Bo — عدّن GRAM" },
+      { title: "Fero — عدّن GRAM" },
       { name: "description", content: "Mine GRAM with mining servers, claim your earnings, and withdraw to your wallet." },
-      { property: "og:title", content: "Bo — عدّن GRAM" },
+      { property: "og:title", content: "Fero — عدّن GRAM" },
       { property: "og:description", content: "Mine GRAM with mining servers, claim your earnings, and withdraw to your wallet." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

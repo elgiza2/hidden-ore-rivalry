@@ -34,8 +34,8 @@ describe("classifyChatMember", () => {
 });
 
 describe("instant open+return (no wait time between tasks)", () => {
-  it("instant fallback only for cross-promo joins, not Bo's own community", () => {
-    for (const chat of ["@adeyiio", "@noveoi", "@ggrmini", "@frosteso", "@frostwith"]) expect(isCrossPromoJoinChat(chat)).toBe(true);
+  it("instant fallback only for cross-promo joins, not Fero's own community", () => {
+    for (const chat of ["@adeyiio", "@noveoi", "@frosteso", "@frostwith"]) expect(isCrossPromoJoinChat(chat)).toBe(true);
     expect(isCrossPromoJoinChat("@oraien")).toBe(false);
     expect(isCrossPromoJoinChat(null)).toBe(false);
     expect(isCrossPromoJoinChat(undefined)).toBe(false);

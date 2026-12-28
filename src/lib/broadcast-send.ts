@@ -13,6 +13,7 @@ type SendResult = {
    *  delivered and a fallback message cannot duplicate this attempt.
    *  Network/timeout failures leave this unset: delivery is ambiguous. */
   refused?: boolean;
+  error?: string;
 };
 
 async function sendOnce(token: string, method: string, payload: Record<string, unknown>): Promise<SendResult> {
@@ -26,7 +27,7 @@ async function sendOnce(token: string, method: string, payload: Record<string, u
   if (r.ok && j?.ok) return { ok: true };
   const retryAfter = Number(j?.parameters?.retry_after);
   if (r.status === 429 && Number.isFinite(retryAfter)) return { ok: false, retryAfter };
-  return { ok: false, refused: j?.ok === false };
+  return { ok: false, refused: j?.ok === false, error: j?.description ? String(j.description) : `HTTP ${r.status}` };
 }
 
 /** One button, or full inline-keyboard rows. */
@@ -39,14 +40,14 @@ async function sendToUser(
   make: MakeMessage,
   button: BroadcastButtons,
   fallbackMake?: MakeMessage,
-): Promise<boolean> {
+): Promise<{ ok: boolean; error?: string }> {
   const rows = Array.isArray(button) ? button : [[button]];
   const markups = [
     { inline_keyboard: rows },
     { inline_keyboard: rows.map((row) => row.map(plainButton)) },
   ];
-  const attempt = async (makeMessage: MakeMessage): Promise<{ ok: boolean; canFallback: boolean }> => {
-    let allRefused = true;
+  const attempt = async (makeMessage: MakeMessage): Promise<{ ok: boolean; canFallback: boolean; error?: string }> => {
+    let allRefused = true; let lastError: string | undefined;
     for (const markup of markups) {
       const [method, payload] = makeMessage(markup);
       let res = await sendOnce(token, method, payload);
@@ -58,15 +59,16 @@ async function sendToUser(
       // Still rate-limited; don't hammer with the plain/fallback message.
       if (res.retryAfter !== undefined) return { ok: false, canFallback: false };
       if (!res.refused) allRefused = false;
+      if (res.error) lastError = res.error;
     }
-    return { ok: false, canFallback: allRefused };
+    return { ok: false, canFallback: allRefused, error: lastError };
   };
   const primary = await attempt(make);
-  if (primary.ok || !fallbackMake || !primary.canFallback) return primary.ok;
+  if (primary.ok || !fallbackMake || !primary.canFallback) return primary;
   // Primary was explicitly refused in both styled and plain form (e.g.
   // Telegram cannot fetch the video), so the text fallback is the only
   // message this user can receive from this attempt — never a duplicate.
-  return (await attempt(fallbackMake)).ok;
+  return attempt(fallbackMake);
 }
 
 async function broadcast(
@@ -74,16 +76,16 @@ async function broadcast(
   make: (chatId: number, markup: unknown) => [string, Record<string, unknown>],
   button: BroadcastButtons, concurrency: number, paceMs: number,
   fallbackMake?: (chatId: number, markup: unknown) => [string, Record<string, unknown>],
-): Promise<{ sent: number; failed: number }> {
-  let sent = 0, failed = 0;
+): Promise<{ sent: number; failed: number; firstError: string | null }> {
+  let sent = 0, failed = 0; let firstError: string | null = null;
   for (let i = 0; i < ids.length; i += concurrency) {
     if (i > 0 && paceMs > 0) await new Promise((r) => setTimeout(r, paceMs));
     const batch = ids.slice(i, i + concurrency);
     const results = await Promise.all(batch.map((id) =>
       sendToUser(token, id, (m) => make(id, m), button, fallbackMake && ((m) => fallbackMake(id, m)))));
-    for (const ok of results) { if (ok) sent++; else failed++; }
+    for (const r of results) { if (r.ok) sent++; else { failed++; if (!firstError && r.error) firstError = r.error; } }
   }
-  return { sent, failed };
+  return { sent, failed, firstError };
 }
 
 export async function broadcastSend(
@@ -105,8 +107,9 @@ export async function broadcastSendPhoto(
   paceMs = 0,
 ): Promise<{ sent: number; failed: number }> {
   return broadcast(token, ids,
-    (chatId, markup) => ["sendPhoto", { chat_id: chatId, photo, caption, reply_markup: markup }],
-    button, concurrency, paceMs);
+    (chatId, markup) => ["sendPhoto", { chat_id: chatId, photo, caption, parse_mode: "HTML", reply_markup: markup }],
+    button, concurrency, paceMs,
+    (chatId, markup) => ["sendMessage", { chat_id: chatId, text: caption, parse_mode: "HTML", reply_markup: markup }]);
 }
 
 /** Video variant (Frost video broadcast): sendVideo with an HTML caption

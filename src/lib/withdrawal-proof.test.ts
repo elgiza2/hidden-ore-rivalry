@@ -7,25 +7,25 @@ describe("withdrawal proof template", () => {
   it("is the fixed clean format with real username, no emoji", () => {
     const text = withdrawalProofText(0.000106, proofUser("eigiza", "Hamza"), "abc123", when);
     expect(text).toBe([
-      "<b>Withdrawal paid</b>", "",
-      "Amount: <b>0.000106 GRAM</b>",
-      "User: @eigiza",
-      "Date: 2026-12-15 11:14 UTC",
-      'Proof: <a href="https://tonviewer.com/transaction/abc123">View transaction</a>',
+      "<b>WITHDRAWAL SENT</b>", "",
+      "<b>Amount: 0.000106 GRAM</b>",
+      "<b>User: @eigiza</b>",
+      "",
+      "#p",
     ].join("\n"));
     expect(text).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
     expect(proofUser(null, "Hamza")).toBe("Hamza");
     expect(proofUser("", null)).toBe("User");
   });
-  it("button is green #g and opens the app via startapp", () => {
-    expect(withdrawalProofMarkup().inline_keyboard[0]![0]).toEqual({
-      text: "Mine now", style: "success", url: "https://t.me/Ceyominibot?startapp=home",
-    });
+  it("buttons side by side: Open app + TON transaction", () => {
+    expect(withdrawalProofMarkup("abc123").inline_keyboard).toEqual([[
+      { text: "Open app", style: "success", url: "https://t.me/Treoibot?startapp=home" },
+      { text: "View transaction", style: "primary", url: "https://tonviewer.com/transaction/abc123" },
+    ]]);
   });
   it("test post mirrors the template without a fake tx", () => {
     const t = withdrawalProofTestText(when);
-    expect(t).toContain("<b>Bo withdrawals</b>");
-    expect(t).toContain("Date: 2026-12-15 11:14 UTC");
+    expect(t).toContain("<b>WITHDRAWAL SENT</b>");
     expect(t).not.toContain("tonviewer.com/transaction/");
   });
 });

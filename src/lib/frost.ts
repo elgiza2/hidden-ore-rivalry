@@ -1,5 +1,5 @@
-// Frost cross-promo: "Open Frost" tasks in Bo's task list plus the
-// one-time Frost video broadcast (Hamza 2026-12-22) to every Bo user.
+// Frost cross-promo: "Open Frost" tasks in Fero's task list plus the
+// one-time Frost video broadcast (Hamza 2026-12-22) to every Fero user.
 // The app is called Frost only (never Frostbot) in anything user-facing;
 // the exact link below is the one Hamza gave. Pure constants/helpers so
 // UI, server and tests share one definition.
@@ -17,19 +17,21 @@ export const FROST_WITHDRAWALS_TASK_TITLE = "Join Frost Withdrawals on Telegram"
 // caption; the link lives only on the single inline button below. The
 // caption ends with a blank line and a line containing only "#p", right
 // before that button. No community/withdrawal buttons, no channel post.
-export const FROST_VIDEO_URL = "https://fero-mine.elgizastone.workers.dev/frost-sunrise-2026-12-27.webp";
+export const FROST_VIDEO_URL = "https://gram-garden-quest.lovable.app/frost-promo.mp4";
 export const FROST_CAPTION = [
-  "<b>FROST</b>", "",
-  "<b>Mine with the sunrise.</b>", "",
-  "<b>Start mining, collect often, and invite friends to grow together.</b>", "",
-  "<b>The one-time 0.05 GRAM mining start fee applies if not already paid.</b>", "",
+  "<b>Frost is here</b>",
+  "",
+  "<b>Meet the Frost robots.</b>",
+  "<b>Open the mini app, collect snowflakes,</b>",
+  "<b>and upgrade your robot team.</b>",
+  "",
   "#p",
 ].join("\n");
 
-export const FROST_BUTTON = "[Mine now #g]";
+export const FROST_BUTTON = "[Open Frost #g]";
 
 /** One-time broadcast identity. Dedupe markers are stored per user in
- *  hor_profit_ledger (source FROST_BROADCAST_SOURCE, amount_gram 0 so pool
+ *  boo_profit_ledger (source FROST_BROADCAST_SOURCE, amount_gram 0 so pool
  *  and profit sums are untouched) with this memo — the ledger's unique memo
  *  constraint makes a second marker for the same user impossible, so the
  *  broadcast can never send to the same user twice, even if the trigger is
@@ -38,9 +40,9 @@ export const FROST_BUTTON = "[Mine now #g]";
 // Fresh identity for the 2026-12-22 video campaign: both the memo prefix
 // and the ledger source differ from the 2026-12-18 launch broadcast, so
 // its per-user markers and completion seal never block this campaign —
-// every Bo user is claimed and sent the video exactly once.
-export const FROST_BROADCAST_ID = "frost-sunrise-2026-12-27";
-export const FROST_BROADCAST_SOURCE = "frost_sunrise_broadcast";
+// every Fero user is claimed and sent the video exactly once.
+export const FROST_BROADCAST_ID = "frost-video-2026-12-22";
+export const FROST_BROADCAST_SOURCE = "frost_video_broadcast";
 export const frostBroadcastMemo = (tgId: number): string =>
   `${FROST_BROADCAST_ID}:${tgId}`;
 
@@ -77,15 +79,15 @@ export const FROST_AUTO_GROUP_INTERVAL_MS = 400;
 /** Campaign completion marker (separate ledger source so the /101 marked-
  *  user count stays exact). Written once the last unmarked user has been
  *  claimed; after that the health tick is a no-op for Frost forever, so
- *  users who join Bo later are not sent a stale launch message by some
+ *  users who join Fero later are not sent a stale launch message by some
  *  future health hit. The owner /101 button can still reach them manually. */
-export const FROST_BROADCAST_DONE_SOURCE = "frost_sunrise_broadcast_done";
+export const FROST_BROADCAST_DONE_SOURCE = "frost_video_broadcast_done";
 export const FROST_BROADCAST_DONE_MEMO = `${FROST_BROADCAST_ID}:done`;
 
 export type FrostAutoBatchPlan = {
   /** Next users to claim+send this tick (at most batchSize). */
   batch: number[];
-  /** Distinct Bo users considered. */
+  /** Distinct Fero users considered. */
   total: number;
   /** Of those, how many already carry the dedupe marker. */
   alreadyMarked: number;

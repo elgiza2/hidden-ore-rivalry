@@ -7,18 +7,17 @@ import ZroPage, { Section } from "@/components/zro/ZroPage";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
 import { formatGram } from "@/lib/zro-format";
-import { zroAttachWithdrawalFee, zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
-import { GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWALS_PER_USER_24H_MAX, countWithdrawals24h } from "@/lib/hor-economy";
-import { usePay } from "@/hooks/use-pay";
+import { zroRetryWithdrawals, zroSetWallet, zroWithdraw, zroWithdrawals } from "@/lib/zro.functions";
+import { GIFT_GRAM } from "@/lib/boo-economy";
 import { shortAddress, useTonWallet } from "@/hooks/use-ton-wallet";
 
 export const Route = createFileRoute("/wallet")({
   component: WalletPage,
   head: () => ({
     meta: [
-      { title: "المحفظة — Bo" },
+      { title: "المحفظة — Fero" },
       { name: "description", content: "رصيدك من GRAM، وسحب على محفظتك." },
-      { property: "og:title", content: "المحفظة — Bo" },
+      { property: "og:title", content: "المحفظة — Fero" },
       { property: "og:description", content: "رصيدك من GRAM، وسحب على محفظتك." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -29,8 +28,6 @@ export const Route = createFileRoute("/wallet")({
 function WalletPage() {
   const { me, set } = useZro();
   const wallet = useTonWallet();
-  const { pay } = usePay();
-  const [feeMemo, setFeeMemo] = useState("");
   const [sheet, setSheet] = useState(false);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
@@ -52,25 +49,16 @@ function WalletPage() {
     }
   }, [wallet.address, me?.wallet]);
 
-  // Max 2 withdrawals/24h (sent + queued + processing); server enforces
-  // the same cap, this only keeps the UI honest before the tap.
-  const withdrawals24h = countWithdrawals24h(
-    history.map((w) => ({ status: w.status, created_at: w.createdAt })));
-  const withdrawLimitReached = withdrawals24h >= WITHDRAWALS_PER_USER_24H_MAX;
+  const withdrawLimitReached = false; // no withdrawal limit
 
+  const feeGram = 0; // no withdrawal fee; only 0.05 start-mining fee
   const withdraw = async () => {
     if (!wallet.address) { wallet.connect(); return; }
     setBusy(true);
-    let memo = feeMemo;
-    if (!memo) {
-      const ok = await pay("W", WITHDRAWAL_FEE_GRAM, "", (m) => { memo = m; setFeeMemo(m); });
-      if (!ok) { setBusy(false); return; }
-    }
-    const m = await act(() => zroWithdraw({ data: { initData: initData(), amount: Number(amount), feeMemo: memo } }));
+    const m = await act(() => zroWithdraw({ data: { initData: initData(), amount: Number(amount), feeMemo: "" } }));
     if (m) {
-      set(m); setSheet(false); setAmount(""); setFeeMemo(""); loadHistory();
+      set(m); setSheet(false); setAmount(""); loadHistory();
       toast(m.withdrawPaid ? "السحب اتبعت على محفظتك"
-        : m.withdrawStatus === "server" ? `Buy a ${WITHDRAWAL_SERVER_GRAM} GRAM server to accept your withdrawal`
         : m.withdrawStatus === "review" ? "طلب السحب قيد المراجعة، تابع حالته في سجل السحب"
         : "طلب السحب قيد المعالجة، تابع حالته في سجل السحب");
     }
@@ -97,7 +85,7 @@ function WalletPage() {
       )}
 
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" disabled={withdrawLimitReached} onClick={() => setSheet(true)} className="surface pressable flex h-14 items-center justify-center gap-2 rounded-[20px] font-display font-bold disabled:opacity-40">
+        <button type="button" onClick={() => setSheet(true)} className="surface pressable flex h-14 items-center justify-center gap-2 rounded-[20px] font-display font-bold disabled:opacity-40">
           <ArrowUpFromLine className="h-5 w-5" /> سحب
         </button>
         <button type="button" onClick={wallet.address ? () => toast("المحفظة مربوطة، أي دفع بيتم منها على طول") : wallet.connect} className="surface pressable flex h-14 items-center justify-center gap-2 rounded-[20px] font-display font-bold">
@@ -105,9 +93,6 @@ function WalletPage() {
         </button>
       </div>
 
-      {withdrawLimitReached && (
-        <p className="text-center text-xs text-muted-foreground">وصلت لحد السحب: مرتين كل 24 ساعة</p>
-      )}
 
       <div className="surface flex items-center gap-3 rounded-[26px] p-4">
         <img src={WALLET_ICON} alt="" className="h-12 w-12 object-contain" />
@@ -127,7 +112,6 @@ function WalletPage() {
             const label = w.status === "paid" ? "وصل ✓"
               : w.status === "rejected" ? "اترفض ورجع الرصيد"
               : w.status === "processing" ? "بيتبعت دلوقتي"
-              : w.reason === "server" ? "Buy server first"
               : w.reason === "review" ? "قيد المراجعة"
               : "قيد المعالجة";
             return (
@@ -145,12 +129,6 @@ function WalletPage() {
                   <span className={`rounded-full px-2.5 py-1 font-display text-[11px] font-bold ${w.status === "paid" ? "bg-accent/15 text-accent" : w.status === "rejected" ? "bg-destructive/15 text-destructive" : "bg-foreground/10 text-muted-foreground"}`}>
                     {label}
                   </span>
-                  {w.status === "pending" && w.feePaid && w.reason === "server" && (
-                    <a href="/servers" className="text-[11px] font-bold text-accent underline">Buy a {WITHDRAWAL_SERVER_GRAM} GRAM server to accept this withdrawal</a>
-                  )}
-                  {w.status === "pending" && !w.feePaid && (
-                    <button type="button" className="text-[11px] font-bold text-accent underline" onClick={async () => { let memo=""; const ok=await pay("W", WITHDRAWAL_FEE_GRAM, "", (m)=>{memo=m;}); if(ok){ await act(()=>zroAttachWithdrawalFee({data:{initData:initData(),id:w.id,feeMemo:memo}})); loadHistory(); } }}>Pay the {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee from your wallet</button>
-                  )}
                   {w.status === "paid" && w.txHash && (
                     <a href={`https://tonviewer.com/transaction/${w.txHash}`} target="_blank" rel="noreferrer" className="text-[11px] font-bold text-accent underline">
                       رابط المعاملة
@@ -171,13 +149,13 @@ function WalletPage() {
               <button type="button" aria-label="إغلاق" onClick={() => setSheet(false)} className="surface pressable grid h-9 w-9 place-items-center rounded-full"><X className="h-5 w-5" /></button>
             </div>
             <input dir="ltr" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.0" className="surface h-12 rounded-2xl px-4 text-right font-display text-lg font-bold outline-none" />
-            <p className="text-xs text-muted-foreground">The amount you enter is what will be sent to your wallet. The {WITHDRAWAL_FEE_GRAM} GRAM withdrawal fee is paid from your connected wallet on every withdrawal and is not deducted from your balance. After paying the fee, buy a {WITHDRAWAL_SERVER_GRAM} GRAM server to accept your withdrawal. Maximum 2 withdrawals every 24 hours.</p>
+            <p className="text-xs text-muted-foreground">The amount you enter is what will be sent to your wallet. No withdrawal fee and no server purchase required. No withdrawal limit.</p>
             {Number(amount) > 0 && (
               <p dir="ltr" className="text-right font-display text-sm font-bold tabular-nums">
-                {formatGram(Number(amount))} GRAM from balance + {WITHDRAWAL_FEE_GRAM} GRAM fee from wallet
+                {formatGram(Number(amount))} GRAM from balance
               </p>
             )}
-            <button type="button" disabled={busy || withdrawLimitReached} onClick={withdraw} className="btn-glossy btn-accent pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>
+            <button type="button" disabled={busy} onClick={withdraw} className="btn-glossy btn-accent pressable mb-2 h-12 rounded-full font-display text-lg font-extrabold">اسحب</button>
           </div>
         </div>
       )}

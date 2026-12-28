@@ -1,11 +1,11 @@
--- Bo referral contest (Hamza 2026-12-19): ONE 2-day contest, activated by
+-- Boo referral contest (Hamza 2026-12-19): ONE 2-day contest, activated by
 -- the first announcement tick (GET /api/public/zro/bot) after this file is
 -- applied and the build is published. The top referrer by verified +
 -- active referrals inside the window wins 100 GRAM; a tie at the top
 -- splits the prize equally.
 --
 -- OWNER-FUNDED LIABILITY: the 100 GRAM prize is the owner's money, NOT
--- the internal payout pool (hor_profit_ledger). It is never auto-paid:
+-- the internal payout pool (boo_profit_ledger). It is never auto-paid:
 -- at close the winners are stored as pending_owner_approval, the owner is
 -- notified, and a payout send happens only after the owner explicitly
 -- approves AND the payout wallet actually holds enough GRAM.
@@ -19,11 +19,11 @@
 -- Ban flag used by the contest anti-fraud rules (banned invitees and
 -- banned referrers count zero). verified_at is re-asserted for installs
 -- that predate it.
-alter table public.hor_users add column if not exists is_banned boolean not null default false;
-alter table public.hor_users add column if not exists banned_at timestamptz;
-alter table public.hor_users add column if not exists verified_at timestamptz;
+alter table public.boo_users add column if not exists is_banned boolean not null default false;
+alter table public.boo_users add column if not exists banned_at timestamptz;
+alter table public.boo_users add column if not exists verified_at timestamptz;
 
-create table if not exists public.hor_referral_contests (
+create table if not exists public.boo_referral_contests (
   id uuid primary key default gen_random_uuid(),
   contest_key text not null unique,
   prize_gram numeric not null default 100 check (prize_gram > 0),
@@ -40,10 +40,10 @@ create table if not exists public.hor_referral_contests (
   check (ends_at > starts_at)
 );
 
-create table if not exists public.hor_referral_contest_winners (
+create table if not exists public.boo_referral_contest_winners (
   id uuid primary key default gen_random_uuid(),
-  contest_id uuid not null references public.hor_referral_contests(id),
-  tg_id bigint not null references public.hor_users(tg_id),
+  contest_id uuid not null references public.boo_referral_contests(id),
+  tg_id bigint not null references public.boo_users(tg_id),
   score int not null check (score > 0),
   amount_gram numeric not null check (amount_gram > 0),
   -- pending_owner_approval -> (owner approves) -> processing -> paid.
@@ -67,42 +67,42 @@ create table if not exists public.hor_referral_contest_winners (
 -- broadcasts, owner notice, winner wallet notices). The unique memo is
 -- claimed BEFORE sending (at-most-once), so no post or message can ever
 -- repeat however many times the tick is hit.
-create table if not exists public.hor_referral_contest_announcements (
+create table if not exists public.boo_referral_contest_announcements (
   id uuid primary key default gen_random_uuid(),
-  contest_id uuid references public.hor_referral_contests(id),
+  contest_id uuid references public.boo_referral_contests(id),
   kind text not null,
   tg_id bigint,
   memo text not null unique,
   created_at timestamptz not null default now()
 );
 
-create index if not exists hor_users_ref_verified
-  on public.hor_users (ref_by, verified_at);
-create index if not exists hor_referral_winners_contest_status
-  on public.hor_referral_contest_winners (contest_id, status);
-create index if not exists hor_referral_announcements_kind
-  on public.hor_referral_contest_announcements (kind);
+create index if not exists boo_users_ref_verified
+  on public.boo_users (ref_by, verified_at);
+create index if not exists boo_referral_winners_contest_status
+  on public.boo_referral_contest_winners (contest_id, status);
+create index if not exists boo_referral_announcements_kind
+  on public.boo_referral_contest_announcements (kind);
 
 -- Keep updated_at fresh on the contest tables (own helper so this file
--- stands alone; EXECUTE revoked like the rest of the hor_* surface).
-create or replace function public.hor_referral_contest_touch()
+-- stands alone; EXECUTE revoked like the rest of the boo_* surface).
+create or replace function public.boo_referral_contest_touch()
 returns trigger language plpgsql as $$
 begin new.updated_at = now(); return new; end $$;
-revoke all on function public.hor_referral_contest_touch() from public, anon, authenticated;
-drop trigger if exists hor_referral_contests_touch on public.hor_referral_contests;
-create trigger hor_referral_contests_touch before update on public.hor_referral_contests
-  for each row execute function public.hor_referral_contest_touch();
-drop trigger if exists hor_referral_winners_touch on public.hor_referral_contest_winners;
-create trigger hor_referral_winners_touch before update on public.hor_referral_contest_winners
-  for each row execute function public.hor_referral_contest_touch();
+revoke all on function public.boo_referral_contest_touch() from public, anon, authenticated;
+drop trigger if exists boo_referral_contests_touch on public.boo_referral_contests;
+create trigger boo_referral_contests_touch before update on public.boo_referral_contests
+  for each row execute function public.boo_referral_contest_touch();
+drop trigger if exists boo_referral_winners_touch on public.boo_referral_contest_winners;
+create trigger boo_referral_winners_touch before update on public.boo_referral_contest_winners
+  for each row execute function public.boo_referral_contest_touch();
 
 -- Server-only access: RLS on, no policies, no client-role privileges.
-alter table public.hor_referral_contests enable row level security;
-alter table public.hor_referral_contest_winners enable row level security;
-alter table public.hor_referral_contest_announcements enable row level security;
-revoke all on public.hor_referral_contests, public.hor_referral_contest_winners,
-  public.hor_referral_contest_announcements from public, anon, authenticated;
-grant all on public.hor_referral_contests, public.hor_referral_contest_winners,
-  public.hor_referral_contest_announcements to service_role;
+alter table public.boo_referral_contests enable row level security;
+alter table public.boo_referral_contest_winners enable row level security;
+alter table public.boo_referral_contest_announcements enable row level security;
+revoke all on public.boo_referral_contests, public.boo_referral_contest_winners,
+  public.boo_referral_contest_announcements from public, anon, authenticated;
+grant all on public.boo_referral_contests, public.boo_referral_contest_winners,
+  public.boo_referral_contest_announcements to service_role;
 
 notify pgrst, 'reload schema';

@@ -4,7 +4,7 @@
 
 This project was built with [Lovable](https://lovable.dev).
 
-**Live app**: https://hidden-ore-rivalry.lovable.app · Bot: @Ceyominibot
+**Live app**: https://boo-mine.vercel.app · Bot: @Boominibot
 
 ## Build with Lovable
 
@@ -40,7 +40,7 @@ second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
   `S` (mining server) and `T` (task listing), verified on-chain in
   `zroPayConfirm`. Free starter server mines after activation.
 - **Payout pool (internal)**: every real GRAM earned (activation, servers,
-  task listings) is written to `hor_profit_ledger`; ad-network revenue is
+  task listings) is written to `boo_profit_ledger`; ad-network revenue is
   logged by owners in `/101`. **10% of total profit** funds real payouts.
   Pool numbers are internal data — server + admin `/101` only, never shown
   in the user UI. Withdrawals of **0.05 GRAM or less auto-send**
@@ -51,13 +51,13 @@ second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
   **over 0.05 GRAM stays pending for owner/admin review** (approve in
   Telegram or `/101`, reject refunds the balance). Max 2
   withdrawals/user/24h still applies. Apply
-  `bo-withdrawal-auto-005.sql` in Supabase.
+  `boo-withdrawal-auto-005.sql` in Supabase.
 - **Contests**: two automatic 14-day contests — top recruiters whose invites
   **paid activation**, and top **click-verified** ad watchers. Prize per
   contest = `min(10,000 GRAM, 10% of period profit)`, split over the top 10
   (40/25/15/10/5/2/1/1/0.5/0.5%). Cycles close/open via
   `POST /api/public/contests/tick` (header `x-tick-key` =
-  sha256(`hor-contests-tick:` + bot token); schedule hourly with pg_cron) and
+  sha256(`boo-contests-tick:` + bot token); schedule hourly with pg_cron) and
   lazily when the contests page loads.
 - **Ads**: AdsGram reward/interstitial/task blocks + Monetag fallback, click
   condition (no tap on the ad = no reward), light random navigation
@@ -65,17 +65,17 @@ second coin. Old routes `/games`, `/spin`, `/season` redirect to `/`;
   ad tasks look exactly like normal tasks and pay the same flat 0.001 GRAM each. Block ids in
   `src/lib/ads.ts` are placeholders — replace with this app's own blocks.
 - **Invites**: each invited friend credits the inviter 0.001 GRAM directly
-  to the `gram` column in the bot webhook (the old `hor_invite_reward` RPC
-  credited the legacy `zro` column and is no longer called; `hor-schema.sql`
+  to the `gram` column in the bot webhook (the old `boo_invite_reward` RPC
+  credited the legacy `zro` column and is no longer called; `boo-schema.sql`
   has the updated function for fresh installs).
 - Legacy DB columns/tables (`zro`, `energy`, `xp`, `spins`, `premium`,
-  `game_*`, `hor_season_claims`, `hor_draw_entries`, `hor_tasks.reward_energy`)
+  `game_*`, `boo_season_claims`, `boo_draw_entries`, `boo_tasks.reward_energy`)
   are unused and kept only so existing installs do not break.
 
 ### Launch checklist
-1. Run `hor-schema.sql` once in the shared Supabase project (Apps 1).
-2. Lovable secrets: `HOR_SUPABASE_URL`, `HOR_SUPABASE_PUBLISHABLE_KEY`,
-   `HOR_SUPABASE_SERVICE_ROLE_KEY` (fallback: existing `SUPABASE_*`),
+1. Run `boo-schema.sql` once in the shared Supabase project (Apps 1).
+2. Lovable secrets: `BOO_SUPABASE_URL`, `BOO_SUPABASE_PUBLISHABLE_KEY`,
+   `BOO_SUPABASE_SERVICE_ROLE_KEY` (fallback: existing `SUPABASE_*`),
    `ZRO_BOT_TOKEN` (bot token, legacy env name), and
    `PAYOUT_WALLET_MNEMONIC` (24-word mnemonic of the funded payout wallet —
    enables automatic on-chain withdrawals; without it withdrawals stay

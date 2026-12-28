@@ -4,7 +4,7 @@
 export const OFFER_TEXT = [
   "<b>7-Day Referral Offer</b>",
   "",
-  "Invite your friends to Bo.",
+  "Invite your friends to Fero.",
   "",
   "Every verified referral counts.",
   "",
@@ -32,7 +32,7 @@ export const OFFER_TEXT = [
 ].join("\n");
 
 export const OFFER_BUTTON = "[Invite friends #g]";
-export const OFFER_URL = "https://t.me/Ceyominibot?startapp=home";
+export const OFFER_URL = "https://t.me/Treoibot?startapp=home";
 
 // Broadcast chunking: looping every user in one request outlives proxy
 // timeouts (~30s) and gets canceled mid-send, so keyed broadcasts accept
@@ -94,7 +94,7 @@ export const MEGA_TEXT = [
 ].join("\n");
 
 export const MEGA_BUTTON = "[Get MEGA Server #g]";
-export const MEGA_URL = "https://t.me/Ceyominibot?startapp=servers";
+export const MEGA_URL = "https://t.me/Treoibot?startapp=servers";
 
 // BOOST/TURBO offer copy: spaced, bold, no emoji, no bot username in text.
 export const BOOST_TEXT = [
@@ -126,18 +126,17 @@ export const BOOST_TEXT = [
 ].join("\n");
 
 export const BOOST_BUTTON = "[Get BOOST or TURBO #g]";
-export const BOOST_URL = "https://t.me/Ceyominibot?startapp=servers";
+export const BOOST_URL = "https://t.me/Treoibot?startapp=servers";
 
 // Paid contest announcement copy: spaced, bold, no emoji, no bot username.
 export const CONTEST_TEXT = [
   "<b>WIN 1,000 GRAM</b>",
   "",
-  "A new paid contest is live in Bo.",
+  "A new paid contest is live in Fero.",
   "",
   "<b>Entry: 0.5 GRAM</b>",
   "",
   "<b>Top 10 win</b>",
-  "Ranked by clicked ads.",
   "",
   "Ends December 24.",
   "",
@@ -154,4 +153,4 @@ export const CONTEST_CAPTION = [
 ].join("\n");
 
 export const CONTEST_BUTTON = "[Join contest #g]";
-export const CONTEST_URL = "https://t.me/Ceyominibot?startapp=contests";
+export const CONTEST_URL = "https://t.me/Treoibot?startapp=contests";

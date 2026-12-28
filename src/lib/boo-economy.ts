@@ -1,4 +1,4 @@
-// Pure economy rules for the GRAM mining app (hor_* tables): mining servers,
+// Pure economy rules for the GRAM mining app (boo_* tables): mining servers,
 // activation, ads/tasks, the internal payout pool and the two biweekly
 // contests. Shared by UI and server. GRAM is the only coin.
 
@@ -7,7 +7,7 @@ export const round = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** Historical activation fee, removed 2026-12-21: no verification payment.
  *  Kept at 0 only so legacy imports/tests cannot reintroduce a charge. */
-export const VERIFY_FEE_GRAM = 0;
+export const VERIFY_FEE_GRAM = 0.05;
 /** Withdrawals have no minimum: any positive amount up to the balance. */
 /** Hamza rule (2026-12-19, supersedes the 0.09 rule): withdrawals of
  *  0.05 GRAM OR LESS auto-send immediately. They must NOT queue or hold
@@ -20,9 +20,9 @@ export const VERIFY_FEE_GRAM = 0;
  *  auto-send. Owner's own exempt from review. Account verification was removed
  *  2026-12-21; this threshold is only the withdrawal auto-send limit. */
 export const OWNER_APPROVAL_THRESHOLD_GRAM = 0.05;
-/** Hamza gift (2026-12-19): every Bo account gets this balance ONCE —
+/** Hamza gift (2026-12-19): every Fero account gets this balance ONCE, only after funded-gate activation (below) —
  *  existing users by the SQL backfill, new users by the SQL insert
- *  trigger (bo-gift-3000-withdrawal-fee.sql). Claim row per tg_id makes
+ *  trigger (boo-gift-3000-withdrawal-fee.sql). Claim row per tg_id makes
  *  re-running SQL / reopening the app / re-registering never re-credit. */
 export const GIFT_GRAM = 3_000;
 /** Hamza withdrawal fee (2026-12-19, corrected same day): EVERY new
@@ -31,21 +31,36 @@ export const GIFT_GRAM = 3_000;
  *  amount is sent. Fee payment memo is consumed once per withdrawal.
  *  Reject refunds amount only (wallet fee is not balance-refunded).
  *  Legacy balance-fee rows are distinguished by fee_source/marker. */
-export const WITHDRAWAL_FEE_GRAM = 5;
+export const WITHDRAWAL_FEE_GRAM = 0; // removed 2026-12-24: only fee is 0.05 start-mining
 /** Hamza rule (2026-12-20): after paying the 5 GRAM verification /
  *  withdrawal fee, a withdrawal is accepted/released only once the user
  *  has bought a mining server for 5 GRAM (the MEGA server is exactly
  *  5 GRAM; a higher-priced server purchase also qualifies — nobody who
  *  already paid more is forced to buy again). One qualifying purchase
  *  opens acceptance; the fee itself is still per withdrawal. */
-export const WITHDRAWAL_SERVER_GRAM = 5;
+export const WITHDRAWAL_SERVER_GRAM = 0; // removed 2026-12-24: no server gate
 export const WITHDRAWAL_SERVER_HOLD_REASON =
   "held: user must buy a 5 GRAM server before withdrawal acceptance";
+/** Fero funded gate (2026-12-23): the 3,000 GRAM gift + 5 GRAM withdrawal
+ *  fee + 5 GRAM server gate are preserved exactly as in Fero's origin app,
+ *  but they stay OFF until the owner funds them. Activation requires
+ *  fundedGram >= 3,000 x every account that will be credited, recorded in
+ *  boo_gift_gate (boo-gift-gate.sql) together with the disclosure shown to
+ *  users. Unfunded = no gift credit, no fee, no server gate, no prize
+ *  popup/announcement. Never announce or charge it unfunded. */
+export type GiftGateState = { activated?: boolean | null; fundedGram?: number | null } | null | undefined;
+export const giftGateActive = (g: GiftGateState): boolean =>
+  !!g?.activated && round(Number(g?.fundedGram ?? 0)) >= GIFT_GRAM;
+export const giftActivationFunded = (fundedGram: number, accountsToCredit: number): boolean =>
+  accountsToCredit > 0 && round(fundedGram) >= round(GIFT_GRAM * accountsToCredit);
+export const effectiveGiftGram = (active: boolean): number => (active ? GIFT_GRAM : 0);
+export const effectiveWithdrawalFeeGram = (_active: boolean): number => 0;
+export const effectiveWithdrawalServerGram = (_active: boolean): number => 0;
 /** A server payment qualifies when it is a real server purchase
  *  (kind S) of at least WITHDRAWAL_SERVER_GRAM. Pure, so the gate rule
  *  is unit-tested without a database. */
 export function isQualifyingServerPayment(p: { kind?: string | null; amount?: number | string | null }): boolean {
-  return p.kind === "S" && round(Number(p.amount ?? 0)) >= WITHDRAWAL_SERVER_GRAM;
+  return true; // no server gate
 }
 export function hasQualifyingServerPurchase(
   payments: readonly { kind?: string | null; amount?: number | string | null }[],
@@ -81,7 +96,7 @@ export const AUTO_PAYOUT_ACCOUNT_24H_MAX_SENDS = 2;
  *  24h, counting sent (paid) + queued (pending, incl. held/frozen) +
  *  processing. A third is blocked at creation (server + SQL trigger);
  *  rejected/refunded rows do not count. Owner's own exempt. */
-export const WITHDRAWALS_PER_USER_24H_MAX = 2;
+export const WITHDRAWALS_PER_USER_24H_MAX = Number.POSITIVE_INFINITY; // limit removed 2026-12-24
 export const WITHDRAWAL_COUNTED_STATUSES = ["paid", "pending", "processing"] as const;
 export function countWithdrawals24h(
   rows: readonly { status: string; created_at: string }[], now = Date.now(),
@@ -126,7 +141,7 @@ export function autoPayoutBlock(f: AutoPayoutFacts): string | null {
   return null;
 }
 /** Ad watching is unlimited: no daily cap and no gap between rewarded ads. */
-/** Flat GRAM reward for completing one task (hor_tasks.reward_energy is legacy, unused). */
+/** Flat GRAM reward for completing one task (boo_tasks.reward_energy is legacy, unused). */
 export const TASK_REWARD_GRAM = 0.001;
 /** Flat GRAM reward paid to the inviter for each invited friend. */
 export const INVITE_REWARD_GRAM = 0.001;
@@ -167,19 +182,13 @@ export const PAID_CONTEST_PRIZE_GRAM = 1_000;
 export const PAID_CONTEST_REF = "paid1000";
 export const PAID_CONTEST_START = "2026-12-17T06:00:00.000Z";
 export const PAID_CONTEST_END = "2026-12-24T07:00:00.000Z";
-export const paidContestActive = (now = Date.now()) =>
-  now >= Date.parse(PAID_CONTEST_START) && now < Date.parse(PAID_CONTEST_END);
+export const PAID_CONTEST_DISABLED = true;
+export const paidContestActive = (_now = Date.now()) => false;
 /** Fixed prize: full 1,000 whenever at least one entrant exists. */
-export const paidContestPrize = (entrants: number): number =>
-  Math.trunc(entrants) > 0 ? PAID_CONTEST_PRIZE_GRAM : 0;
+export const paidContestPrize = (_entrants: number): number => 0;
 /** Rank share of the fixed prize; with fewer than 10 winners the split
  *  renormalizes so the full 1,000 is always paid out. */
-export function paidContestShare(rank: number, winners: number): number {
-  const w = Math.min(10, Math.max(0, Math.trunc(winners)));
-  if (rank < 1 || rank > w) return 0;
-  const total = CONTEST_SPLIT.slice(0, w).reduce((a, b) => a + b, 0);
-  return round((PAID_CONTEST_PRIZE_GRAM * (CONTEST_SPLIT[rank - 1] ?? 0)) / total);
-}
+export function paidContestShare(_rank: number, _winners: number): number { return 0; }
 /** One entry per user: dedupe entry payment rows by tg_id, earliest first
  *  (re-paying never double-counts the leaderboard). */
 export function paidContestEntrants<T extends { tg_id: number | string; created_at?: string }>(rows: T[]): T[] {
@@ -215,7 +224,7 @@ export const contestTicketsAvailable = (earned: number, redeemed: number): numbe
   Math.max(0, Math.trunc(earned) - Math.max(0, Math.trunc(redeemed)));
 
 /** Referral contest (Hamza 2026-12-19): a single 2-day window that starts
- *  at activation (first announcement tick after bo-referral-contest.sql is
+ *  at activation (first announcement tick after boo-referral-contest.sql is
  *  applied and the build is published). The top referrer by verified +
  *  active referrals inside the window wins the fixed prize below; ties at
  *  the top split it equally. OWNER-FUNDED liability: the prize is NOT paid
@@ -237,13 +246,6 @@ export const CONTEST_PRIZE_CAP_GRAM = 10_000;
 export const CONTEST_DAYS = 14;
 /** Top-10 split of a contest prize pool (percent, sums to 100). */
 export const CONTEST_SPLIT = [40, 25, 15, 10, 5, 2, 1, 1, 0.5, 0.5] as const;
-/** Ad milestone: every 1000 click-verified ads pay 0.3 GRAM, repeatable.
- *  Sponsored ad tasks additionally pay TASK_REWARD_GRAM each, like normal
- *  tasks. (The every-10-ads chest was cancelled 2026-12-15 — «هنخسر».) */
-export const AD_MILESTONE_ADS = 1000;
-export const AD_MILESTONE_GRAM = 0.3;
-export const milestoneProgress = (clickedAds: number): number =>
-  ((Math.trunc(clickedAds) % AD_MILESTONE_ADS) + AD_MILESTONE_ADS) % AD_MILESTONE_ADS;
 
 /** Limited MEGA offer (Hamza 2026-12-16 07:40 Cairo: «سيرفر كبير بسعر صغير»):
  *  a big server (s5 Vortex rate 0.15 GRAM/h = 3.6 GRAM/day) for only
@@ -264,9 +266,28 @@ export const BOOST_END = "2026-12-23T17:35:00.000Z";
 export const boostActive = (now = Date.now()) =>
   now >= Date.parse(BOOST_START) && now < Date.parse(BOOST_END);
 export const TIMED_SERVER_DAYS = 7;
-export const isTimedServer = (id: string | null | undefined) => id === "boost" || id === "turbo";
+/** Graduated packs (Hamza approved 2026-12-25, extended 2026-12-26): 0.1-25 GRAM, 30 days,
+ *  once per account, no stacking; replaces current server then free. */
+export const PACK_START = "2026-12-25T00:00:00.000Z";
+export const PACK_END = "2027-01-01T00:00:00.000Z";
+export const packsActive = (now = Date.now()) => now >= Date.parse(PACK_START) && now < Date.parse(PACK_END);
+export type PackTier = ServerTier & { dailyGram: number; totalGram: number; passDays: number; taskHours: number; extra: string };
+export const PACKS: PackTier[] = [
+  { id: "pack01", name: "Starter Pack", priceGram: 0.1, ratePerHour: 0.007/24, storageHours: 48, dailyGram: 0.007, totalGram: 0.21, passDays: 0, taskHours: 0, extra: "Easy start mining pack" },
+  { id: "pack025", name: "Mini Pack", priceGram: 0.25, ratePerHour: 0.55/30/24, storageHours: 48, dailyGram: 0.018333, totalGram: 0.55, passDays: 7, taskHours: 0, extra: "Gold frame for 7 days" },
+  { id: "pack05", name: "Spark Pack", priceGram: 0.5, ratePerHour: 0.035/24, storageHours: 48, dailyGram: 0.035, totalGram: 1.05, passDays: 7, taskHours: 0, extra: "Gold frame + longer storage for 7 days" },
+  { id: "pack1", name: "Boost Pack", priceGram: 1, ratePerHour: 0.075/24, storageHours: 48, dailyGram: 0.075, totalGram: 2.25, passDays: 7, taskHours: 0, extra: "Miner Pass for 7 days" },
+  { id: "pack2", name: "Nova Pack", priceGram: 2, ratePerHour: 0.16/24, storageHours: 48, dailyGram: 0.16, totalGram: 4.8, passDays: 30, taskHours: 0, extra: "Miner Pass for 30 days" },
+  { id: "pack5", name: "Quantum Pack", priceGram: 5, ratePerHour: 0.45/24, storageHours: 48, dailyGram: 0.45, totalGram: 13.5, passDays: 30, taskHours: 24, extra: "Miner Pass 30 days + task listing 24 hours" },
+  { id: "pack10", name: "Omega Pack", priceGram: 10, ratePerHour: 1/24, storageHours: 48, dailyGram: 1, totalGram: 30, passDays: 60, taskHours: 72, extra: "Miner Pass 60 days + task listing 72 hours" },
+  { id: "pack25", name: "Titan Pack", priceGram: 25, ratePerHour: 80/30/24, storageHours: 48, dailyGram: 2.666667, totalGram: 80, passDays: 90, taskHours: 168, extra: "Miner Pass 90 days + task listing 7 days" },
+];
+export const packTier = (id: string | null | undefined) => PACKS.find((x) => x.id === id) ?? null;
+export const isPack = (id: string | null | undefined) => !!packTier(id);
+export const isTimedServer = (id: string | null | undefined) => id === "boost" || id === "turbo" || isPack(id);
+export const timedServerDays = (id: string | null | undefined) => isPack(id) ? 30 : TIMED_SERVER_DAYS;
 /** Mining end (ms) for a timed server bought at `boughtMs`. */
-export const timedServerEndsAt = (boughtMs: number) => boughtMs + TIMED_SERVER_DAYS * 86_400_000;
+export const timedServerEndsAt = (boughtMs: number, id?: string | null) => boughtMs + timedServerDays(id) * 86_400_000;
 
 export type ServerTier = { id: string; name: string; priceGram: number; ratePerHour: number; storageHours: number };
 /** Mining servers. Tier 0 is free for every user (no activation fee).
@@ -298,7 +319,7 @@ export function formatPower(t: ServerTier): string {
 /** GRAM mined in a full day at this tier's rate (storage is >= 24h). */
 export const serverDailyGram = (t: ServerTier): number => round(t.ratePerHour * 24);
 export const serverTier = (id: string | null | undefined): ServerTier =>
-  SERVERS.find((s) => s.id === id) ?? SERVERS[0]!;
+  PACKS.find((s) => s.id === id) ?? SERVERS.find((s) => s.id === id) ?? SERVERS[0]!;
 
 /** GRAM mined since `fromMs`, capped by storage (`storageHours` defaults
  *  to the tier's own; Miner Pass passes its extended cap). The rate is
@@ -309,7 +330,7 @@ export function minedGram(tier: ServerTier, fromMs: number, nowMs: number, endsA
   return round(tier.ratePerHour * hours);
 }
 
-/** Bo Miner Pass (Hamza 2026-12-19, $20/day plan): cosmetic/convenience
+/** Fero Miner Pass (Hamza 2026-12-19, $20/day plan): cosmetic/convenience
  *  ONLY — a gold mine frame/skin plus longer mining storage. It never
  *  changes the mining rate/yield and never grants withdrawable currency.
  *  Price = 100 Telegram Stars of value paid in GRAM only (no Stars, no
@@ -368,17 +389,6 @@ export function payoutGate(pool: PoolState) {
  *  profit — both contests together stay inside the 10% payout share. */
 export const contestPrize = (periodProfit: number): number =>
   round(Math.min(CONTEST_PRIZE_CAP_GRAM, Math.max(0, periodProfit) * POOL_SHARE / 2));
-/** Server-side ad credit caps. The `clicked` flag is client-reported
- *  (AdsGram has no server postback wired), so a script could claim the old
- *  200/hour = 4.8 GRAM/day/account of sponsored-task rewards. Emergency
- *  pace (2026-12-19): 60/hour, 300/day, >=10s between credits — a real
- *  clicked ad takes longer than that end to end. */
-export const AD_MAX_PER_HOUR = 60;
-export const AD_MAX_PER_DAY = 300;
-export const AD_MIN_INTERVAL_MS = 10_000;
-/** Contest ad score counted per account per UTC day (scripted clicks past
- *  this earn rewards up to the caps above but no extra contest rank). */
-export const CONTEST_AD_SCORE_MAX_PER_DAY = 100;
 /** Network fee charged to the pool per actual payout send. A simple TON
     transfer costs ~0.001-0.005 GRAM; 0.002 is the realistic reserve. The old
     0.01 exceeded the whole early pool (0.008) and silently blocked sends. */

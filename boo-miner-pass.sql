@@ -1,4 +1,4 @@
--- Bo Miner Pass (Hamza 2026-12-19): cosmetic/convenience ONLY — gold mine
+-- Boo Miner Pass (Hamza 2026-12-19): cosmetic/convenience ONLY — gold mine
 -- frame/skin + 24h longer mining storage for 30 days. No mining-rate/yield
 -- change and no withdrawable currency is ever granted here.
 -- Price: 1.75 GRAM from the player's wallet (100 Stars of value:
@@ -9,8 +9,8 @@
 -- hitting the announcement tick (the tick refuses to announce until this
 -- table exists). Touches nothing else; balances/withdrawals untouched.
 
-create table if not exists public.hor_miner_pass (
-  tg_id bigint primary key references public.hor_users(tg_id),
+create table if not exists public.boo_miner_pass (
+  tg_id bigint primary key references public.boo_users(tg_id),
   expires_at timestamptz not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -18,9 +18,9 @@ create table if not exists public.hor_miner_pass (
 
 -- One row per verified payment memo: the grant ledger that makes granting
 -- idempotent. Replaying a payment confirm can never extend twice.
-create table if not exists public.hor_miner_pass_grants (
+create table if not exists public.boo_miner_pass_grants (
   memo text primary key,
-  tg_id bigint not null references public.hor_users(tg_id),
+  tg_id bigint not null references public.boo_users(tg_id),
   days int not null,
   created_at timestamptz not null default now()
 );
@@ -30,7 +30,7 @@ create table if not exists public.hor_miner_pass_grants (
 -- extends the entitlement by _days from max(now, current expiry) — so
 -- rebuying while active stacks time, never loses it. Any replay of the
 -- same memo returns the current expiry unchanged.
-create or replace function public.hor_grant_miner_pass(_memo text, _tg bigint, _days int)
+create or replace function public.boo_grant_miner_pass(_memo text, _tg bigint, _days int)
 returns timestamptz
 language plpgsql
 security definer
@@ -47,7 +47,7 @@ begin
     raise exception 'invalid miner pass days';
   end if;
 
-  insert into public.hor_miner_pass_grants (memo, tg_id, days)
+  insert into public.boo_miner_pass_grants (memo, tg_id, days)
   values (_memo, _tg, _days)
   on conflict (memo) do nothing
   returning memo into inserted_memo;
@@ -55,14 +55,14 @@ begin
   if inserted_memo is null then
     -- Replay of an already-granted payment: no second extension.
     select expires_at into new_expiry
-      from public.hor_miner_pass where tg_id = _tg;
+      from public.boo_miner_pass where tg_id = _tg;
     return new_expiry;
   end if;
 
-  insert into public.hor_miner_pass (tg_id, expires_at)
+  insert into public.boo_miner_pass (tg_id, expires_at)
   values (_tg, now() + make_interval(days => _days))
   on conflict (tg_id) do update
-    set expires_at = greatest(public.hor_miner_pass.expires_at, now())
+    set expires_at = greatest(public.boo_miner_pass.expires_at, now())
                      + make_interval(days => _days),
         updated_at = now()
   returning expires_at into new_expiry;
@@ -70,11 +70,11 @@ begin
   return new_expiry;
 end $$;
 
-alter table public.hor_miner_pass enable row level security;
-alter table public.hor_miner_pass_grants enable row level security;
+alter table public.boo_miner_pass enable row level security;
+alter table public.boo_miner_pass_grants enable row level security;
 
-grant all on public.hor_miner_pass, public.hor_miner_pass_grants to service_role;
-revoke all on function public.hor_grant_miner_pass(text, bigint, int) from public, anon, authenticated;
-grant execute on function public.hor_grant_miner_pass(text, bigint, int) to service_role;
+grant all on public.boo_miner_pass, public.boo_miner_pass_grants to service_role;
+revoke all on function public.boo_grant_miner_pass(text, bigint, int) from public, anon, authenticated;
+grant execute on function public.boo_grant_miner_pass(text, bigint, int) to service_role;
 
 notify pgrst, 'reload schema';

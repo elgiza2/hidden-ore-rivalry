@@ -1,12 +1,12 @@
--- GRAM Miner (Hidden Ore Rivalry) — fresh-install schema (hor_* tables).
+-- GRAM Miner (Hidden Ore Rivalry) — fresh-install schema (boo_* tables).
 -- GRAM mining only; legacy columns (zro/energy/xp/spins/premium/game_*) and
--- hor_season_claims/hor_draw_entries are unused by the app and kept only so
+-- boo_season_claims/boo_draw_entries are unused by the app and kept only so
 -- existing installs do not break.
 -- Run once in the shared Supabase project (Apps 1) SQL editor. Zero users
 -- assumed; this creates NEW tables only and touches nothing else.
 -- Server-only access: RLS on, no policies, service_role bypasses RLS.
 
-create table if not exists public.hor_users (
+create table if not exists public.boo_users (
   tg_id bigint primary key,
   username text,
   first_name text,
@@ -40,25 +40,25 @@ create table if not exists public.hor_users (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists public.hor_admins (
+create table if not exists public.boo_admins (
   tg_id bigint primary key,
   username text,
   role text not null default 'tasks',
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.hor_payments (
+create table if not exists public.boo_payments (
   memo text primary key,
-  tg_id bigint not null references public.hor_users(tg_id),
+  tg_id bigint not null references public.boo_users(tg_id),
   kind text not null,
   ref text,
   amount numeric not null,
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.hor_withdrawals (
+create table if not exists public.boo_withdrawals (
   id uuid primary key default gen_random_uuid(),
-  tg_id bigint not null references public.hor_users(tg_id),
+  tg_id bigint not null references public.boo_users(tg_id),
   coin text not null,
   amount numeric not null,
   address text not null,
@@ -71,7 +71,7 @@ create table if not exists public.hor_withdrawals (
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.hor_tasks (
+create table if not exists public.boo_tasks (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   url text not null,
@@ -85,24 +85,24 @@ create table if not exists public.hor_tasks (
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.hor_task_claims (
-  tg_id bigint not null references public.hor_users(tg_id),
-  task_id uuid not null references public.hor_tasks(id),
+create table if not exists public.boo_task_claims (
+  tg_id bigint not null references public.boo_users(tg_id),
+  task_id uuid not null references public.boo_tasks(id),
   created_at timestamptz not null default now(),
   primary key (tg_id, task_id)
 );
 
-create table if not exists public.hor_season_claims (
-  tg_id bigint not null references public.hor_users(tg_id),
+create table if not exists public.boo_season_claims (
+  tg_id bigint not null references public.boo_users(tg_id),
   tier int not null,
   track text not null,
   created_at timestamptz not null default now(),
   primary key (tg_id, tier, track)
 );
 
-create table if not exists public.hor_draw_entries (
+create table if not exists public.boo_draw_entries (
   id uuid primary key default gen_random_uuid(),
-  tg_id bigint not null references public.hor_users(tg_id),
+  tg_id bigint not null references public.boo_users(tg_id),
   draw_day date not null,
   created_at timestamptz not null default now(),
   unique (tg_id, draw_day)
@@ -112,7 +112,7 @@ create table if not exists public.hor_draw_entries (
 
 -- Every real GRAM earned (activation, servers, task listing, ad revenue
 -- logged in /101). 10% of the total funds payouts. Internal only.
-create table if not exists public.hor_profit_ledger (
+create table if not exists public.boo_profit_ledger (
   id uuid primary key default gen_random_uuid(),
   source text not null,
   amount_gram numeric not null,
@@ -122,19 +122,19 @@ create table if not exists public.hor_profit_ledger (
 );
 
 -- Click-verified ad views (contest scoring + daily chest audit).
-create table if not exists public.hor_ad_views (
+create table if not exists public.boo_ad_views (
   id uuid primary key default gen_random_uuid(),
-  tg_id bigint not null references public.hor_users(tg_id),
+  tg_id bigint not null references public.boo_users(tg_id),
   purpose text not null,
   clicked boolean not null default false,
   created_at timestamptz not null default now()
 );
-create index if not exists hor_ad_views_clicked_at on public.hor_ad_views (clicked, created_at);
-create index if not exists hor_users_verified_at on public.hor_users (verified_at);
+create index if not exists boo_ad_views_clicked_at on public.boo_ad_views (clicked, created_at);
+create index if not exists boo_users_verified_at on public.boo_users (verified_at);
 
 -- Two automatic biweekly contests: 'invites' (invitees who paid activation)
 -- and 'ads' (click-verified views). Prize = min(10000, 10% of period profit).
-create table if not exists public.hor_contests (
+create table if not exists public.boo_contests (
   id uuid primary key default gen_random_uuid(),
   kind text not null check (kind in ('invites', 'ads')),
   starts_at timestamptz not null,
@@ -143,12 +143,12 @@ create table if not exists public.hor_contests (
   prize_pool_gram numeric,
   created_at timestamptz not null default now()
 );
-create unique index if not exists hor_contests_one_open
-  on public.hor_contests (kind) where status = 'open';
+create unique index if not exists boo_contests_one_open
+  on public.boo_contests (kind) where status = 'open';
 
-create table if not exists public.hor_contest_winners (
+create table if not exists public.boo_contest_winners (
   id uuid primary key default gen_random_uuid(),
-  contest_id uuid not null references public.hor_contests(id),
+  contest_id uuid not null references public.boo_contests(id),
   tg_id bigint not null,
   rank int not null,
   score int not null,
@@ -161,38 +161,38 @@ create table if not exists public.hor_contest_winners (
 -- credits the gram column directly in code; this RPC is kept in sync for
 -- fresh installs / manual use. NOTE: on the live DB the old version credits
 -- the legacy zro column until this file is re-run — the bot no longer calls it.
-create or replace function public.hor_invite_reward(_tg bigint, _amount numeric)
+create or replace function public.boo_invite_reward(_tg bigint, _amount numeric)
 returns numeric language plpgsql security definer set search_path = public as $$
 declare bal numeric;
 begin
-  update public.hor_users set gram = gram + _amount, updated_at = now()
+  update public.boo_users set gram = gram + _amount, updated_at = now()
    where tg_id = _tg returning gram into bal;
   return coalesce(bal, 0);
 end $$;
 
 -- Keep updated_at fresh (the server uses it as an optimistic-lock token).
-create or replace function public.hor_touch_updated_at()
+create or replace function public.boo_touch_updated_at()
 returns trigger language plpgsql as $$
 begin new.updated_at = now(); return new; end $$;
-drop trigger if exists hor_users_touch on public.hor_users;
-create trigger hor_users_touch before update on public.hor_users
-  for each row execute function public.hor_touch_updated_at();
+drop trigger if exists boo_users_touch on public.boo_users;
+create trigger boo_users_touch before update on public.boo_users
+  for each row execute function public.boo_touch_updated_at();
 
-alter table public.hor_users enable row level security;
-alter table public.hor_admins enable row level security;
-alter table public.hor_payments enable row level security;
-alter table public.hor_withdrawals enable row level security;
-alter table public.hor_tasks enable row level security;
-alter table public.hor_task_claims enable row level security;
-alter table public.hor_season_claims enable row level security;
-alter table public.hor_draw_entries enable row level security;
-alter table public.hor_profit_ledger enable row level security;
-alter table public.hor_ad_views enable row level security;
-alter table public.hor_contests enable row level security;
-alter table public.hor_contest_winners enable row level security;
+alter table public.boo_users enable row level security;
+alter table public.boo_admins enable row level security;
+alter table public.boo_payments enable row level security;
+alter table public.boo_withdrawals enable row level security;
+alter table public.boo_tasks enable row level security;
+alter table public.boo_task_claims enable row level security;
+alter table public.boo_season_claims enable row level security;
+alter table public.boo_draw_entries enable row level security;
+alter table public.boo_profit_ledger enable row level security;
+alter table public.boo_ad_views enable row level security;
+alter table public.boo_contests enable row level security;
+alter table public.boo_contest_winners enable row level security;
 
-grant all on public.hor_users, public.hor_admins, public.hor_payments, public.hor_withdrawals,
-  public.hor_tasks, public.hor_task_claims, public.hor_season_claims, public.hor_draw_entries,
-  public.hor_profit_ledger, public.hor_ad_views, public.hor_contests, public.hor_contest_winners
+grant all on public.boo_users, public.boo_admins, public.boo_payments, public.boo_withdrawals,
+  public.boo_tasks, public.boo_task_claims, public.boo_season_claims, public.boo_draw_entries,
+  public.boo_profit_ledger, public.boo_ad_views, public.boo_contests, public.boo_contest_winners
   to service_role;
 notify pgrst, 'reload schema';

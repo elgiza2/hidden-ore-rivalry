@@ -8,17 +8,16 @@ import { usePay } from "@/hooks/use-pay";
 import InviteCard from "@/components/zro/InviteCard";
 import { act, initData, useZro } from "@/hooks/use-zro";
 import { GRAM_ICON } from "@/lib/zro-assets";
-import { TASK_LISTING_GRAM, TASK_REWARD_GRAM } from "@/lib/hor-economy";
+import { TASK_LISTING_GRAM, TASK_REWARD_GRAM } from "@/lib/boo-economy";
 import { zroAddTask, zroClaimOffer, zroClaimTask, zroInvites, zroTasks } from "@/lib/zro.functions";
-import SponsoredTask from "@/components/zro/SponsoredTask";
 
 export const Route = createFileRoute("/rewards")({
   component: FriendsPage,
   head: () => ({
     meta: [
-      { title: "الأصدقاء — Bo" },
+      { title: "الأصدقاء — Fero" },
       { name: "description", content: "ادعُ أصدقاءك وكمّل المهام واجمع GRAM." },
-      { property: "og:title", content: "الأصدقاء — Bo" },
+      { property: "og:title", content: "الأصدقاء — Fero" },
       { property: "og:description", content: "ادعُ أصدقاءك وكمّل المهام واجمع GRAM." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -60,19 +59,18 @@ function FriendsPage() {
   return (
     <ZroPage>
       {inv.data?.offerActive && <OfferBanner verified={inv.data.offerVerified ?? 0} endsAt={inv.data.offerEndsAt} />}
-      <InviteCard link={`https://t.me/Ceyominibot?startapp=ref_${inv.data?.tg ?? (typeof window !== "undefined" ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "" : "")}`} count={inv.data?.count ?? 0} />
+      <InviteCard link={`https://t.me/Treoibot?startapp=ref_${inv.data?.tg ?? (typeof window !== "undefined" ? (window as any).Telegram?.WebApp?.initDataUnsafe?.user?.id ?? "" : "")}`} count={inv.data?.count ?? 0} />
 
       <Link to="/contests" className="bg-hero pressable flex items-center gap-3 rounded-[24px] p-4">
         <Trophy className="h-9 w-9 shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block font-display text-base font-extrabold">مسابقتين كل أسبوعين</span>
-          <span className="block text-xs">جوائز لحد 10,000 GRAM لأفضل الداعين وأكتر مشاهدين إعلانات</span>
+          <span className="block text-xs">جوائز لحد 10,000 GRAM لأفضل الداعين</span>
         </span>
       </Link>
 
       <Section title="المهام">
         <div className="surface flex flex-col divide-y divide-border rounded-[24px] px-3">
-          <SponsoredTask />
           {todo.length === 0 && <p className="py-4 text-center text-sm text-muted-foreground">خلصت كل المهام</p>}
           {todo.map((t) => (
             <div key={t.id} className="flex items-center gap-3 py-3">
@@ -108,9 +106,12 @@ const TASK_KEY = "zro_task_memo";
 
 /** Paid 1 GRAM listing: pay from the wallet, then name the task and its link. */
 function AddTask() {
+  const { me } = useZro();
   const { pay, busy, connected, connect } = usePay();
   const qc = useQueryClient();
   const [memo, setMemo] = useState<string | null>(() => (typeof window !== "undefined" ? localStorage.getItem(TASK_KEY) : null));
+  const credit = me?.taskListingCredit;
+  useEffect(() => { if (!memo && credit?.memo) setMemo(credit.memo); }, [credit?.memo]);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const start = async () => {
@@ -128,7 +129,7 @@ function AddTask() {
     <div className="surface mt-3 flex flex-col gap-2 rounded-[24px] p-3">
       <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={60} placeholder="اسم المهمة" className="rounded-2xl bg-muted px-3 py-2 text-sm outline-none" />
       <input value={url} onChange={(e) => setUrl(e.target.value)} dir="ltr" placeholder="https://t.me/..." className="rounded-2xl bg-muted px-3 py-2 text-sm outline-none" />
-      <button type="button" onClick={submit} className="btn-glossy btn-success pressable rounded-full py-2 font-display text-sm font-bold">أضف المهمة</button>
+      <button type="button" onClick={submit} className="btn-glossy btn-success pressable rounded-full py-2 font-display text-sm font-bold">أضف المهمة{credit && memo === credit.memo ? ` — pack listing ${credit.hours}h included` : ""}</button>
     </div>
   );
   return (

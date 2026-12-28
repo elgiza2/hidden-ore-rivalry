@@ -1,11 +1,11 @@
-// Every picture the Bo app uses, in one place.
+// Every picture the Fero app uses, in one place.
 import bolt from "@/assets/zro/bolt.png";
 import energyBox from "@/assets/zro/energy-box.png";
 import gift from "@/assets/zro/gift.png";
 import gramCoin from "@/assets/zro/gram-coin.png";
 import season from "@/assets/zro/season.png";
 import wallet from "@/assets/zro/wallet.png";
-import boLogo from "@/assets/bo-logo.png";
+import boLogo from "@/assets/boo-logo.png";
 import serverS0 from "@/assets/servers/s0.jpg";
 import serverS1 from "@/assets/servers/s1.jpg";
 import serverS2 from "@/assets/servers/s2.jpg";
@@ -18,14 +18,14 @@ import serverS8 from "@/assets/servers/s8.svg";
 import serverS9 from "@/assets/servers/s9.svg";
 
 export const GRAM_ICON = gramCoin;
-/** Bo logo: white B-swirl mark. */
+/** Fero logo: white B-swirl mark. */
 export const BO_LOGO = boLogo;
 export const WALLET_ICON = wallet;
 export const GIFT = gift;
 /** One tall gradient image per mining server tier (s0-s6: Hamza's uploads as-is; s7-s9: same style). */
 export const SERVER_IMAGES: Record<string, string> = {
   s0: serverS0, s1: serverS1, s2: serverS2, s3: serverS3, s4: serverS4,
-  s5: serverS5, mega: serverS5, boost: serverS3, turbo: serverS4, s6: serverS6, s7: serverS7, s8: serverS8, s9: serverS9,
+  s5: serverS5, mega: serverS5, boost: serverS3, turbo: serverS4, s6: serverS6, s7: serverS7, s8: serverS8, s9: serverS9, pack01: serverS0, pack025: serverS1, pack05: serverS1, pack1: serverS2, pack2: serverS3, pack5: serverS4, pack10: serverS5, pack25: serverS6,
 };
 
 /** Bottom-nav icons: the original glossy 3D pictures. */

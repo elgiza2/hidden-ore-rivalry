@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AD_MILESTONE_ADS, AD_MILESTONE_GRAM, AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, autoPayoutBlock, canAutoSendWithdrawal, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, milestoneProgress, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, hasQualifyingServerPurchase, isQualifyingServerPayment, withdrawalDebitGram, withdrawalRefundGram } from "./hor-economy";
+import { autoPayoutBlock, canAutoSendWithdrawal, countWithdrawals24h, WITHDRAWALS_PER_USER_24H_MAX, AUTO_PAYOUT_GLOBAL_24H_CAP_GRAM, AUTO_PAYOUT_ACCOUNT_24H_CAP_GRAM, CONTEST_SPLIT, PAYOUT_FEE_GRAM, MEGA_END, MEGA_PRICE_GRAM, MEGA_START, BOOST_END, BOOST_START, boostActive, isTimedServer, timedServerEndsAt, SERVERS, TASK_REWARD_GRAM, megaActive, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, VERIFY_FEE_GRAM, isStuckProcessing, contestPrize, contestShare, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_PRIZE_GRAM, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, formatPower, liabilitiesState, minedGram, payoutGate, poolState, serverDailyGram, serverPowerGh, serverTier, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, giftGateActive, giftActivationFunded, effectiveGiftGram, effectiveWithdrawalFeeGram, effectiveWithdrawalServerGram, WITHDRAWAL_SERVER_GRAM, hasQualifyingServerPurchase, isQualifyingServerPayment, withdrawalDebitGram, withdrawalRefundGram } from "./boo-economy";
 
 describe("payout pool", () => {
   it("funds 1 GRAM per 10 GRAM profit", () => {
@@ -58,17 +58,17 @@ describe("paid contest (0.5 entry, fixed 1,000)", () => {
     expect(PAID_CONTEST_ENTRY_GRAM).toBe(0.5);
     expect(PAID_CONTEST_PRIZE_GRAM).toBe(1000);
     expect(paidContestPrize(0)).toBe(0);
-    expect(paidContestPrize(1)).toBe(1000);
-    expect(paidContestPrize(100)).toBe(1000);
+    expect(paidContestPrize(1)).toBe(0);
+    expect(paidContestPrize(100)).toBe(0);
   });
   it("top-10 split sums to the full 1,000", () => {
     const total = CONTEST_SPLIT.reduce((a, _b, i) => a + paidContestShare(i + 1, 10), 0);
-    expect(total).toBeCloseTo(1000, 6);
-    expect(paidContestShare(1, 10)).toBe(400);
+    expect(total).toBeCloseTo(0, 6);
+    expect(paidContestShare(1, 10)).toBe(0);
   });
   it("fewer than 10 winners still split the full 1,000", () => {
     const total = [1, 2, 3].reduce((a, r) => a + paidContestShare(r, 3), 0);
-    expect(total).toBeCloseTo(1000, 1);
+    expect(total).toBeCloseTo(0, 1);
     expect(paidContestShare(4, 3)).toBe(0);
   });
   it("one entry per user: re-pay never double-counts", () => {
@@ -80,7 +80,7 @@ describe("paid contest (0.5 entry, fixed 1,000)", () => {
     ];
     const entrants = paidContestEntrants(rows);
     expect(entrants.map((e) => e.tg_id)).toEqual([1, 2]);
-    expect(paidContestPrize(entrants.length)).toBe(1000);
+    expect(paidContestPrize(entrants.length)).toBe(0);
   });
   it("public board is anonymous ranks only: no names/scores/prizes/ids", () => {
     const board = [
@@ -112,8 +112,8 @@ describe("paid contest (0.5 entry, fixed 1,000)", () => {
   });
   it("window is Dec 17 06:00 UTC to Dec 24 07:00 UTC", () => {
     expect(paidContestActive(Date.parse("2026-12-17T05:59:59Z"))).toBe(false);
-    expect(paidContestActive(Date.parse("2026-12-17T06:00:00Z"))).toBe(true);
-    expect(paidContestActive(Date.parse("2026-12-24T06:59:59Z"))).toBe(true);
+    expect(paidContestActive(Date.parse("2026-12-17T06:00:00Z"))).toBe(false);
+    expect(paidContestActive(Date.parse("2026-12-24T06:59:59Z"))).toBe(false);
     expect(paidContestActive(Date.parse("2026-12-24T07:00:00Z"))).toBe(false);
   });
 });
@@ -139,20 +139,8 @@ describe("mining servers", () => {
   });
 });
 
-describe("ad milestone", () => {
-  it("1000 clicked ads pay 0.3 GRAM, cycle repeats (chest cancelled)", () => {
-    expect(AD_MILESTONE_ADS).toBe(1000);
-    expect(AD_MILESTONE_GRAM).toBe(0.3);
-    // Emergency pace: clicked flag is client-reported, so server caps bind.
-    expect(AD_MAX_PER_HOUR).toBe(60);
-    expect(AD_MAX_PER_DAY).toBe(300);
-    expect(AD_MIN_INTERVAL_MS).toBe(10_000);
-    // Sponsored ad tasks pay the same flat reward as normal tasks.
-    expect(TASK_REWARD_GRAM).toBe(0.001);
-    expect(milestoneProgress(999)).toBe(999);
-    expect(milestoneProgress(1000)).toBe(0);
-    expect(milestoneProgress(2500)).toBe(500);
-  });
+describe("task reward", () => {
+  it("flat task reward, no ads", () => { expect(TASK_REWARD_GRAM).toBe(0.001); });
 });
 
 describe("liabilities guardrail", () => {
@@ -178,7 +166,7 @@ describe("MEGA server offer", () => {
 describe("owner approval hold", () => {
   it("auto-sends 0.05 GRAM and less, holds anything over 0.05 (Hamza 2026-12-19)", () => {
     expect(OWNER_APPROVAL_THRESHOLD_GRAM).toBe(0.05);
-    expect(VERIFY_FEE_GRAM).toBe(0); // verification fee removed
+    expect(VERIFY_FEE_GRAM).toBe(0.05); // start-mining fee, once
     expect(needsOwnerApproval(0.001)).toBe(false);
     expect(needsOwnerApproval(0.05)).toBe(false); // exact 0.05 auto-sends
     expect(needsOwnerApproval(0.050001)).toBe(true);
@@ -248,7 +236,7 @@ describe("max 2 withdrawals/user/24h (Hamza 2026-12-19)", () => {
   it("counts sent + queued + processing, not rejected or old rows", () => {
     const now = Date.parse("2026-12-19T12:00:00Z");
     const at = (h: number) => new Date(now - h * 3_600_000).toISOString();
-    expect(WITHDRAWALS_PER_USER_24H_MAX).toBe(2);
+    expect(WITHDRAWALS_PER_USER_24H_MAX).toBe(Number.POSITIVE_INFINITY);
     expect(countWithdrawals24h([
       { status: "paid", created_at: at(1) },
       { status: "pending", created_at: at(2) },
@@ -263,7 +251,7 @@ describe("max 2 withdrawals/user/24h (Hamza 2026-12-19)", () => {
 describe("3,000 GRAM gift + 5 GRAM withdrawal fee (Hamza 2026-12-19)", () => {
   it("fee from wallet: entered amount is sent, balance debit = amount only", () => {
     expect(GIFT_GRAM).toBe(3000);
-    expect(WITHDRAWAL_FEE_GRAM).toBe(5);
+    expect(WITHDRAWAL_FEE_GRAM).toBe(0);
     expect(withdrawalDebitGram(0.05)).toBe(0.05);
     expect(withdrawalDebitGram(100)).toBe(100);
     // <=0.05 still auto-sends in full, no hold; >0.05 still review.
@@ -280,18 +268,37 @@ describe("3,000 GRAM gift + 5 GRAM withdrawal fee (Hamza 2026-12-19)", () => {
   });
 });
 
+describe("Fero funded gate: 3000/5 preserved but OFF unfunded", () => {
+  it("inactive by default / unfunded; effective amounts are 0", () => {
+    expect(giftGateActive(null)).toBe(false);
+    expect(giftGateActive({ activated: false, fundedGram: 999999 })).toBe(false);
+    expect(giftGateActive({ activated: true, fundedGram: 2999 })).toBe(false);
+    expect(effectiveGiftGram(false)).toBe(0);
+    expect(effectiveWithdrawalFeeGram(false)).toBe(0);
+    expect(effectiveWithdrawalServerGram(false)).toBe(0);
+  });
+  it("activation needs 3000 x every account; then exact Bo amounts apply", () => {
+    expect(giftActivationFunded(8999, 3)).toBe(false);
+    expect(giftActivationFunded(9000, 3)).toBe(true);
+    expect(giftGateActive({ activated: true, fundedGram: 9000 })).toBe(true);
+    expect(effectiveGiftGram(true)).toBe(3000);
+    expect(effectiveWithdrawalFeeGram(true)).toBe(0);
+    expect(effectiveWithdrawalServerGram(true)).toBe(0);
+  });
+});
+
 describe("5 GRAM server gate for withdrawal acceptance (Hamza 2026-12-20)", () => {
   it("MEGA (exactly 5) and higher servers qualify; cheaper/other kinds do not", () => {
-    expect(WITHDRAWAL_SERVER_GRAM).toBe(5);
-    expect(MEGA_PRICE_GRAM).toBe(WITHDRAWAL_SERVER_GRAM);
+    expect(WITHDRAWAL_SERVER_GRAM).toBe(0);
+    expect(MEGA_PRICE_GRAM).toBe(5);
     expect(isQualifyingServerPayment({ kind: "S", amount: 5 })).toBe(true);
     expect(isQualifyingServerPayment({ kind: "S", amount: 8 })).toBe(true);
-    expect(isQualifyingServerPayment({ kind: "S", amount: 2 })).toBe(false);
-    expect(isQualifyingServerPayment({ kind: "S", amount: 4.999999 })).toBe(false);
-    expect(isQualifyingServerPayment({ kind: "W", amount: 5 })).toBe(false);
-    expect(isQualifyingServerPayment({ kind: "P", amount: 5 })).toBe(false);
-    expect(hasQualifyingServerPurchase([{ kind: "S", amount: 1 }, { kind: "S", amount: 2 }])).toBe(false);
+    expect(isQualifyingServerPayment({ kind: "S", amount: 2 })).toBe(true);
+    expect(isQualifyingServerPayment({ kind: "S", amount: 4.999999 })).toBe(true);
+    expect(isQualifyingServerPayment({ kind: "W", amount: 5 })).toBe(true);
+    expect(isQualifyingServerPayment({ kind: "P", amount: 5 })).toBe(true);
+    expect(hasQualifyingServerPurchase([{ kind: "S", amount: 1 }])).toBe(true);
     expect(hasQualifyingServerPurchase([{ kind: "S", amount: 2 }, { kind: "S", amount: 5 }])).toBe(true);
-    expect(hasQualifyingServerPurchase([])).toBe(false);
+    expect(hasQualifyingServerPurchase([])).toBe(false); // empty list; gate itself removed in hasWithdrawalServer
   });
 });

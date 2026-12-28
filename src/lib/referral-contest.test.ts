@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { REFERRAL_CONTEST_DAYS, REFERRAL_CONTEST_PRIZE_GRAM } from "./hor-economy";
+import { REFERRAL_CONTEST_DAYS, REFERRAL_CONTEST_PRIZE_GRAM } from "./boo-economy";
 import {
   REFERRAL_CONTEST_BUTTON,
   REFERRAL_CONTEST_COMMUNITY_CHAT,
@@ -66,7 +66,7 @@ describe("referral contest anti-fraud", () => {
       referral(3, 1, { verified: false, verified_at: null }), // unverified
       referral(4, 1), // verified but no activity anywhere
       referral(5, 1, { mining_from: "2026-12-20T13:00:00.000Z" }), // mining claim after verification
-      referral(6, 1, { ads_watched: 3, last_ad_at: "2026-12-20T14:00:00.000Z" }), // clicked ad
+      referral(6, 1, { mining_from: "2026-12-20T14:00:00.000Z" }), // mining activity
       referral(7, 1, { mining_from: IN }), // mining_from == verified_at: no claim yet
     ];
     const board = referralContestBoard(users, START, END, [2, 3]);
@@ -192,8 +192,8 @@ describe("referral contest announcement copy", () => {
     expect(text).not.toMatch(/https?:|t\.me|@/);
     expect(text + REFERRAL_CONTEST_BUTTON).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(parseButtonDef(REFERRAL_CONTEST_BUTTON)).toEqual({ text: "Invite friends", style: "success" });
-    expect(parseButtonDef(REFERRAL_CONTEST_RESULT_BUTTON)).toEqual({ text: "Open Bo", style: "success" });
-    expect(REFERRAL_CONTEST_URL).toBe("https://t.me/Ceyominibot?startapp=contests");
+    expect(parseButtonDef(REFERRAL_CONTEST_RESULT_BUTTON)).toEqual({ text: "Open Fero", style: "success" });
+    expect(REFERRAL_CONTEST_URL).toBe("https://t.me/Treoibot?startapp=contests");
     expect(REFERRAL_CONTEST_COMMUNITY_CHAT).toBe("@oraien");
   });
 
@@ -227,17 +227,17 @@ describe("referral contest announcement copy", () => {
     const plan = referralContestBatchPlan([1, 2, 3, 4, 5], [1, 2], 2);
     expect(plan).toMatchObject({ batch: [3, 4], total: 5, alreadyMarked: 2, remaining: 1, done: false });
     expect(referralContestBatchPlan([1, 2], [1, 2]).done).toBe(true);
-    expect(referralContestLaunchBroadcastMemo(42)).toBe("bo-referral-contest-100-v1:launch:42");
-    expect(referralContestLaunchCommunityMemo).toBe("bo-referral-contest-100-v1:launch:community:oraien");
+    expect(referralContestLaunchBroadcastMemo(42)).toBe("boo-referral-contest-100-v1:launch:42");
+    expect(referralContestLaunchCommunityMemo).toBe("boo-referral-contest-100-v1:launch:community:oraien");
   });
 });
 
-describe("bo-referral-contest.sql", () => {
-  const sql = readFileSync(path.resolve(__dirname, "../../bo-referral-contest.sql"), "utf8");
+describe("boo-referral-contest.sql", () => {
+  const sql = readFileSync(path.resolve(__dirname, "../../boo-referral-contest.sql"), "utf8");
   it("is idempotent, owner-funded, and server-only", () => {
-    expect(sql).toContain("create table if not exists public.hor_referral_contests");
-    expect(sql).toContain("create table if not exists public.hor_referral_contest_winners");
-    expect(sql).toContain("create table if not exists public.hor_referral_contest_announcements");
+    expect(sql).toContain("create table if not exists public.boo_referral_contests");
+    expect(sql).toContain("create table if not exists public.boo_referral_contest_winners");
+    expect(sql).toContain("create table if not exists public.boo_referral_contest_announcements");
     expect(sql).toContain("add column if not exists is_banned");
     expect(sql).toContain("contest_key text not null unique");
     expect(sql).toContain("unique (contest_id, tg_id)");
@@ -246,9 +246,9 @@ describe("bo-referral-contest.sql", () => {
     expect(sql).toContain("pending_owner_approval");
     expect(sql).toContain("approved_unfunded");
     expect(sql).toContain("enable row level security");
-    expect(sql).toContain("revoke all on public.hor_referral_contests");
+    expect(sql).toContain("revoke all on public.boo_referral_contests");
     expect(sql).toContain("to service_role");
     // The contest SQL never touches balances or the profit pool.
-    expect(sql).not.toMatch(/update public\.hor_users|gram\s*=\s*gram|insert into public\.hor_profit_ledger/i);
+    expect(sql).not.toMatch(/update public\.boo_users|gram\s*=\s*gram|insert into public\.boo_profit_ledger/i);
   });
 });

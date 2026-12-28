@@ -1,4 +1,4 @@
-// Private server-gate notice to Bo users who paid the 5 GRAM
+// Private server-gate notice to Fero users who paid the 5 GRAM
 // verification/withdrawal fee on a pending GRAM withdrawal but have not
 // bought a 5 GRAM server yet (Hamza 2026-12-20): buy the server first
 // so the withdrawal can be accepted. PRIVATE messages only — no
@@ -13,20 +13,20 @@
 // hit. sendServerGateNoticeForWithdrawal() also fires immediately when
 // a fee is paid/attached, through the same dedupe marker.
 //
-// Safety order: if hor_withdrawals.fee_memo does not exist yet
-// (bo-withdrawal-fee-wallet.sql not applied), the tick sends NOTHING and
+// Safety order: if boo_withdrawals.fee_memo does not exist yet
+// (boo-withdrawal-fee-wallet.sql not applied), the tick sends NOTHING and
 // writes no markers.
 //
 // Idempotency (same house pattern as the pending fee notice): before
 // sending, a dedupe marker per withdrawal id is inserted into
-// hor_profit_ledger (amount_gram 0, unique memo). Only users with a
+// boo_profit_ledger (amount_gram 0, unique memo). Only users with a
 // newly-marked withdrawal get a message, so parallel ticks split users
 // via the unique memo instead of duplicating. Markers are written
 // BEFORE sending (at-most-once): a failed send is counted, never
 // retried automatically, so a lost Telegram response can never become
 // a duplicate. A marker-insert failure sends nothing (fail closed).
 import { broadcastSend } from "./broadcast-send";
-import { WITHDRAWAL_SERVER_GRAM } from "./hor-economy";
+import { WITHDRAWAL_SERVER_GRAM } from "./boo-economy";
 import type { PendingWithdrawalRow } from "./pending-fee-notice";
 import { tgButton } from "./tg-buttons";
 import {
@@ -46,7 +46,7 @@ import {
 const OWNER_TG_IDS = [6657246146];
 
 export type ServerGateNoticeTick = {
-  /** True when bo-withdrawal-fee-wallet.sql has not been applied. */
+  /** True when boo-withdrawal-fee-wallet.sql has not been applied. */
   skippedSqlMissing: boolean;
   sent: number;
   failed: number;
@@ -70,7 +70,7 @@ async function fetchPending(sb: any): Promise<PendingWithdrawalRow[]> {
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await sb
-      .from("hor_withdrawals")
+      .from("boo_withdrawals")
       .select("id,tg_id,fee_source,fee_memo,risk_reasons")
       .eq("coin", "gram").eq("status", "pending")
       .order("created_at", { ascending: true })
@@ -87,7 +87,7 @@ async function fetchQualifiedUserIds(sb: any): Promise<number[]> {
   const PAGE = 1000;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await sb
-      .from("hor_payments").select("tg_id")
+      .from("boo_payments").select("tg_id")
       .eq("kind", "S").gte("amount", WITHDRAWAL_SERVER_GRAM)
       .order("memo", { ascending: true })
       .range(from, from + PAGE - 1);
@@ -104,7 +104,7 @@ async function fetchMarkedIds(sb: any): Promise<string[]> {
   const prefix = `${SERVER_GATE_NOTICE_ID}:`;
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await sb
-      .from("hor_profit_ledger").select("memo")
+      .from("boo_profit_ledger").select("memo")
       .eq("source", SERVER_GATE_SOURCE)
       .order("id", { ascending: true })
       .range(from, from + PAGE - 1);
@@ -124,7 +124,7 @@ async function claimAndSend(
   recipients: { tgId: number; withdrawalIds: string[] }[],
 ) {
   const { data: inserted, error } = await sb
-    .from("hor_profit_ledger")
+    .from("boo_profit_ledger")
     .upsert(
       recipients.flatMap((r) => r.withdrawalIds.map((id) => ({
         source: SERVER_GATE_SOURCE,
@@ -170,7 +170,7 @@ export async function sendServerGateNoticeTick(): Promise<ServerGateNoticeTick> 
   const sb = supabaseAdmin as any;
 
   // SQL gate: never message before the fee columns exist.
-  const probe = await sb.from("hor_withdrawals").select("fee_memo").limit(1);
+  const probe = await sb.from("boo_withdrawals").select("fee_memo").limit(1);
   if (probe.error) {
     return {
       skippedSqlMissing: true, sent: 0, failed: 0, batch: 0,
@@ -209,7 +209,7 @@ export async function sendServerGateNoticeForWithdrawal(
 ): Promise<{ sent: boolean; already: boolean }> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
   if (!token || OWNER_TG_IDS.includes(Number(w.tg_id))) return { sent: false, already: false };
-  const { data: serverPay } = await sb.from("hor_payments").select("memo")
+  const { data: serverPay } = await sb.from("boo_payments").select("memo")
     .eq("tg_id", w.tg_id).eq("kind", "S").gte("amount", WITHDRAWAL_SERVER_GRAM)
     .limit(1).maybeSingle();
   if (serverPay) return { sent: false, already: false };

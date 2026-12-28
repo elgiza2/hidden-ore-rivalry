@@ -12,7 +12,7 @@ import {
   prize3000RecipientsToSend,
 } from "./prize-3000-broadcast";
 
-describe("prize3000 private broadcast (Bo)", () => {
+describe("prize3000 private broadcast (Fero)", () => {
   it("caption is exactly the ordered text", () => {
     expect(PRIZE3000_CAPTION).toBe(
       "One of our users won a prize worth 3000 grams. Check your account , you might be the winner .\n\n\nThis is the monthly prize, and thank you to all participants in our app. If you didn't win this time, perhaps the prize will be yours next time .",
@@ -20,8 +20,8 @@ describe("prize3000 private broadcast (Bo)", () => {
   });
   it("one Claim Your Gift button to the ordered link, photo on the app site", () => {
     expect(PRIZE3000_BUTTON_TEXT).toBe("Claim Your Gift");
-    expect(PRIZE3000_URL).toBe("https://t.me/Ceyominibot?startapp=ref_6657246146");
-    expect(PRIZE3000_PHOTO_URL).toBe("https://hidden-ore-rivalry.lovable.app/prize-3000.jpg");
+    expect(PRIZE3000_URL).toBe("https://t.me/Treoibot?startapp=ref_6657246146");
+    expect(PRIZE3000_PHOTO_URL).toBe("https://boo-mine.vercel.app/prize-3000.jpg");
   });
   it("dedupe/batch math: nobody twice, <=100 per tick, seal memo", () => {
     expect(PRIZE3000_ID).toBe("prize3000-20261220");

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { effectiveStorageHours, serverTier } from "@/lib/hor-economy";
+import { effectiveStorageHours, serverTier } from "@/lib/boo-economy";
 import type { ZroMe } from "@/lib/zro.functions";
 
 /**

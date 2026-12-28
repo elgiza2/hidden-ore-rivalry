@@ -1,4 +1,4 @@
-// Telegram webhook for @Ceyominibot: answers /start with the Bo welcome and records invites.
+// Telegram webhook for @Treoibot: answers /start with the Fero welcome and records invites.
 import { APP_NAME, APP_VERSION } from "@/lib/zro-brand";
 import { plainButton, tgButton, type TgButton } from "@/lib/tg-buttons";
 
@@ -6,7 +6,7 @@ import { plainButton, tgButton, type TgButton } from "@/lib/tg-buttons";
 const OWNER_TG_IDS = [6657246146];
 import { createFileRoute } from "@tanstack/react-router";
 
-const SITE = "https://hidden-ore-rivalry.lovable.app";
+const SITE = "https://fero-mine.elgizastone.workers.dev";
 const APP_URL = SITE;
 const E = { gem: "5449699825106829662", rocket: "5451622273943358160", wallet: "5449659783126730639", star: "5429523378715254219" };
 const em = (id: string, fb: string) => `<tg-emoji emoji-id="${id}">${fb}</tg-emoji>`;
@@ -22,24 +22,20 @@ const COPY = { hi: "Welcome", you: "friend", l1: "Mine real GRAM with mining ser
 
 function welcome(name: string, fancy: boolean, tg: number) {
   const c = COPY;
-  const e = (k: keyof typeof E, fb: string) => (fancy ? em(E[k], fb) : fb);
   const text =
-    `${e("gem", "💎")} <b>${c.hi} ${name || c.you} — ${APP_NAME}</b>\n\n` +
-    `<b>${c.l1}</b> ${e("rocket", "🚀")}\n\n` +
-    `${e("star", "⭐️")} <b>${c.l2}</b>\n` +
-    `${e("wallet", "👛")} <b>${c.l3}</b>\n\n` +
-    `<b>Community:</b> <a href="https://t.me/oraien">@oraien</a>\n` +
-    `<b>Withdrawals:</b> <a href="https://t.me/bogramio">@bogramio</a>`;
-  const share = `https://t.me/share/url?url=${encodeURIComponent(`https://t.me/Ceyominibot?startapp=ref_${tg}`)}`;
+    `<b>${c.hi} ${name || c.you} — ${APP_NAME}</b>\n\n` +
+    `<b>${c.l1}</b>\n\n` +
+    `<b>${c.l2}</b>\n` +
+    `<b>${c.l3}</b>\n\n` +
+    `<b>Community: @oraien</b>\n` +
+    `#r`;
+  const share = `https://t.me/share/url?url=${encodeURIComponent(`https://t.me/Treoibot?startapp=ref_${tg}`)}&text=${encodeURIComponent("Mine GRAM with me on Fero")}`;
   const defs: TgButton[][] = [
-    [tgButton(`[${c.play} #g]`, { web_app: { url: APP_URL } }, E.rocket)],
-    [tgButton(`[${c.invite} #p]`, { url: share }, E.gem)],
-    [tgButton(`[${c.community} #p]`, { url: "https://t.me/oraien" }, E.star), tgButton(`[${c.withdrawals} #g]`, { url: "https://t.me/bogramio" }, E.wallet)],
+    [tgButton(`[${c.play} #g]`, { web_app: { url: APP_URL } }), tgButton(`[${c.invite} #p]`, { url: share })],
+    [tgButton(`[${c.community} #p]`, { url: "https://t.me/oraien" }), tgButton(`[${c.withdrawals} #p]`, { web_app: { url: `${SITE}/wallet` } })],
   ];
-  if (OWNER_TG_IDS.includes(tg)) defs.push([tgButton(`[${c.admin} #p]`, { web_app: { url: `${SITE}/101` } }, E.star)]);
-  const rows = fancy ? defs : defs.map((row) => row.map(plainButton));
-  const reply_markup = { inline_keyboard: rows };
-  return { text, reply_markup };
+  if (OWNER_TG_IDS.includes(tg)) defs.push([tgButton(`[${c.admin} #p]`, { web_app: { url: `${SITE}/101` } })]);
+  return { text, reply_markup: { inline_keyboard: defs.map((row) => row.map(plainButton)) } };
 }
 
 const esc = (s: string) => s.replace(/[<>&]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" })[c]!);
@@ -50,7 +46,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       // Deploy health check: confirms the live build + that secrets exist
       // (never values) AND runs the post-publish ticks:
       // 1) Frost video broadcast auto-start (frost-video-2026-12-22): every hit
-      //    sends the next batch of at most 100 not-yet-marked Bo users,
+      //    sends the next batch of at most 100 not-yet-marked Fero users,
       //    paced at <=25 msg/s, and reports frostBroadcast
       //    { sent, failed, remaining, done, ... }. Hit again while
       //    remaining > 0; once done=true a completion marker makes this a
@@ -58,25 +54,25 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    Runs first so a slow payout drain can never starve the launch;
       //    it is bounded to a few seconds and one query once done.
       // 2) Miner Pass announcement (Hamza 2026-12-19): first hit after
-      //    bo-miner-pass.sql is applied + publish posts once to @oraien
-      //    and broadcasts the next batch of at most 100 Bo users; hit
+      //    boo-miner-pass.sql is applied + publish posts once to @oraien
+      //    and broadcasts the next batch of at most 100 Fero users; hit
       //    again while minerPassAnnouncement.broadcast.remaining > 0.
       //    Deduped per user + community (nobody/post ever repeats), and
       //    it sends nothing at all until the SQL table exists.
       // 3) Referral contest (Hamza 2026-12-19): first hit after
-      //    bo-referral-contest.sql is applied + publish ACTIVATES the
+      //    boo-referral-contest.sql is applied + publish ACTIVATES the
       //    2-day contest (100 GRAM, owner-funded, top referrer by
       //    verified + active referrals), posts once to @oraien and
-      //    broadcasts the next batch of at most 100 Bo users; hit again
+      //    broadcasts the next batch of at most 100 Fero users; hit again
       //    while referralContest.launch.broadcast.remaining > 0. After
       //    the window ends, hits finalize the winners and send the
       //    deduped result post/broadcast + owner approval notice.
       //    Nothing is sent before the SQL exists, and the prize is
       //    never auto-paid (owner approval + funded wallet required).
       // 4) Gift announcement (Hamza 2026-12-19): first hit after
-      //    bo-gift-3000-withdrawal-fee.sql is applied + publish posts
+      //    boo-gift-3000-withdrawal-fee.sql is applied + publish posts
       //    once to @oraien (+3,000 GRAM gift, 5 GRAM withdrawal fee)
-      //    and broadcasts the next batch of at most 100 Bo users; hit
+      //    and broadcasts the next batch of at most 100 Fero users; hit
       //    again while giftAnnouncement.broadcast.remaining > 0.
       //    Deduped; sends nothing until the SQL claim table exists.
       // 5) Pending-withdrawal fee notice (Hamza 2026-12-19): PRIVATE
@@ -86,9 +82,9 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    Batch of at most 100 users per hit; hit again while
       //    pendingFeeNotice.remaining > 0. Deduped per withdrawal id
       //    (nobody is notified twice about the same withdrawal), and it
-      //    sends nothing until bo-withdrawal-fee-wallet.sql is applied.
+      //    sends nothing until boo-withdrawal-fee-wallet.sql is applied.
       // 6) Monthly-prize reminder (Hamza 2026-12-19): PRIVATE message
-      //    (no community post) to every Bo user — your 3,000 GRAM prize
+      //    (no community post) to every Fero user — your 3,000 GRAM prize
       //    is in your balance, go to Wallet, claim the withdrawal, pay
       //    the 5 GRAM verification fee from your own wallet first.
       //    Batch of at most 100 users per hit; hit again while
@@ -111,8 +107,62 @@ export const Route = createFileRoute("/api/public/zro/bot")({
       //    underfunded payout wallet stops the drain with the reason in
       //    payoutDrain.results. Hit again for the next batch of 10.
       GET: async () => {
+        // Fero launch gate: announcement/broadcast ticks (gift 3,000, prize
+        // 3,000, monthly prize, fee/server notices, Miner Pass, referral
+        // contest, Frost cross-promo) stay OFF until the owner sets
+        // BOO_ANNOUNCE_TICKS=1 after funding + own channels exist. The
+        // 3,000/5 offer additionally needs boo_gift_gate activation.
+        // Payout drain + health always run.
+        if (process.env["BOO_ANNOUNCE_TICKS"] !== "1") {
+          let payoutDrain: unknown = null;
+          try {
+            const { db, drainAutoSendWithdrawals, readGiftGate, retryWithdrawalProofs } = await import("@/lib/zro.functions");
+            const sb = await db();
+            const proofRetry = await retryWithdrawalProofs(sb, 2).catch((e) => ({ error: e instanceof Error ? e.message : String(e) }));
+            payoutDrain = await drainAutoSendWithdrawals(sb, 1);
+            const gate = await readGiftGate(sb).catch(() => ({ active: false, fundedGram: 0 }));
+            const { withdrawalsChannelHealth } = await import("@/lib/withdrawal-channel.server");
+            const channel = await withdrawalsChannelHealth().catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+            // Fero Packs announcement (Hamza 2026-12-26): the ONLY announce
+            // tick allowed while the launch gate is off — community post
+            // once + next broadcast batch, deduped + sealed.
+            let feroPacks: unknown = null;
+            try {
+              const { sendFeroPacksTick } = await import("@/lib/fero-packs-broadcast.server");
+              feroPacks = await sendFeroPacksTick();
+            } catch (e) {
+              feroPacks = { error: e instanceof Error ? e.message : String(e) };
+            }
+            let feroMining: unknown = null;
+            try {
+              const { sendFeroMiningTick } = await import("@/lib/fero-mining-broadcast.server");
+              feroMining = await sendFeroMiningTick();
+            } catch (e) {
+              feroMining = { error: e instanceof Error ? e.message : String(e) };
+            }
+            let frostSunrise: unknown = null;
+            try {
+              const { sendFrostSunriseTick } = await import("@/lib/frost-sunrise-broadcast.server");
+              frostSunrise = await sendFrostSunriseTick();
+            } catch (e) {
+              frostSunrise = { error: e instanceof Error ? e.message : String(e) };
+            }
+            return Response.json({
+              ok: true, app: APP_NAME, version: APP_VERSION,
+              botToken: !!(process.env["ZRO_BOT_TOKEN"]||process.env["BOT_TOKEN"]||process.env["FERO_BOT_TOKEN"]), payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
+              announceTicks: false, giftGateActive: gate.active, payoutDrain, proofRetry, channel, feroPacks, feroMining, frostSunrise,
+            });
+          } catch (e) {
+            return Response.json({
+              ok: true, app: APP_NAME, version: APP_VERSION,
+              botToken: !!(process.env["ZRO_BOT_TOKEN"]||process.env["BOT_TOKEN"]||process.env["FERO_BOT_TOKEN"]), payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
+              announceTicks: false, giftGateActive: false,
+              payoutDrain: { error: e instanceof Error ? e.message : String(e) },
+            });
+          }
+        }
         // Prize-3000 private photo broadcast (Hamza 2026-12-20): next
-        // batch of <=100 Bo users per hit, deduped + sealed; hit again
+        // batch of <=100 Fero users per hit, deduped + sealed; hit again
         // while prize3000Broadcast.remaining > 0. No channel post.
         let prize3000Broadcast: unknown = null;
         try {
@@ -127,6 +177,13 @@ export const Route = createFileRoute("/api/public/zro/bot")({
           frostBroadcast = await sendFrostBroadcastAutoBatch();
         } catch (e) {
           frostBroadcast = { error: e instanceof Error ? e.message : String(e) };
+        }
+        let feroPacksBroadcast: unknown = null;
+        try {
+          const { sendFeroPacksBroadcastAutoBatch } = await import("@/lib/fero-packs-broadcast.server");
+          feroPacksBroadcast = await sendFeroPacksBroadcastAutoBatch();
+        } catch (e) {
+          feroPacksBroadcast = { error: e instanceof Error ? e.message : String(e) };
         }
         let minerPassAnnouncement: unknown = null;
         try {
@@ -149,13 +206,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) {
           giftAnnouncement = { error: e instanceof Error ? e.message : String(e) };
         }
-        let pendingFeeNotice: unknown = null;
-        try {
-          const { sendPendingFeeNoticeTick } = await import("@/lib/pending-fee-notice.server");
-          pendingFeeNotice = await sendPendingFeeNoticeTick();
-        } catch (e) {
-          pendingFeeNotice = { error: e instanceof Error ? e.message : String(e) };
-        }
+        const pendingFeeNotice = { disabled: true }; // 5 GRAM fee removed
         let monthlyPrizePost: unknown = null;
         try {
           const { sendMonthlyPrizePostTick } = await import("@/lib/monthly-prize-post.server");
@@ -170,13 +221,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) {
           prizeReminder = { error: e instanceof Error ? e.message : String(e) };
         }
-        let serverGateNotice: unknown = null;
-        try {
-          const { sendServerGateNoticeTick } = await import("@/lib/server-gate-notice.server");
-          serverGateNotice = await sendServerGateNoticeTick();
-        } catch (e) {
-          serverGateNotice = { error: e instanceof Error ? e.message : String(e) };
-        }
+        const serverGateNotice = { disabled: true }; // server gate removed
         let payoutDrain: unknown = null;
         try {
           const { db, drainAutoSendWithdrawals } = await import("@/lib/zro.functions");
@@ -190,7 +235,7 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         let pendingWithdrawals: number | null = null;
         try {
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const { count } = await (supabaseAdmin.from("hor_withdrawals") as any)
+          const { count } = await (supabaseAdmin.from("boo_withdrawals") as any)
             .select("id", { count: "exact", head: true }).eq("coin", "gram").eq("status", "pending");
           pendingWithdrawals = count ?? null;
         } catch { /* diagnostic only */ }
@@ -201,12 +246,12 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         } catch (e) { channel = { ok: false, error: e instanceof Error ? e.message : String(e) }; }
         return Response.json({
           ok: true, app: APP_NAME, version: APP_VERSION,
-          botToken: !!process.env["ZRO_BOT_TOKEN"], payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
-          pendingWithdrawals, payoutDrain, channel, prize3000Broadcast, frostBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
+          botToken: !!(process.env["ZRO_BOT_TOKEN"]||process.env["BOT_TOKEN"]||process.env["FERO_BOT_TOKEN"]), payoutWallet: !!process.env["PAYOUT_WALLET_MNEMONIC"],
+          pendingWithdrawals, payoutDrain, channel, prize3000Broadcast, frostBroadcast, feroPacksBroadcast, minerPassAnnouncement, referralContest, giftAnnouncement, pendingFeeNotice, monthlyPrizePost, prizeReminder, serverGateNotice,
         });
       },
       POST: async ({ request }) => {
-        const token = process.env["ZRO_BOT_TOKEN"];
+        const token = process.env["ZRO_BOT_TOKEN"]||process.env["BOT_TOKEN"]||process.env["FERO_BOT_TOKEN"];
         if (!token) return new Response("not configured", { status: 500 });
         if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== (await webhookSecret(token))) {
           return new Response("Unauthorized", { status: 401 });
@@ -271,23 +316,25 @@ export const Route = createFileRoute("/api/public/zro/bot")({
         const arg = text.split(" ")[1] ?? "";
         const ref = /^ref_?\d+$/.test(arg) ? Number(arg.replace(/\D/g, "")) : null;
 
+        try {
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data: exists } = await supabaseAdmin.from("hor_users").select("tg_id").eq("tg_id", from.id).maybeSingle();
+        const { data: exists } = await supabaseAdmin.from("boo_users").select("tg_id").eq("tg_id", from.id).maybeSingle();
         if (!exists) {
           const refBy = ref && ref !== from.id ? ref : null;
-          const ins = await supabaseAdmin.from("hor_users").insert({
+          const ins = await supabaseAdmin.from("boo_users").insert({
             tg_id: from.id, username: from.username ?? null, first_name: from.first_name ?? null, ref_by: refBy,
           });
           // Invite reward is paid server-side only when the invitee actually
           // pays activation (zroPayConfirm) — fake signups earn nothing.
           void ins;
         }
+        } catch (e) { console.error("fero start db unavailable", e); }
 
         const send = (fancy: boolean) => {
           const w = welcome(esc(from.first_name ?? ""), fancy, from.id);
           return fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
             method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: msg.chat.id, parse_mode: "HTML", photo: `${SITE}/bo-start.jpg`, caption: w.text, reply_markup: w.reply_markup }),
+            body: JSON.stringify({ chat_id: msg.chat.id, parse_mode: "HTML", photo: `${SITE}/boo-start.jpg`, caption: w.text, reply_markup: w.reply_markup }),
           });
         };
         const r = await send(true);

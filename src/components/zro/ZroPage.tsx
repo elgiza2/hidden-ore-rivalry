@@ -5,7 +5,7 @@ import { getTelegramUserSync, type TelegramUserInfo } from "@/lib/telegram-user"
 import { APP_NAME } from "@/lib/zro-brand";
 import { BO_LOGO } from "@/lib/zro-assets";
 
-/** The Bo logo (white B-swirl mark) + name at the top of every page. */
+/** The Fero logo (white B-swirl mark) + name at the top of every page. */
 export function Wordmark() {
   return (
     <h1 dir="ltr" className="flex items-center justify-center gap-2 font-display text-[18px] font-extrabold uppercase leading-none tracking-[0.08em]">
@@ -21,7 +21,7 @@ export default function ZroPage({ children, profile = true }: { children: ReactN
   useEffect(() => setUser(getTelegramUserSync()), []);
   const { me } = useZro();
   return (
-    <div className="pt-tg-safe mx-auto flex min-h-screen max-w-[430px] flex-col gap-4 px-4 pb-32">
+    <div className="pt-tg-safe mx-auto flex min-h-screen max-w-[400px] flex-col gap-3 px-3 pb-28">
       <Wordmark />
       {profile && <ProfileHeader user={user} gram={me?.gram ?? 0} />}
       {children}

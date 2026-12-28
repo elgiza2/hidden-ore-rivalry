@@ -1,10 +1,10 @@
-// Bo server-gate notice (Hamza 2026-12-20): a PRIVATE Telegram message
+// Fero server-gate notice (Hamza 2026-12-20): a PRIVATE Telegram message
 // to every user who already paid the 5 GRAM verification/withdrawal fee
 // on a pending GRAM withdrawal but has not bought a 5 GRAM server yet —
 // buy the server first, only then is the withdrawal accepted/released.
 // Private only: no community post. House style: spaced, bold, no emoji,
 // no raw link and no bot username in the text; link only on the button.
-import { WITHDRAWAL_SERVER_GRAM } from "./hor-economy";
+import { WITHDRAWAL_SERVER_GRAM } from "./boo-economy";
 import { pendingFeePaid, type PendingWithdrawalRow } from "./pending-fee-notice";
 
 export const SERVER_GATE_TEXT = [
@@ -18,14 +18,14 @@ export const SERVER_GATE_TEXT = [
   "Your withdrawal is accepted",
   "only after the server is bought.",
   "",
-  "Open Bo, go to Servers,",
+  "Open Fero, go to Servers,",
   "and buy the MEGA server.",
 ].join("\n");
 
 export const SERVER_GATE_BUTTON = "[Buy Server #g]";
-export const SERVER_GATE_URL = "https://t.me/Ceyominibot?startapp=servers";
+export const SERVER_GATE_URL = "https://t.me/Treoibot?startapp=servers";
 
-/** Notice identity. Dedupe markers live in hor_profit_ledger
+/** Notice identity. Dedupe markers live in boo_profit_ledger
  *  (amount_gram 0, so pool/profit sums are untouched), one marker PER
  *  WITHDRAWAL id — the ledger's unique memo makes a second marker for
  *  the same withdrawal impossible, so nobody is ever notified twice
@@ -90,7 +90,7 @@ export function serverGatePlan(
   };
 }
 
-/** Auto-tick pacing, same as the other Bo announcements: at most 100
+/** Auto-tick pacing, same as the other Fero announcements: at most 100
  *  users per health-tick hit, sent in parallel groups of 10 with group
  *  starts at least 400ms apart (<=25 messages/second, under Telegram's
  *  ~30/second broadcast limit; the sender's 429 handling sits on top).

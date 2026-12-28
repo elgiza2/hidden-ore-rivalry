@@ -7,16 +7,16 @@ import { act, initData, useZro } from "@/hooks/use-zro";
 import { usePay } from "@/hooks/use-pay";
 import { usePendingMined } from "@/hooks/use-pending-mined";
 import { GRAM_ICON, SERVER_IMAGES } from "@/lib/zro-assets";
-import { BOOST_END, MEGA_END, MEGA_PRICE_GRAM, SERVERS, boostActive, formatPower, isTimedServer, megaActive, serverDailyGram, serverTier } from "@/lib/hor-economy";
+import { BOOST_END, MEGA_END, MEGA_PRICE_GRAM, PACKS, PACK_END, packsActive, SERVERS, boostActive, formatPower, isTimedServer, megaActive, serverDailyGram, serverTier } from "@/lib/boo-economy";
 import { zroMiningClaim } from "@/lib/zro.functions";
 
 export const Route = createFileRoute("/servers")({
   component: ServersPage,
   head: () => ({
     meta: [
-      { title: "السيرفرات — Bo" },
+      { title: "السيرفرات — Fero" },
       { name: "description", content: "سيرفرات تعدين GRAM: رقّي سيرفرك وعدّن أسرع." },
-      { property: "og:title", content: "السيرفرات — Bo" },
+      { property: "og:title", content: "السيرفرات — Fero" },
       { property: "og:description", content: "سيرفرات تعدين GRAM: رقّي سيرفرك وعدّن أسرع." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -88,6 +88,36 @@ function ServersPage() {
         </div>
       )}
 
+      {packsActive() && (
+        <div className="bg-hero flex flex-col gap-3 rounded-[28px] p-5">
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-display text-xl font-extrabold">Fero Packs</p>
+            <span className="surface-strong shrink-0 rounded-full px-3 py-1 font-display text-sm font-bold">
+              {Math.max(0, Math.floor((Date.parse(PACK_END) - Date.now()) / 86_400_000))}d left
+            </span>
+          </div>
+          <p className="text-sm">High-value 30-day mining packs from 0.1 to 25 GRAM. Each pack is once per account and does not stack; buying a pack replaces your current server for 30 days, then you return to the free server.</p>
+          {PACKS.map((pack) => {
+            const bought = me?.packsBought?.includes(pack.id);
+            return (
+              <div key={pack.id} className="surface flex items-center gap-3 rounded-[22px] p-3">
+                <img src={SERVER_IMAGES[pack.id]} alt={pack.name} className="h-20 w-16 shrink-0 rounded-2xl object-cover" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-display font-extrabold">{pack.name} — <span dir="ltr">{pack.priceGram} GRAM</span></p>
+                  <p className="text-xs text-muted-foreground">Mines <b dir="ltr">{pack.dailyGram} GRAM/day</b> for 30 days = <b dir="ltr">{pack.totalGram} GRAM</b> mining balance.</p>
+                  <p className="text-xs text-muted-foreground">{pack.extra}.</p>
+                </div>
+                <button type="button" disabled={busy || payer.busy || bought} onClick={() => buyServer(pack.id, pack.priceGram)}
+                  className="btn-glossy btn-accent pressable shrink-0 rounded-full px-4 py-2 font-display text-sm font-extrabold disabled:opacity-60">
+                  {bought ? "Bought" : <><span dir="ltr">{pack.priceGram}</span> GRAM</>}
+                </button>
+              </div>
+            );
+          })}
+          <p className="text-xs">Terms: mining totals are balance mined over 30 days if you collect regularly. Withdrawals follow the normal funded payout pool and review rules, so the full mined balance is not guaranteed for instant withdrawal. The one-time 0.05 GRAM mining fee is separate if you have not paid it. No other fees.</p>
+        </div>
+      )}
+
       <div className="surface flex flex-col gap-4 rounded-[28px] p-5">
         <div className="flex items-center gap-3">
           <img src={SERVER_IMAGES[tier.id]} alt={tier.name} className="h-16 w-12 shrink-0 rounded-2xl object-cover" />
@@ -126,7 +156,7 @@ function ServersPage() {
                     <span dir="ltr">{sv.ratePerHour}</span> GRAM/ساعة · <span dir="ltr">{serverDailyGram(sv)}</span> GRAM/يوم
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {isTimedServer(sv.id) ? "يعدّن 7 أيام من الشراء" : `تخزين ${sv.storageHours} ساعة`}
+                    {isTimedServer(sv.id) ? `يعدّن ${sv.id.startsWith("pack") ? 30 : 7} أيام من الشراء` : `تخزين ${sv.storageHours} ساعة`}
                     {sv.ratePerHour > tier.ratePerHour && (
                       <> · الترقية تزودك <span dir="ltr" className="font-bold text-accent">+{Math.round((sv.ratePerHour - tier.ratePerHour) * 24 * 1e6) / 1e6}</span> GRAM/يوم</>
                     )}

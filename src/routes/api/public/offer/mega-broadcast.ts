@@ -1,4 +1,4 @@
-// Keyed broadcast of the limited MEGA server offer to every hor_users member.
+// Keyed broadcast of the limited MEGA server offer to every boo_users member.
 //   POST /api/public/offer/mega-broadcast   header: x-retry-key: PAYOUT_RETRY_KEY
 import { createFileRoute } from "@tanstack/react-router";
 import { tgButton } from "@/lib/tg-buttons";
@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/public/offer/mega-broadcast")({
         const token = process.env["ZRO_BOT_TOKEN"];
         if (!token) return Response.json({ ok: false, error: "ZRO_BOT_TOKEN secret missing" }, { status: 500 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data: users, error } = await (supabaseAdmin as any).from("hor_users").select("tg_id");
+        const { data: users, error } = await (supabaseAdmin as any).from("boo_users").select("tg_id");
         if (error) return Response.json({ ok: false, error: error.message }, { status: 500 });
         const button = tgButton(MEGA_BUTTON, { url: MEGA_URL });
         const { sent, failed } = await broadcastSend(token, (users ?? []).map((u: any) => Number(u.tg_id)).filter(Boolean), MEGA_TEXT, button);
