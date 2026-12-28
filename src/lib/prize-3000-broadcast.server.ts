@@ -117,7 +117,7 @@ const emptyTick = (alreadyDone: boolean): Prize3000Tick => ({
 export async function sendPrize3000Tick(): Promise<Prize3000Tick> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
   if (!token) throw new Error("ZRO_BOT_TOKEN secret missing");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   const sb = supabaseAdmin as any;
 
   const { data: doneRow, error: doneError } = await sb

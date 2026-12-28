@@ -1,6 +1,16 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { getAppConfig } from "@/factory/runtime";
+import GamesHub from "@/components/zro/GamesHub";
 
-// Removed: GRAM mining only. Old links land on the mining screen.
 export const Route = createFileRoute("/games")({
-  beforeLoad: () => { throw redirect({ to: "/" }); },
+  beforeLoad: () => {
+    if (!getAppConfig().gamesEnabled) throw redirect({ to: "/" });
+  },
+  component: GamesHub,
+  head: () => ({
+    meta: [
+      { title: `Games — ${getAppConfig().name}` },
+      { name: "description", content: "Light games with a small mining reward." },
+    ],
+  }),
 });

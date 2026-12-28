@@ -26,7 +26,7 @@ export const Route = createFileRoute("/api/public/offer/contest-broadcast")({
         const url = new URL(request.url);
         const body = await request.json().catch(() => null);
         const { offset, limit } = parseBroadcastChunk(url.searchParams, body);
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
         const { data: users, count, error } = await (supabaseAdmin as any)
           .from("hor_users")
           .select("tg_id", { count: "exact" })

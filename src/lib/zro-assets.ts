@@ -5,6 +5,7 @@ import gift from "@/assets/zro/gift.png";
 import gramCoin from "@/assets/zro/gram-coin.png";
 import season from "@/assets/zro/season.png";
 import wallet from "@/assets/zro/wallet.png";
+import gamepad from "@/assets/zro/gamepad.png";
 import boLogo from "@/assets/bo-logo.png";
 import serverS0 from "@/assets/servers/s0.jpg";
 import serverS1 from "@/assets/servers/s1.jpg";
@@ -37,5 +38,7 @@ export const NAV_ITEMS = [
   { to: "/wallet", label: "المحفظة", icon: wallet },
 ] as const;
 
+export const GAMES_NAV = { to: "/games", label: "الألعاب", icon: gamepad } as const;
+
 /** Every app image, so the welcome screen can download and cache them up front. */
-export const ALL_IMAGES: string[] = [boLogo, gramCoin, wallet, gift, bolt, energyBox, season, serverS0, serverS1, serverS2, serverS3, serverS4, serverS5, serverS6, serverS7, serverS8, serverS9];
+export const ALL_IMAGES: string[] = [boLogo, gramCoin, wallet, gift, bolt, energyBox, season, gamepad, serverS0, serverS1, serverS2, serverS3, serverS4, serverS5, serverS6, serverS7, serverS8, serverS9];

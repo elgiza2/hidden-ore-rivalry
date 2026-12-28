@@ -4,12 +4,13 @@ import { useZro } from "@/hooks/use-zro";
 import { getTelegramUserSync, type TelegramUserInfo } from "@/lib/telegram-user";
 import { APP_NAME } from "@/lib/zro-brand";
 import { BO_LOGO } from "@/lib/zro-assets";
+import { getAppConfig } from "@/factory/runtime";
 
 /** The Bo logo (white B-swirl mark) + name at the top of every page. */
 export function Wordmark() {
   return (
     <h1 dir="ltr" className="flex items-center justify-center gap-2 font-display text-[18px] font-extrabold uppercase leading-none tracking-[0.08em]">
-      <img src={BO_LOGO} alt="" className="h-7 w-7 object-contain" />
+      <img src={getAppConfig().slug === "bo" ? BO_LOGO : getAppConfig().logoPath} alt="" className="h-7 w-7 object-contain" />
       {APP_NAME}
     </h1>
   );

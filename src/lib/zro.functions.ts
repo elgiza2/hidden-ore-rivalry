@@ -5,7 +5,10 @@
 // "zro" prefix internally; nothing user-facing uses it.)
 import { createServerFn } from "@tanstack/react-start";
 import { proofUser, withdrawalProofText } from "./withdrawal-proof";
-import { verificationState } from "./verification";
+import { verificationState, verificationFeeTon } from "./verification";
+import { GAME_REWARD_GRAM, gameRewardMemo, gameScorePasses, isGameId } from "@/factory/games";
+import { getAppConfig } from "@/factory/runtime";
+import { appGiftGram, appWithdrawalFeeGram, appWithdrawalServerGram } from "@/factory/economy";
 import { classifyChatMember, isCrossPromoJoinChat } from "./task-verify";
 import {
   FROST_COMMUNITY_CHAT, FROST_COMMUNITY_TASK_TITLE, FROST_COMMUNITY_URL,
@@ -17,6 +20,8 @@ import {
   AD_MAX_PER_HOUR, AD_MAX_PER_DAY, AD_MIN_INTERVAL_MS, CONTEST_AD_SCORE_MAX_PER_DAY, canAutoSendWithdrawal, WITHDRAWALS_PER_USER_24H_MAX, WITHDRAWAL_COUNTED_STATUSES, INVITE_REWARD_GRAM, OFFER_START, OFFER_END, offerActive, offerClaimTier, PAYOUT_FEE_GRAM, TASK_LISTING_GRAM, TASK_REWARD_GRAM, contestPrize, contestShare,
   isStuckProcessing, minedGram, PAID_CONTEST_ENTRY_GRAM, PAID_CONTEST_REF, PAID_CONTEST_START, PAID_CONTEST_END, paidContestActive, paidContestPrize, paidContestShare, paidContestEntrants, anonymousPaidContestBoard, contestTicketsEarned, contestTicketsAvailable, MINER_PASS_PRICE_GRAM, MINER_PASS_DAYS, minerPassPriceGram, minerPassEntryEligible, MINER_PASS_REF, minerPassActive, effectiveStorageHours, needsOwnerApproval, isAutoSendWithdrawal, OWNER_APPROVAL_THRESHOLD_GRAM, GIFT_GRAM, WITHDRAWAL_FEE_GRAM, WITHDRAWAL_SERVER_GRAM, WITHDRAWAL_SERVER_HOLD_REASON, withdrawalDebitGram, withdrawalRefundGram, poolState, round, serverTier, type PoolState,
 } from "./hor-economy";
+import { brandedServerPrice } from "@/factory/servers";
+import { crossAppTasks } from "@/factory/tasks";
 
 /** Test player used only in the browser preview (never in the published app). */
 export const PREVIEW_PLAYER_ID = 123456789;
@@ -58,7 +63,7 @@ export async function verifyUser(initData: string): Promise<{ user: TgUser; ref:
 }
 
 export async function db() {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   return supabaseAdmin;
 }
 
@@ -71,7 +76,8 @@ async function loadUser(initData: string) {
   if (!row) {
     const ins = await sb.from("hor_users").insert({
       tg_id: user.id, username: user.username ?? null, first_name: user.first_name ?? null,
-      photo_url: user.photo_url ?? null, ref_by: ref, mining_from: new Date().toISOString(),
+      photo_url: user.photo_url ?? null, ref_by: ref,
+      mining_from: verificationFeeTon() > 0 ? null : new Date().toISOString(),
     } as any).select("*").single();
     if (ins.error) { // parallel first-open race: row may now exist
       const again = await sb.from("hor_users").select("*").eq("tg_id", user.id).maybeSingle();
@@ -112,10 +118,10 @@ async function loadUser(initData: string) {
     if (!giftRes.error) giftClaimed = !!giftRes.data;
   } catch { /* pre-SQL: no gift yet */ }
   (row as Row)._giftClaimed = giftClaimed;
-  (row as Row)._verificationExempt = true; // verification fee removed: everyone mines
-  if (!(row as Row).mining_from) {
-    // Users who never paid the old 0.05 activation had no mining clock;
-    // start it on first open after removal (no backdated earnings).
+  const fee = verificationFeeTon();
+  (row as Row)._verificationExempt = fee <= 0;
+  if (!(row as Row).mining_from && (fee <= 0 || (row as Row).verified)) {
+    // Bo starts the clock on first open. Factory apps wait for the one-time fee.
     const startedAt = new Date().toISOString();
     const { data: started } = await sb.from("hor_users").update({ mining_from: startedAt } as any)
       .eq("tg_id", user.id).is("mining_from", null).select("mining_from").maybeSingle();
@@ -145,7 +151,7 @@ function dto(r: Row) {
   const tier = serverTier(r.mining_server as string | null);
   return {
     gram: Number(r.gram),
-    verified: true,
+    verified: verificationFeeTon() <= 0 ? true : !!r.verified,
     verification: verificationState(!!r.verified, !!r._verificationExempt),
     ads: r.ads_watched as number,
     wallet: (r.wallet_address as string | null) ?? null,
@@ -153,9 +159,9 @@ function dto(r: Row) {
     server: tier.id,
     mined: r.mining_from ? minedGram(tier, new Date(r.mining_from).getTime(), Date.now(), r._serverEndsAt ?? null, effectiveStorageHours(tier, minerPassActive(r._minerPassUntil))) : 0,
     minerPassActive: minerPassActive(r._minerPassUntil),
-    giftGram: GIFT_GRAM,
-    giftClaimed: !!r._giftClaimed,
-    withdrawalFeeGram: WITHDRAWAL_FEE_GRAM,
+    giftGram: appGiftGram(),
+    giftClaimed: appGiftGram() > 0 && !!r._giftClaimed,
+    withdrawalFeeGram: appWithdrawalFeeGram(),
     minerPassUntil: (r._minerPassUntil as string | null) ?? null,
     minerPassEntryEligible: minerPassEntryEligible(!!r._minerPassEver),
     minerPassPriceGram: minerPassPriceGram(!!r._minerPassEver),
@@ -165,8 +171,10 @@ function dto(r: Row) {
 }
 export type ZroMe = ReturnType<typeof dto>;
 
-// Verification gate removed (2026-12-21): mining claim is open to all.
-const needVerified = (_r: Row) => {};
+const needVerified = (r: Row) => {
+  if (verificationState(!!r.verified, !!r._verificationExempt).miningBlocked)
+    throw new Error("ادفع رسوم التوثيق الأول عشان تبدأ التعدين");
+};
 
 // --- Internal payout layer: profit ledger, pool, biweekly contests (hor_*) ---
 // Pool numbers are internal data: server + admin /101 only, never the UI.
@@ -374,6 +382,7 @@ export const zroMiningClaim = createServerFn({ method: "POST" }).inputValidator(
 export const zroAd = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ purpose: "credit" | "task"; clicked?: boolean }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
     if (data.purpose !== "credit" && data.purpose !== "task") throw new Error("إعلان غير معروف");
     // Click condition: no tap on the ad itself, no reward (client detects the tap).
     if (!data.clicked) throw new Error("اضغط على الإعلان نفسه عشان تاخد المكافأة");
@@ -457,8 +466,9 @@ async function reviewWithdrawal(sb: Sb, row: Row, amount: number) {
 export async function hasWithdrawalServer(sb: Sb, tgId: number | null | undefined): Promise<boolean> {
   if (tgId == null) return false;
   if (OWNER_TG_IDS.includes(Number(tgId))) return true;
+  if (!(appWithdrawalServerGram() > 0)) return true;
   const { data } = await sb.from("hor_payments").select("memo")
-    .eq("tg_id", tgId).eq("kind", "S").gte("amount", WITHDRAWAL_SERVER_GRAM)
+    .eq("tg_id", tgId).eq("kind", "S").gte("amount", appWithdrawalServerGram())
     .limit(1).maybeSingle();
   return !!data;
 }
@@ -480,16 +490,20 @@ async function notifyServerGate(sb: Sb, id: string, tgId: number) {
 export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i: unknown) => v<{ amount: number; feeMemo: string }>(i))
   .handler(async ({ data }) => {
     const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
     if (!row.wallet_address || !/^((EQ|UQ|kQ|0Q)[A-Za-z0-9_-]{46}|-?\d+:[0-9a-fA-F]{64})$/.test(row.wallet_address))
       throw new Error("اربط محفظتك الأول");
     const amount = round(Number(data.amount));
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) throw new Error("اكتب مبلغ صحيح");
     const debit = withdrawalDebitGram(amount);
     if (Number(row.gram) < debit) throw new Error("Your balance is not enough for this withdrawal amount");
+    const feeGram = appWithdrawalFeeGram();
     const feeMemo = String(data.feeMemo ?? "");
-    if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("Pay the 5 GRAM withdrawal fee from your wallet first");
-    const { data: feePay } = await sb.from("hor_payments").select("memo,tg_id,kind,ref,amount").eq("memo", feeMemo).maybeSingle();
-    if (!feePay || feePay.kind !== "W" || Number(feePay.tg_id) !== Number(row.tg_id) || Number(feePay.amount) < WITHDRAWAL_FEE_GRAM || feePay.ref) throw new Error("The withdrawal fee is not confirmed or was already used");
+    if (feeGram > 0) {
+      if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("Pay the 5 GRAM withdrawal fee from your wallet first");
+      const { data: feePay } = await sb.from("hor_payments").select("memo,tg_id,kind,ref,amount").eq("memo", feeMemo).maybeSingle();
+      if (!feePay || feePay.kind !== "W" || Number(feePay.tg_id) !== Number(row.tg_id) || Number(feePay.amount) < feeGram || feePay.ref) throw new Error("The withdrawal fee is not confirmed or was already used");
+    }
     // Max 2 withdrawals/user/24h (Hamza 2026-12-19), counting sent +
     // queued + processing; rejected/refunded don't count. Pre-check for
     // a friendly error, then a post-insert rank check below closes the
@@ -508,11 +522,11 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     // balance if the insert failed; insert-then-debit can only leave a
     // visible 'checking' row, which we reject on debit failure.
     let w = await sb.from("hor_withdrawals")
-      .insert({ tg_id: row.tg_id, coin: "gram", amount, fee_gram: WITHDRAWAL_FEE_GRAM, fee_source: "wallet", fee_memo: feeMemo, address: row.wallet_address, status: "pending", review_verdict: "checking" } as any)
+      .insert({ tg_id: row.tg_id, coin: "gram", amount, fee_gram: feeGram, fee_source: feeGram > 0 ? "wallet" : null, fee_memo: feeGram > 0 ? feeMemo : null, address: row.wallet_address, status: "pending", review_verdict: "checking" } as any)
       .select("id").single();
     if (w.error && /fee_(gram|source|memo)/i.test(w.error.message)) {
       w = await sb.from("hor_withdrawals")
-        .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending", review_verdict: "checking", risk_reasons: `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}` } as any)
+        .insert({ tg_id: row.tg_id, coin: "gram", amount, address: row.wallet_address, status: "pending", review_verdict: "checking", risk_reasons: feeGram > 0 ? `withdrawal_fee_wallet:${feeGram}:${feeMemo}` : null } as any)
         .select("id").single();
     }
     if (w.error) {
@@ -520,10 +534,12 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
       if (/max 2 withdrawals/i.test(w.error.message)) throw new Error("وصلت لحد السحب: مرتين كل 24 ساعة");
       throw new Error(w.error.message);
     }
-    const { data: feeClaim } = await sb.from("hor_payments").update({ ref: w.data.id } as any).eq("memo", feeMemo).eq("kind", "W").eq("tg_id", row.tg_id).eq("ref", "").select("memo");
-    if (!feeClaim?.length) {
-      await sb.from("hor_withdrawals").update({ status: "rejected", payout_error: "fee memo already consumed" } as any).eq("id", w.data.id).eq("status", "pending");
-      throw new Error("The withdrawal fee was already used");
+    if (feeGram > 0) {
+      const { data: feeClaim } = await sb.from("hor_payments").update({ ref: w.data.id } as any).eq("memo", feeMemo).eq("kind", "W").eq("tg_id", row.tg_id).eq("ref", "").select("memo");
+      if (!feeClaim?.length) {
+        await sb.from("hor_withdrawals").update({ status: "rejected", payout_error: "fee memo already consumed" } as any).eq("id", w.data.id).eq("status", "pending");
+        throw new Error("The withdrawal fee was already used");
+      }
     }
     if (!ownerOwnEarly) {
       const { data: recentRows } = await sb.from("hor_withdrawals")
@@ -579,7 +595,7 @@ export const zroWithdraw = createServerFn({ method: "POST" }).inputValidator((i:
     const verdict = !serverOk ? "server_hold" : held ? "owner_hold" : "approve";
     await sb.from("hor_withdrawals").update({
       risk_score: riskScore,
-      risk_reasons: [riskReasons, `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}`].filter(Boolean).join(" · "),
+      risk_reasons: [riskReasons, feeGram > 0 ? `withdrawal_fee_wallet:${feeGram}:${feeMemo}` : null].filter(Boolean).join(" · "),
       review_verdict: verdict, payout_error: null,
     } as any).eq("id", w.data.id).eq("status", "pending");
     if (!serverOk) {
@@ -719,8 +735,11 @@ export async function postWithdrawalProof(sb: Sb, id: string, tg: number | null,
       username = u?.username ?? null;
       firstName = u?.first_name ?? null;
     }
-    const { postToWithdrawalsChannel } = await import("./withdrawal-channel.server");
-    const r = await postToWithdrawalsChannel(withdrawalProofText(amount, proofUser(username, firstName), txHash));
+    const { postToWithdrawalsChannel, postWithdrawalProofCard } = await import("./withdrawal-channel.server");
+    const who = proofUser(username, firstName);
+    const r = getAppConfig().proofStyle === "image-ar"
+      ? await postWithdrawalProofCard(amount, who, txHash)
+      : await postToWithdrawalsChannel(withdrawalProofText(amount, who, txHash));
     if (!r.ok) {
       console.error("withdrawal proof post failed", r.error);
       await sb.from("hor_withdrawals")
@@ -732,6 +751,7 @@ export async function postWithdrawalProof(sb: Sb, id: string, tg: number | null,
 }
 
 export function withdrawalFeePaid(w: Row): boolean {
+  if (!(appWithdrawalFeeGram() > 0)) return true;
   return withdrawalFeeSourceOf(w) === "wallet" && !!(w.fee_memo || /withdrawal_fee_wallet:/.test(String(w.risk_reasons ?? "")));
 }
 export type PayoutTry = { paid: boolean; skipped?: string };
@@ -940,14 +960,16 @@ export const zroAttachWithdrawalFee = createServerFn({ method: "POST" }).inputVa
     const { data: w } = await (sb.from("hor_withdrawals") as any).select("*").eq("id", data.id).eq("tg_id", row.tg_id).eq("status", "pending").maybeSingle();
     if (!w) throw new Error("Withdrawal request not found");
     if (withdrawalFeePaid(w)) return { ok: true, already: true };
+    const feeGram = appWithdrawalFeeGram();
+    if (!(feeGram > 0)) return { ok: true, already: true };
     const feeMemo = String(data.feeMemo ?? "");
     if (!new RegExp(`^GRAM-W--${row.tg_id}-[a-z0-9]{6,16}$`).test(feeMemo)) throw new Error("Pay the 5 GRAM withdrawal fee from your wallet first");
     const { data: pay } = await sb.from("hor_payments").select("memo,tg_id,kind,ref,amount").eq("memo", feeMemo).maybeSingle();
-    if (!pay || pay.kind !== "W" || Number(pay.tg_id) !== Number(row.tg_id) || Number(pay.amount) < WITHDRAWAL_FEE_GRAM || pay.ref) throw new Error("The withdrawal fee is not confirmed or was already used");
+    if (!pay || pay.kind !== "W" || Number(pay.tg_id) !== Number(row.tg_id) || Number(pay.amount) < feeGram || pay.ref) throw new Error("The withdrawal fee is not confirmed or was already used");
     const { data: claim } = await sb.from("hor_payments").update({ ref: w.id } as any).eq("memo", feeMemo).eq("ref", "").select("memo");
     if (!claim?.length) throw new Error("The withdrawal fee was already used");
-    let upd = await (sb.from("hor_withdrawals") as any).update({ fee_gram: WITHDRAWAL_FEE_GRAM, fee_source: "wallet", fee_memo: feeMemo, payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
-    if (upd.error) upd = await (sb.from("hor_withdrawals") as any).update({ risk_reasons: [w.risk_reasons, `withdrawal_fee_wallet:${WITHDRAWAL_FEE_GRAM}:${feeMemo}`].filter(Boolean).join(" · "), payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
+    let upd = await (sb.from("hor_withdrawals") as any).update({ fee_gram: feeGram, fee_source: "wallet", fee_memo: feeMemo, payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
+    if (upd.error) upd = await (sb.from("hor_withdrawals") as any).update({ risk_reasons: [w.risk_reasons, `withdrawal_fee_wallet:${feeGram}:${feeMemo}`].filter(Boolean).join(" · "), payout_error: null }).eq("id", w.id).eq("status", "pending").select("id");
     if (!upd.data?.length) throw new Error("Could not attach the fee to this withdrawal");
     // Fee just paid: if no 5 GRAM server yet, message them to buy it
     // before this withdrawal can be accepted (deduped per withdrawal).
@@ -982,9 +1004,10 @@ const CEYO_TASKS = [
  *  here — no wait time, not a fake API verification. Every task pays
  *  TASK_REWARD_GRAM (0.001). */
 async function ensureCeyoTasks(sb: Sb, table: string) {
-  const { data } = await sb.from(table as any).select("url").in("url", CEYO_TASKS.map((t) => t.url));
+  const seeded = [...CEYO_TASKS, ...crossAppTasks().map(({ title, url, chat_id, sort }) => ({ title, url, chat_id, sort }))];
+  const { data } = await sb.from(table as any).select("url").in("url", seeded.map((t) => t.url));
   const have = new Set((data ?? []).map((r: any) => r.url));
-  const missing = CEYO_TASKS.filter((t) => !have.has(t.url));
+  const missing = seeded.filter((t) => !have.has(t.url));
   if (missing.length) await sb.from(table as any).insert(missing.map((t) => ({ ...t, reward_energy: 5, active: true })));
 }
 
@@ -1015,7 +1038,8 @@ export const zroClaimTask = createServerFn({ method: "POST" }).inputValidator((i
     if (!t || (t.expires_at && new Date(t.expires_at) <= new Date())) throw new Error("المهمة مش موجودة");
     if (t.url?.includes("t.me/micaxabot")) {
       // Real check: same Supabase project — user exists in FIGGO (nrg_users).
-      const { data: figgoUser } = await sb.from("nrg_users" as any).select("tg_id").eq("tg_id", row.tg_id).maybeSingle();
+      const { publicAdmin } = await import("@/integrations/supabase/hor-admin.server");
+      const { data: figgoUser } = await publicAdmin().from("nrg_users" as any).select("tg_id").eq("tg_id", row.tg_id).maybeSingle();
       if (!figgoUser) throw new Error("افتح تطبيق FIGGO الأول وبعدين اضغط تحقق");
     }
     if (t.chat_id) {
@@ -1104,7 +1128,7 @@ export const zroInvites = createServerFn({ method: "POST" }).inputValidator((i: 
   });
 
 /** Receiving wallet for activation/server/task-listing payments. */
-const PAY_TO = "UQA5k2qscmlDz0tYaNMlmhCW5czvc6zMJpB78T4y4GDz9Q5a";
+const PAY_TO = getAppConfig().payTo;
 
 /** True when the receiving wallet got at least `minTon` with comment `memo` (checked on the TON blockchain). */
 async function paidOnChain(memo: string, minTon: number) {
@@ -1121,8 +1145,16 @@ async function paidOnChain(memo: string, minTon: number) {
  *  V = activation, S = mining server, T = task listing, C = contest
  *  entry, P = Miner Pass (cosmetic/storage only). Nothing else. */
 function payPrice(kind: string, ref: string): number {
-  if (kind === "V") throw new Error("التوثيق اتشال، التعدين مفتوح للكل");
-  if (kind === "W") return WITHDRAWAL_FEE_GRAM;
+  if (kind === "V") {
+    const fee = verificationFeeTon();
+    if (!(fee > 0)) throw new Error("التوثيق اتشال، التعدين مفتوح للكل");
+    return fee;
+  }
+  if (kind === "W") {
+    const fee = appWithdrawalFeeGram();
+    if (!(fee > 0)) throw new Error("رسوم السحب مش موجودة في التطبيق ده");
+    return fee;
+  }
   if (kind === "P") {
     if (ref !== MINER_PASS_REF) throw new Error("دفع غير معروف");
     return MINER_PASS_PRICE_GRAM;
@@ -1138,7 +1170,7 @@ function payPrice(kind: string, ref: string): number {
   if (kind === "S") {
     if (ref === "mega" && !megaActive()) throw new Error("عرض سيرفر ميجا خلص");
     if (isTimedServer(ref) && !boostActive()) throw new Error("عرض بوست وتيربو خلص");
-    const t = SERVERS.find((x) => x.id === ref); if (t && t.priceGram > 0) return t.priceGram;
+    const price = brandedServerPrice(ref); if (price) return price;
   }
   throw new Error("دفع غير معروف");
 }
@@ -1403,4 +1435,26 @@ export const zroReferralContest = createServerFn({ method: "POST" }).inputValida
     const { tg } = await loadUser(data.initData);
     const { referralContestState } = await import("./referral-contest.server");
     return referralContestState(tg);
+  });
+
+/** Factory-only mini-game reward: small GRAM bonus, once per game per UTC day. */
+export const zroGameComplete = createServerFn({ method: "POST" })
+  .inputValidator((i: unknown) => v<{ game: string; score: number }>(i))
+  .handler(async ({ data }) => {
+    if (!getAppConfig().gamesEnabled) throw new Error("الألعاب مش متاحة في التطبيق ده");
+    const { sb, row } = await loadUser(data.initData);
+    needVerified(row);
+    const game = String(data.game ?? "");
+    if (!isGameId(game)) throw new Error("لعبة غير معروفة");
+    if (!gameScorePasses(game, Number(data.score))) throw new Error("النتيجة مش كفاية للمكافأة");
+    const memo = gameRewardMemo(Number(row.tg_id), game);
+    const marker = await sb.from("hor_profit_ledger").insert({
+      source: "factory_game", amount_gram: 0, tg_id: row.tg_id, memo,
+    });
+    if (marker.error) {
+      if (/duplicate|unique/i.test(marker.error.message)) throw new Error("اخدت مكافأة اللعبة دي النهاردة");
+      throw new Error(marker.error.message);
+    }
+    const saved = await save(sb, row, { gram: round(Number(row.gram) + GAME_REWARD_GRAM) } as Row);
+    return { me: dto(saved), reward: GAME_REWARD_GRAM };
   });

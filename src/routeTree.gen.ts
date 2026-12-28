@@ -18,8 +18,10 @@ import { Route as SeasonRouteImport } from './routes/season'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SpinRouteImport } from './routes/spin'
 import { Route as StoreRouteImport } from './routes/store'
+import { Route as TonconnectManifestDotjsonRouteImport } from './routes/tonconnect-manifest[.]json'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WelcomeRouteImport } from './routes/welcome'
+import { Route as ApiPublicCommunityDailyRouteImport } from './routes/api/public/community/daily'
 import { Route as ApiPublicCommunityFirstRouteImport } from './routes/api/public/community/first'
 import { Route as ApiPublicContestsTickRouteImport } from './routes/api/public/contests/tick'
 import { Route as ApiPublicOfferBoostBroadcastRouteImport } from './routes/api/public/offer/boost-broadcast'
@@ -81,6 +83,12 @@ const StoreRoute = StoreRouteImport.update({
   path: '/store',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TonconnectManifestDotjsonRoute =
+  TonconnectManifestDotjsonRouteImport.update({
+    id: '/tonconnect-manifest.json',
+    path: '/tonconnect-manifest.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const WalletRoute = WalletRouteImport.update({
   id: '/wallet',
   path: '/wallet',
@@ -89,6 +97,11 @@ const WalletRoute = WalletRouteImport.update({
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicCommunityDailyRoute = ApiPublicCommunityDailyRouteImport.update({
+  id: '/api/public/community/daily',
+  path: '/api/public/community/daily',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicCommunityFirstRoute = ApiPublicCommunityFirstRouteImport.update({
@@ -186,8 +199,10 @@ export interface FileRoutesByFullPath {
   '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
+  '/tonconnect-manifest.json': typeof TonconnectManifestDotjsonRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
@@ -214,8 +229,10 @@ export interface FileRoutesByTo {
   '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
+  '/tonconnect-manifest.json': typeof TonconnectManifestDotjsonRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
@@ -243,8 +260,10 @@ export interface FileRoutesById {
   '/servers': typeof ServersRoute
   '/spin': typeof SpinRoute
   '/store': typeof StoreRoute
+  '/tonconnect-manifest.json': typeof TonconnectManifestDotjsonRoute
   '/wallet': typeof WalletRoute
   '/welcome': typeof WelcomeRoute
+  '/api/public/community/daily': typeof ApiPublicCommunityDailyRoute
   '/api/public/community/first': typeof ApiPublicCommunityFirstRoute
   '/api/public/contests/tick': typeof ApiPublicContestsTickRoute
   '/api/public/offer/boost-broadcast': typeof ApiPublicOfferBoostBroadcastRoute
@@ -273,8 +292,10 @@ export interface FileRouteTypes {
     | '/servers'
     | '/spin'
     | '/store'
+    | '/tonconnect-manifest.json'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/daily'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/offer/boost-broadcast'
@@ -301,8 +322,10 @@ export interface FileRouteTypes {
     | '/servers'
     | '/spin'
     | '/store'
+    | '/tonconnect-manifest.json'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/daily'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/offer/boost-broadcast'
@@ -329,8 +352,10 @@ export interface FileRouteTypes {
     | '/servers'
     | '/spin'
     | '/store'
+    | '/tonconnect-manifest.json'
     | '/wallet'
     | '/welcome'
+    | '/api/public/community/daily'
     | '/api/public/community/first'
     | '/api/public/contests/tick'
     | '/api/public/offer/boost-broadcast'
@@ -358,8 +383,10 @@ export interface RootRouteChildren {
   ServersRoute: typeof ServersRoute
   SpinRoute: typeof SpinRoute
   StoreRoute: typeof StoreRoute
+  TonconnectManifestDotjsonRoute: typeof TonconnectManifestDotjsonRoute
   WalletRoute: typeof WalletRoute
   WelcomeRoute: typeof WelcomeRoute
+  ApiPublicCommunityDailyRoute: typeof ApiPublicCommunityDailyRoute
   ApiPublicCommunityFirstRoute: typeof ApiPublicCommunityFirstRoute
   ApiPublicContestsTickRoute: typeof ApiPublicContestsTickRoute
   ApiPublicOfferBoostBroadcastRoute: typeof ApiPublicOfferBoostBroadcastRoute
@@ -442,6 +469,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StoreRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tonconnect-manifest.json': {
+      id: '/tonconnect-manifest.json'
+      path: '/tonconnect-manifest.json'
+      fullPath: '/tonconnect-manifest.json'
+      preLoaderRoute: typeof TonconnectManifestDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/wallet': {
       id: '/wallet'
       path: '/wallet'
@@ -454,6 +488,13 @@ declare module '@tanstack/react-router' {
       path: '/welcome'
       fullPath: '/welcome'
       preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/community/daily': {
+      id: '/api/public/community/daily'
+      path: '/api/public/community/daily'
+      fullPath: '/api/public/community/daily'
+      preLoaderRoute: typeof ApiPublicCommunityDailyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/public/community/first': {
@@ -574,8 +615,10 @@ const rootRouteChildren: RootRouteChildren = {
   ServersRoute: ServersRoute,
   SpinRoute: SpinRoute,
   StoreRoute: StoreRoute,
+  TonconnectManifestDotjsonRoute: TonconnectManifestDotjsonRoute,
   WalletRoute: WalletRoute,
   WelcomeRoute: WelcomeRoute,
+  ApiPublicCommunityDailyRoute: ApiPublicCommunityDailyRoute,
   ApiPublicCommunityFirstRoute: ApiPublicCommunityFirstRoute,
   ApiPublicContestsTickRoute: ApiPublicContestsTickRoute,
   ApiPublicOfferBoostBroadcastRoute: ApiPublicOfferBoostBroadcastRoute,

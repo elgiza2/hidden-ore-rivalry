@@ -3,15 +3,20 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Wordmark } from "@/components/zro/ZroPage";
 import { ALL_IMAGES, GIFT, GRAM_ICON, WALLET_ICON } from "@/lib/zro-assets";
+import { getAppConfig } from "@/factory/runtime";
+import { uiText } from "@/factory/english";
 
 export const Route = createFileRoute("/welcome")({
   component: WelcomePage,
   head: () => ({
     meta: [
-      { title: "أهلاً بيك في Bo" },
-      { name: "description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
-      { property: "og:title", content: "أهلاً بيك في Bo" },
-      { property: "og:description", content: "عدّن GRAM بسيرفرات التعدين واسحب على محفظتك." },
+      { title: uiText(`أهلاً بيك في ${getAppConfig().name}`) },
+      { name: "description", content: uiText("عدّن GRAM بسيرفرات التعدين واسحب على محفظتك.") },
+      { property: "og:title", content: uiText(`أهلاً بيك في ${getAppConfig().name}`) },
+      {
+        property: "og:description",
+        content: uiText("عدّن GRAM بسيرفرات التعدين واسحب على محفظتك."),
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -19,9 +24,21 @@ export const Route = createFileRoute("/welcome")({
 });
 
 const TABS = [
-  { icon: GRAM_ICON, title: "عدّن GRAM", body: "سيرفرك بيعدّن GRAM على طول من أول ما تفتح." },
-  { icon: GIFT, title: "رقّي واكسب أكتر", body: "سيرفرات أسرع، مهام، ومسابقتين كل أسبوعين لحد 10,000 GRAM." },
-  { icon: WALLET_ICON, title: "اسحب على محفظتك", body: "اجمع تعدينك واسحب GRAM على محفظتك وقت ما تحب." },
+  {
+    icon: GRAM_ICON,
+    title: uiText("عدّن GRAM"),
+    body: uiText("سيرفرك بيعدّن GRAM على طول من أول ما تفتح."),
+  },
+  {
+    icon: GIFT,
+    title: uiText("رقّي واكسب أكتر"),
+    body: uiText("سيرفرات أسرع، مهام، ومسابقتين كل أسبوعين لحد 10,000 GRAM."),
+  },
+  {
+    icon: WALLET_ICON,
+    title: uiText("اسحب على محفظتك"),
+    body: uiText("اجمع تعدينك واسحب GRAM على محفظتك وقت ما تحب."),
+  },
 ];
 
 /** Downloads every app image into the browser cache, reporting progress 0..1. */
@@ -36,7 +53,11 @@ function usePreload() {
       img.src = src;
     });
     // Also keep a copy in Cache Storage so images load instantly next time.
-    if ("caches" in window) caches.open("gram-miner-images-v1").then((c) => c.addAll(ALL_IMAGES)).catch(() => {});
+    if ("caches" in window)
+      caches
+        .open("gram-miner-images-v1")
+        .then((c) => c.addAll(ALL_IMAGES))
+        .catch(() => {});
   }, []);
   return ALL_IMAGES.length ? Math.min(1, done / ALL_IMAGES.length) : 1;
 }
@@ -57,7 +78,12 @@ function WelcomePage() {
       <Wordmark />
       <div className="relative mt-6 flex flex-1 flex-col items-center justify-center">
         <div className="absolute h-64 w-64 rounded-full bg-primary/30 blur-3xl" />
-        <img key={tab} src={t.icon} alt="" className="relative h-44 w-44 rounded-full object-contain drop-shadow-2xl" />
+        <img
+          key={tab}
+          src={t.icon}
+          alt=""
+          className="relative h-44 w-44 rounded-full object-contain drop-shadow-2xl"
+        />
       </div>
       <div className="flex flex-col gap-2 pb-4">
         <h1 className="font-display text-[34px] font-extrabold leading-tight">{t.title}</h1>
@@ -65,13 +91,26 @@ function WelcomePage() {
       </div>
       <div className="mb-4 flex justify-center gap-2">
         {TABS.map((_, i) => (
-          <button key={i} type="button" aria-label={`صفحة ${i + 1}`} onClick={() => setTab(i)}
-            className={`h-2 rounded-full transition-all ${i === tab ? "w-7 bg-foreground" : "w-2 bg-foreground/25"}`} />
+          <button
+            key={i}
+            type="button"
+            aria-label={uiText(`صفحة ${i + 1}`)}
+            onClick={() => setTab(i)}
+            className={`h-2 rounded-full transition-all ${i === tab ? "w-7 bg-foreground" : "w-2 bg-foreground/25"}`}
+          />
         ))}
       </div>
-      <button type="button" onClick={next} disabled={last && progress < 1}
-        className="btn-glossy btn-invite pressable mb-6 flex h-14 items-center justify-center gap-2 rounded-full font-display text-lg font-extrabold disabled:opacity-70">
-        {last ? (progress < 1 ? `بنجهز التطبيق ${Math.round(progress * 100)}%` : "يلا نبدأ") : "التالي"}
+      <button
+        type="button"
+        onClick={next}
+        disabled={last && progress < 1}
+        className="btn-glossy btn-invite pressable mb-6 flex h-14 items-center justify-center gap-2 rounded-full font-display text-lg font-extrabold disabled:opacity-70"
+      >
+        {last
+          ? progress < 1
+            ? uiText(`بنجهز التطبيق ${Math.round(progress * 100)}%`)
+            : uiText("يلا نبدأ")
+          : uiText("التالي")}
         {!(last && progress < 1) && <ArrowLeft className="h-5 w-5" />}
       </button>
     </div>

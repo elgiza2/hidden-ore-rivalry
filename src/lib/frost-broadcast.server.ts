@@ -138,7 +138,7 @@ export async function sendFrostBroadcastChunk(
 ): Promise<FrostBroadcastChunk> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
   if (!token) throw new Error("ZRO_BOT_TOKEN secret missing");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   const sb = supabaseAdmin as any;
 
   const { data: users, count, error } = await sb
@@ -178,7 +178,7 @@ async function fetchAllTgIds(sb: any, table: string, source?: string): Promise<n
 export async function sendFrostBroadcastAutoBatch(): Promise<FrostBroadcastAutoBatch> {
   const token = process.env["ZRO_BOT_TOKEN"]?.trim();
   if (!token) throw new Error("ZRO_BOT_TOKEN secret missing");
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   const sb = supabaseAdmin as any;
   const base = { batchSize: FROST_AUTO_BATCH_SIZE };
 
@@ -234,7 +234,7 @@ export async function sendFrostBroadcastAutoBatch(): Promise<FrostBroadcastAutoB
 
 /** How many users already carry the Frost broadcast marker (for /101). */
 export async function frostBroadcastSentCount(): Promise<number> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/hor-admin.server");
   const { count, error } = await (supabaseAdmin as any)
     .from("hor_profit_ledger")
     .select("id", { count: "exact", head: true })

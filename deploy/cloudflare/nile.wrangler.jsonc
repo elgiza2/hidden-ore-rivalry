@@ -1,0 +1,25 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "nile-mine",
+  "compatibility_date": "2026-12-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "../../.output/server/index.mjs",
+  "assets": { "directory": "../../.output/public", "binding": "ASSETS" },
+  "no_bundle": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.mjs", "**/*.js"] }],
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  "vars": {
+    "APP_SLUG": "nile",
+    "VITE_APP_SLUG": "nile",
+    "DB_BACKEND": "d1",
+    "APP_PUBLIC_URL": "https://nile-mine.elgizanewio.workers.dev",
+    "VITE_APP_PUBLIC_URL": "https://nile-mine.elgizanewio.workers.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nile-mine-db",
+      "database_id": "c5291b7b-819a-4bd1-9bb2-1903d866a27a"
+    }
+  ]
+}

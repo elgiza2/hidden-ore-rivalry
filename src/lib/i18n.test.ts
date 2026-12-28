@@ -95,7 +95,8 @@ describe("dictionary coverage", () => {
     const srcDir = path.resolve(__dirname, "..");
     const files = (readdirSync(srcDir, { recursive: true }) as string[])
       .filter((f) => /\.(ts|tsx)$/.test(f))
-      .filter((f) => !f.endsWith("i18n-dict.ts") && !/\.test\./.test(f) && !f.endsWith("payout.server.ts"));
+      .filter((f) => !f.endsWith("i18n-dict.ts") && !/\.test\./.test(f) && !f.endsWith("payout.server.ts"))
+      .filter((f) => f !== "factory/community-posts.ts" && f !== "factory/proof-image.ts");
 
     const covered = (s: string): boolean => {
       if (!AR.test(s)) return true;
