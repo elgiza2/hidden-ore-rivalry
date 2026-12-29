@@ -969,6 +969,8 @@ const CEYO_TASKS = [
   { title: FROST_TASK_TITLE, url: FROST_URL, chat_id: null, sort: 11 },
   { title: FROST_COMMUNITY_TASK_TITLE, url: FROST_COMMUNITY_URL, chat_id: FROST_COMMUNITY_CHAT, sort: 12 },
   { title: FROST_WITHDRAWALS_TASK_TITLE, url: FROST_WITHDRAWALS_URL, chat_id: FROST_WITHDRAWALS_CHAT, sort: 13 },
+  // MRKT open task (2026-12-29): open+return, claim-once, flat TASK_REWARD_GRAM.
+  { title: "Open MRKT", url: "https://t.me/mrkt/app?startapp=6657246146and768openplayhubrefand768utm_event=cboy_event_6657246146", chat_id: null, sort: 14 },
 ];
 /** Seed Ceyo/cross-promo tasks once (by URL). Telegram joins are really
  *  verified via getChatMember in zroClaimTask where the Bo bot can inspect
